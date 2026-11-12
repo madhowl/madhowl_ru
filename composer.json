@@ -1,0 +1,17 @@
+{
+    "name": "madhowl/mvc-2026",
+    "description": "MVC Project 2026",
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "MadHowl",
+            "email": "madhowl@yandex.ru"
+        }
+    ],
+    "require": {}
+}
