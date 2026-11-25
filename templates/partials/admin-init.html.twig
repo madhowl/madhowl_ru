@@ -1,0 +1,9 @@
+<script>
+    (function () {
+        try {
+            if (localStorage.getItem('admin-sidebar') === 'collapsed') {
+                document.documentElement.setAttribute('data-admin-sidebar', 'collapsed');
+            }
+        } catch (e) { }
+    })();
+</script>

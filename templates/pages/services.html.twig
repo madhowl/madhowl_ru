@@ -1,0 +1,26 @@
+{% extends 'layouts/base.html.twig' %}
+
+{% block title %}MADHOWL — Сервисы{% endblock %}
+{% block description %}Инструменты и сервисы, которые я использую в работе и рекомендую.{% endblock %}
+
+{% block content %}
+<main class="container my-5">
+    <div class="page-header">
+        <h1>Сервисы</h1>
+        <p>Инструменты и сервисы, которые я использую в работе и рекомендую.</p>
+    </div>
+
+    <div class="row g-4">
+        {% for service in services %}
+            <div class="col-md-6 col-lg-4">
+                <div class="grid-card">
+                    <i class="bi {{ service.icon }} grid-icon"></i>
+                    <h3>{{ service.title }}</h3>
+                    <p>{{ service.description }}</p>
+                    <a href="{{ service.url }}" class="btn-outline-custom">{{ service.action }} <i class="bi {{ service.action_icon|default('bi-arrow-up-right') }}"></i></a>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</main>
+{% endblock %}

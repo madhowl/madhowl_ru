@@ -1,0 +1,59 @@
+<div class="modal fade" id="newArticleModal" tabindex="-1" aria-labelledby="newArticleModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-custom">
+            <form id="newArticleForm">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="newArticleModalLabel">Новая статья</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="articleTitle" class="form-label-custom">Заголовок</label>
+                        <input type="text" class="form-control-custom" id="articleTitle" name="title" required maxlength="120" placeholder="Например, PHP 8.6: что нового">
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label for="articleCategory" class="form-label-custom">Категория</label>
+                            <select class="form-control-custom" id="articleCategory">
+                                {% for category in article_categories %}
+                                    <option value="{{ category.value }}" data-badge="{{ category.badge }}"{% if category.selected %} selected{% endif %}>{{ category.label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-sm-6">
+                            <label for="articleStatus" class="form-label-custom">Статус</label>
+                            <select class="form-control-custom" id="articleStatus">
+                                <option value="draft" selected>Черновик</option>
+                                <option value="published">Опубликовано</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-outline-custom" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn-custom admin-action-btn"><i class="bi bi-plus-lg" aria-hidden="true"></i> Добавить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="deleteArticleModal" tabindex="-1" aria-labelledby="deleteArticleModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content modal-custom">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="deleteArticleModalLabel">Удалить статью?</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-0">Статья «<strong id="deleteArticleTitle"></strong>» будет удалена. Действие нельзя отменить.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-outline-custom" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn-danger-custom" id="confirmDelete"><i class="bi bi-trash" aria-hidden="true"></i> Удалить</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer" aria-live="polite" aria-atomic="true"></div>

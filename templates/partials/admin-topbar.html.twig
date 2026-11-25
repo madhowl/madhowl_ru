@@ -1,0 +1,21 @@
+<div class="admin-topbar">
+    <div>
+        <h1>{{ page_title }}</h1>
+        <p class="text-muted-custom mb-0">{{ page_subtitle }}</p>
+    </div>
+    <div class="admin-topbar-actions">
+        <button type="button" class="icon-btn admin-sidebar-toggle d-none d-lg-inline-flex" id="sidebarToggle"
+                aria-controls="adminSidebar" aria-expanded="true" aria-label="Свернуть меню" title="Свернуть меню">
+            <i class="bi bi-layout-sidebar-inset" id="sidebarToggleIcon" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="icon-btn d-lg-none" id="sidebarOpen"
+                aria-controls="adminSidebar" aria-expanded="false" aria-label="Открыть меню">
+            <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn-custom admin-action-btn" data-bs-toggle="modal" data-bs-target="#newArticleModal">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Новая статья
+        </button>
+        <a href="/" class="btn-outline-custom" aria-label="Перейти на сайт"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> <span class="admin-site-link-text">На сайт</span></a>
+        {% include 'partials/theme-toggle.html.twig' %}
+    </div>
+</div>

@@ -1,0 +1,29 @@
+{% extends 'layouts/base.html.twig' %}
+
+{% block title %}MADHOWL — Блог{% endblock %}
+{% block description %}Все статьи блога MADHOWL о PHP, Python, JavaScript, безопасности и архитектуре.{% endblock %}
+
+{% block content %}
+<main class="container my-5">
+    <div class="page-header">
+        <h1>Блог</h1>
+        <p>Все статьи о PHP, Python, JavaScript, безопасности и архитектуре.</p>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-8">
+            {% for post in posts %}
+                {% include 'partials/post-card.html.twig' with {post: post} only %}
+            {% endfor %}
+
+            {% include 'partials/pagination.html.twig' with {pagination: pagination} only %}
+        </div>
+
+        <div class="col-lg-4">
+            {% include 'partials/sidebar-categories.html.twig' with {categories: sidebar_categories} only %}
+            {% include 'partials/sidebar-author.html.twig' %}
+            {% include 'partials/sidebar-tags.html.twig' with {tags: tags} only %}
+        </div>
+    </div>
+</main>
+{% endblock %}

@@ -1,0 +1,9 @@
+<div class="sidebar-card">
+    <h5 class="sidebar-title">{{ title|default('КАТЕГОРИИ') }}</h5>
+    {% for category in categories %}
+        <a href="{{ category.url }}" class="category-item">
+            <span>{{ category.name }}</span>
+            <span class="category-count">{{ category.count }}</span>
+        </a>
+    {% endfor %}
+</div>

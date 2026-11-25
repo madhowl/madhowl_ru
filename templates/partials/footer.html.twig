@@ -1,0 +1,25 @@
+<footer class="footer-custom text-center">
+    <div class="container">
+        <i class="bi bi-send-fill" style="font-size: 3rem;"></i>
+        <h4 class="footer-title mt-3">ОСТАВАЙТЕСЬ В КУРСЕ</h4>
+        <p class="mb-4">Хочу скоро запустить рассылку по email, если хочешь оставить свою почту.</p>
+        <div class="row justify-content-center"{% if subscribe_anchor|default(false) %} id="subscribe"{% endif %}>
+            <div class="col-md-6 col-lg-5">
+                <div class="input-group">
+                    <input type="email" class="form-control form-control-custom" placeholder="Твой Email *" aria-label="Твой Email">
+                    <button class="btn btn-subscribe" type="button">ПОДПИСАТЬСЯ</button>
+                </div>
+            </div>
+        </div>
+
+        <nav class="footer-links mt-4" aria-label="Ссылки в футере">
+            {% for link in footer_links %}
+                <a href="{{ link.url }}">{{ link.label }}</a>
+            {% endfor %}
+        </nav>
+
+        <p class="mb-0 small">
+            {{ site.author }}. ©2008-{{ year }} Все права защищены.
+        </p>
+    </div>
+</footer>
