@@ -1,0 +1,154 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}MADHOWL — Панель управления{% endblock %}
+{% block description %}Панель управления MADHOWL.{% endblock %}
+
+{% block content %}
+<div class="row g-4 mb-4">
+    {% for stat in dashboard.stats %}
+        <div class="col-sm-6 col-xl-3">
+            {% if stat.href is defined %}
+                <a href="{{ stat.href }}" class="stat-card stat-card-link"{% if stat.filter is defined %} data-stat-filter="{{ stat.filter }}"{% endif %}>
+            {% else %}
+                <div class="stat-card">
+            {% endif %}
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <div class="stat-label">{{ stat.label }}</div>
+                        <p class="stat-value">{{ stat.value }}</p>
+                    </div>
+                    <i class="bi {{ stat.icon }} stat-icon{% if stat.icon_class %} {{ stat.icon_class }}{% endif %}" aria-hidden="true"></i>
+                </div>
+                <div class="stat-footer">
+                    <span class="stat-trend {{ stat.trend_dir }}"><i class="bi bi-arrow-up-right" aria-hidden="true"></i> {{ stat.trend }}</span>
+                    <span class="stat-sub">{{ stat.sub }}</span>
+                </div>
+            {% if stat.href is defined %}
+                </a>
+            {% else %}
+                </div>
+            {% endif %}
+        </div>
+    {% endfor %}
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-8">
+        <div class="panel-card h-100" id="viewsPanel">
+            <div class="panel-header">
+                <span>Просмотры за 14 дней</span>
+                <span class="panel-header-meta">12 450</span>
+            </div>
+            <div class="panel-body">
+                <div class="views-chart" role="img" aria-label="Просмотры за 14 дней: от 420 до 1050 в день">
+                    {% for bar in dashboard.views %}
+                        <span class="views-bar" style="--value: {{ bar.value }}" title="{{ bar.title }}"></span>
+                    {% endfor %}
+                </div>
+                <div class="chart-axis" aria-hidden="true">
+                    <span>6 ноя</span>
+                    <span>10 ноя</span>
+                    <span>14 ноя</span>
+                    <span>19 ноя</span>
+                </div>
+                <p class="chart-footnote">Пик: <strong>1 050 просмотров</strong> — 19 ноября</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="panel-card h-100 d-flex flex-column" id="draftsPanel">
+            <div class="panel-header">
+                <span>Черновики</span>
+                <span class="panel-header-meta">3</span>
+            </div>
+            <ul class="draft-list">
+                {% for draft in dashboard.drafts %}
+                    <li>
+                        <a href="{{ draft.url }}" class="draft-link">{{ draft.title }}</a>
+                        <span class="draft-date">{{ draft.date }}</span>
+                    </li>
+                {% endfor %}
+            </ul>
+            <p class="draft-note"><i class="bi bi-eye-slash" aria-hidden="true"></i> Черновики скрыты от читателей</p>
+            <div class="draft-footer">
+                <button type="button" class="link-btn js-filter-drafts">Все черновики <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="panel-card" id="postsPanel">
+    <div class="panel-header">
+        <span>Последние публикации</span>
+        <span class="panel-header-meta" id="tableCount" aria-live="polite">{{ dashboard.posts|length }} статей</span>
+    </div>
+
+    <div class="table-toolbar">
+        <div class="table-search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <label class="visually-hidden" for="postSearch">Поиск по заголовку</label>
+            <input type="search" class="input-custom" id="postSearch" placeholder="Поиск по заголовку..." autocomplete="off">
+        </div>
+        <div class="filter-group" role="group" aria-label="Фильтр по статусу">
+            <button type="button" class="filter-btn active" data-status="all" aria-pressed="true">Все</button>
+            <button type="button" class="filter-btn" data-status="published" aria-pressed="false" aria-label="Опубликованные"><span class="filter-full">Опубликованные</span><span class="filter-short" aria-hidden="true">Опубл.</span></button>
+            <button type="button" class="filter-btn" data-status="draft" aria-pressed="false">Черновики</button>
+        </div>
+        <button type="button" class="icon-btn" id="resetFilters" title="Сбросить фильтры" aria-label="Сбросить фильтры" hidden>
+            <i class="bi bi-x-circle" aria-hidden="true"></i>
+        </button>
+    </div>
+
+    <div class="table-responsive" id="postsTableWrap">
+        <table class="table-custom" id="postsTable" data-post-url="/post">
+            <caption class="visually-hidden">Последние публикации блога</caption>
+            <thead>
+            <tr>
+                <th scope="col">
+                    <button type="button" class="sort-btn" data-sort="title">Заголовок <i class="bi bi-arrow-down-up" aria-hidden="true"></i></button>
+                </th>
+                <th scope="col">Категория</th>
+                <th scope="col">
+                    <button type="button" class="sort-btn" data-sort="date">Дата <i class="bi bi-arrow-down-up" aria-hidden="true"></i></button>
+                </th>
+                <th scope="col">Статус</th>
+                <th scope="col" class="text-end">Действия</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for post in dashboard.posts %}
+                <tr data-title="{{ post.title }}" data-category="{{ post.category_slug }}" data-date="{{ post.date_iso }}" data-status="{{ post.status }}">
+                    <td data-label="Заголовок"><a href="{{ post.url }}" class="post-row-title">{{ post.title }}</a></td>
+                    <td data-label="Категория"><span class="badge-custom {{ post.category_class }}">{{ post.category }}</span></td>
+                    <td data-label="Дата"><time datetime="{{ post.date_iso }}">{{ post.date }}</time></td>
+                    <td data-label="Статус">
+                        {% if post.status == 'published' %}
+                            <span class="badge-custom success"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Опубликовано</span>
+                        {% else %}
+                            <span class="badge-custom secondary"><i class="bi bi-pencil-square" aria-hidden="true"></i> Черновик</span>
+                        {% endif %}
+                    </td>
+                    <td data-label="Действия" class="text-end">
+                        <div class="row-actions">
+                            <a href="{{ post.url }}" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ post.title }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                            <button type="button" class="icon-btn danger js-delete" title="Удалить" aria-label="Удалить «{{ post.title }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                        </div>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="table-pagination" id="postsPagination" hidden>
+        <span class="pagination-info" id="paginationInfo"></span>
+        <div class="pagination-buttons" id="paginationButtons"></div>
+    </div>
+
+    <div class="empty-state" id="postsEmpty" hidden>
+        <i class="bi bi-inbox" aria-hidden="true"></i>
+        <p>По вашему запросу ничего не найдено.</p>
+        <button type="button" class="btn-outline-custom" id="resetEmpty">Сбросить фильтры</button>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Скоро открытие — Мы создаём нечто потрясающее</title>
+
+    <!-- Bootstrap 5 -->
+    <link
+            href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+            rel="stylesheet"
+    />
+    <!-- Bootstrap Icons -->
+    <link
+            rel="stylesheet"
+            href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css"
+    />
+    <!-- Google Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+            href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;800&display=swap"
+            rel="stylesheet"
+    />
+
+    <style>
+        :root {
+            --grad-1: #6a11cb;
+            --grad-2: #2575fc;
+            --glass-bg: rgba(255, 255, 255, 0.12);
+            --glass-border: rgba(255, 255, 255, 0.25);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            min-height: 100vh;
+            margin: 0;
+            color: #fff;
+            background: linear-gradient(-45deg, #6a11cb, #2575fc, #00c6ff, #8e2de2);
+            background-size: 400% 400%;
+            animation: gradientShift 15s ease infinite;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        @keyframes gradientShift {
+            0%   { background-position: 0% 50%; }
+            50%  { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* Плавающие фоновые фигуры */
+        .shape {
+            position: absolute;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.08);
+            animation: float 18s infinite ease-in-out;
+            z-index: 0;
+        }
+        .shape:nth-child(1) { width: 220px; height: 220px; top: 10%; left: 5%;  animation-duration: 22s; }
+        .shape:nth-child(2) { width: 140px; height: 140px; top: 60%; left: 80%; animation-duration: 16s; }
+        .shape:nth-child(3) { width: 90px;  height: 90px;  top: 80%; left: 15%; animation-duration: 20s; }
+        .shape:nth-child(4) { width: 170px; height: 170px; top: 20%; left: 75%; animation-duration: 25s; }
+        .shape:nth-child(5) { width: 60px;  height: 60px;  top: 45%; left: 40%; animation-duration: 14s; }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0) translateX(0) rotate(0deg); }
+            33%      { transform: translateY(-40px) translateX(30px) rotate(120deg); }
+            66%      { transform: translateY(30px) translateX(-20px) rotate(240deg); }
+        }
+
+        .main-wrapper {
+            position: relative;
+            z-index: 2;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 40px 16px;
+        }
+
+        .glass-card {
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-radius: 24px;
+            padding: 50px 40px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+            text-align: center;
+            max-width: 780px;
+            width: 100%;
+            animation: fadeInUp 1s ease both;
+        }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .brand {
+            font-size: 1.1rem;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            opacity: 0.85;
+            margin-bottom: 10px;
+        }
+
+        h1 {
+            font-weight: 800;
+            font-size: clamp(2rem, 5vw, 3.5rem);
+            margin-bottom: 1rem;
+            line-height: 1.15;
+        }
+
+        .lead-text {
+            font-weight: 300;
+            font-size: 1.05rem;
+            opacity: 0.9;
+            max-width: 560px;
+            margin: 0 auto 2.5rem;
+        }
+
+        /* Обратный отсчёт */
+        .countdown {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 2.5rem;
+        }
+        .countdown-item {
+            background: rgba(255, 255, 255, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            border-radius: 14px;
+            padding: 18px 10px;
+            min-width: 95px;
+            transition: transform 0.3s ease;
+        }
+        .countdown-item:hover { transform: translateY(-4px); }
+        .countdown-number {
+            font-size: 2.4rem;
+            font-weight: 700;
+            line-height: 1;
+            display: block;
+        }
+        .countdown-label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            opacity: 0.8;
+            margin-top: 6px;
+            display: block;
+        }
+
+        /* Рассылка */
+        .newsletter-form {
+            max-width: 460px;
+            margin: 0 auto 2rem;
+        }
+        .newsletter-form .form-control {
+            background: rgba(255, 255, 255, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: #fff;
+            padding: 12px 18px;
+            border-radius: 50px 0 0 50px;
+        }
+        .newsletter-form .form-control::placeholder { color: rgba(255, 255, 255, 0.7); }
+        .newsletter-form .form-control:focus {
+            background: rgba(255, 255, 255, 0.2);
+            border-color: #fff;
+            box-shadow: none;
+            color: #fff;
+        }
+        .newsletter-form .btn {
+            border-radius: 0 50px 50px 0;
+            padding: 12px 28px;
+            font-weight: 600;
+            background: #fff;
+            color: var(--grad-1);
+            border: none;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .newsletter-form .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+        }
+
+        /* Социальные сети */
+        .socials a {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: #fff;
+            margin: 0 6px;
+            font-size: 1.1rem;
+            transition: all 0.3s ease;
+        }
+        .socials a:hover {
+            background: #fff;
+            color: var(--grad-1);
+            transform: translateY(-3px);
+        }
+
+        .footer-note {
+            margin-top: 2rem;
+            font-size: 0.85rem;
+            opacity: 0.75;
+        }
+
+        @media (max-width: 480px) {
+            .glass-card { padding: 35px 22px; }
+            .countdown-item { min-width: 70px; padding: 14px 6px; }
+            .countdown-number { font-size: 1.8rem; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Анимированные фоновые фигуры -->
+<div class="shape"></div>
+<div class="shape"></div>
+<div class="shape"></div>
+<div class="shape"></div>
+<div class="shape"></div>
+
+<div class="main-wrapper">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-12">
+                <div class="glass-card">
+
+                    <div class="brand">
+                        <i class="bi bi-rocket-takeoff"></i> ВашБренд
+                    </div>
+
+                    <h1>Скоро открытие!</h1>
+                    <p class="lead-text">
+                        Мы готовим нечто потрясающее. Создаём новый опыт и не можем дождаться,
+                        чтобы поделиться им с вами. Оставайтесь на связи!
+                    </p>
+
+                    <!-- Обратный отсчёт -->
+                    <div class="countdown" id="countdown">
+                        <div class="countdown-item">
+                            <span class="countdown-number" id="days">00</span>
+                            <span class="countdown-label">Дней</span>
+                        </div>
+                        <div class="countdown-item">
+                            <span class="countdown-number" id="hours">00</span>
+                            <span class="countdown-label">Часов</span>
+                        </div>
+                        <div class="countdown-item">
+                            <span class="countdown-number" id="minutes">00</span>
+                            <span class="countdown-label">Минут</span>
+                        </div>
+                        <div class="countdown-item">
+                            <span class="countdown-number" id="seconds">00</span>
+                            <span class="countdown-label">Секунд</span>
+                        </div>
+                    </div>
+
+                    <!-- Форма подписки -->
+                    <form class="newsletter-form" onsubmit="handleSubscribe(event)">
+                        <div class="input-group">
+                            <input
+                                    type="email"
+                                    class="form-control"
+                                    placeholder="Введите ваш email"
+                                    required
+                                    aria-label="Email адрес"
+                            />
+                            <button class="btn" type="submit">Уведомить меня</button>
+                        </div>
+                    </form>
+
+                    <!-- Социальные сети -->
+                    <div class="socials">
+                        <a href="#" aria-label="ВКонтакте"><i class="bi bi-chat-dots"></i></a>
+                        <a href="#" aria-label="Telegram"><i class="bi bi-telegram"></i></a>
+                        <a href="#" aria-label="Instagram"><i class="bi bi-instagram"></i></a>
+                        <a href="#" aria-label="YouTube"><i class="bi bi-youtube"></i></a>
+                        <a href="#" aria-label="VK"><i class="bi bi-chat-square-text"></i></a>
+                    </div>
+
+                    <p class="footer-note">
+                        &copy; 2026 ВашБренд. Все права защищены.
+                    </p>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    // Установите дату запуска (30 дней от сегодня — измените на вашу реальную дату)
+    const launchDate = new Date("2026-12-12T00:00:00").getTime();
+
+    const daysEl    = document.getElementById("days");
+    const hoursEl   = document.getElementById("hours");
+    const minutesEl = document.getElementById("minutes");
+    const secondsEl = document.getElementById("seconds");
+
+    function pad(n) { return String(n).padStart(2, "0"); }
+
+    function updateCountdown() {
+        const now = new Date().getTime();
+        const distance = launchDate - now;
+
+        if (distance <= 0) {
+            daysEl.textContent = hoursEl.textContent = minutesEl.textContent = secondsEl.textContent = "00";
+            document.querySelector("h1").textContent = "Мы запустились!";
+            return;
+        }
+
+        const days    = Math.floor(distance / (1000 * 60 * 60 * 24));
+        const hours   = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+        const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+
+        daysEl.textContent    = pad(days);
+        hoursEl.textContent   = pad(hours);
+        minutesEl.textContent = pad(minutes);
+        secondsEl.textContent = pad(seconds);
+    }
+
+    updateCountdown();
+    setInterval(updateCountdown, 1000);
+
+    // Обработчик подписки (замените на ваш бэкенд / Mailchimp / и т.д.)
+    function handleSubscribe(e) {
+        e.preventDefault();
+        const input = e.target.querySelector("input");
+        const email = input.value;
+        alert("Спасибо! Мы уведомим " + email + " о запуске 🚀");
+        input.value = "";
+    }
+</script>
+</body>
+</html>

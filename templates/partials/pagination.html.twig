@@ -1,0 +1,5 @@
+<nav class="pagination-custom" aria-label="Навигация по страницам">
+    {% for page in pagination.pages %}
+        <a href="{{ page.url }}" class="page-link{% if page.active %} active{% endif %}"{% if page.active %} aria-current="page"{% endif %}>{{ page.number }}</a>
+    {% endfor %}
+</nav>

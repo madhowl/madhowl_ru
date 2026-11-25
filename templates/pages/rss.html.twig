@@ -1,0 +1,41 @@
+{% extends 'layouts/base.html.twig' %}
+
+{% block title %}MADHOWL — RSS{% endblock %}
+{% block description %}Последние материалы блога MADHOWL в RSS-ленте.{% endblock %}
+
+{% block content %}
+<main class="container my-5">
+    <div class="page-header">
+        <h1>RSS-лента</h1>
+        <p>Последние материалы блога. Подпишитесь на ленту, чтобы не пропускать новые статьи.</p>
+        <div class="mt-3">
+            <a href="{{ feed_url }}" class="btn-details"><i class="bi bi-rss"></i> Подписаться на RSS</a>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="post-card">
+                <div class="post-body">
+                    <h2 class="post-title mb-4">Последние записи</h2>
+
+                    {% for item in feed %}
+                        <div class="feed-item">
+                            <div class="feed-date">{{ item.date }}</div>
+                            <div>
+                                <a href="{{ item.url }}" class="fw-bold text-decoration-none">{{ item.title }}</a>
+                                <p class="text-muted-custom small mb-0">{{ item.excerpt }}</p>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            {% include 'partials/sidebar-subscription.html.twig' with {feed_url: feed_url} only %}
+            {% include 'partials/sidebar-categories.html.twig' with {categories: sidebar_categories} only %}
+        </div>
+    </div>
+</main>
+{% endblock %}

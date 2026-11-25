@@ -1,0 +1,46 @@
+{% extends 'layouts/auth.html.twig' %}
+
+{% block title %}MADHOWL — Вход{% endblock %}
+{% block description %}Вход в аккаунт MADHOWL.{% endblock %}
+
+{% block content %}
+<main class="auth-card">
+    <a href="/" class="auth-logo">{{ site.name }}</a>
+    <p class="auth-subtitle">Вход в аккаунт</p>
+
+    {% if errors|default([]) %}
+        <div class="alert alert-danger" role="alert">
+            {% for error in errors %}
+                <div>{{ error }}</div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <form action="{{ form_action|default('/login') }}" method="post">
+        <div class="mb-3">
+            <label for="email" class="form-label-custom">Email адрес</label>
+            <input type="email" class="form-control form-control-custom" id="email" name="email" placeholder="name@example.com" autocomplete="email" required>
+        </div>
+
+        <div class="mb-3">
+            <label for="password" class="form-label-custom">Пароль</label>
+            <input type="password" class="form-control form-control-custom" id="password" name="password" placeholder="Пароль" autocomplete="current-password" required>
+        </div>
+
+        <div class="form-check my-3">
+            <input class="form-check-input" type="checkbox" value="remember-me" id="rememberMe" name="remember-me">
+            <label class="form-check-label" for="rememberMe">Запомнить меня</label>
+        </div>
+
+        <button class="btn btn-subscribe w-100" type="submit">Войти</button>
+
+        <div class="auth-footer">
+            Нет аккаунта? <a href="/register">Зарегистрироваться</a>
+        </div>
+    </form>
+
+    <div class="text-center mt-3">
+        <a href="/" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> На главную</a>
+    </div>
+</main>
+{% endblock %}

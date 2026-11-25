@@ -1,0 +1,31 @@
+<aside class="admin-sidebar" id="adminSidebar" aria-label="Меню управления" tabindex="-1">
+    <div class="admin-sidebar-top">
+        <a href="/" class="admin-brand" title="{{ site.name }}">
+            <i class="bi bi-code-square" aria-hidden="true"></i>
+            <span class="admin-brand-text">{{ site.name }}</span>
+        </a>
+        <button type="button" class="admin-sidebar-close d-lg-none" id="sidebarClose" aria-label="Закрыть меню">
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
+    </div>
+    <hr>
+    <ul class="admin-nav">
+        {% for item in admin_nav %}
+            <li>
+                <a href="{{ item.url }}" class="{% if active_nav|default('') == item.key %}active{% endif %}"{% if active_nav|default('') == item.key %} aria-current="page"{% endif %} title="{{ item.label }}">
+                    <i class="bi {{ item.icon }}" aria-hidden="true"></i><span class="admin-nav-label">{{ item.label }}</span>
+                </a>
+            </li>
+        {% endfor %}
+    </ul>
+    <div class="admin-user">
+        <img src="{{ assets_base }}/{{ admin_user.avatar }}" alt="">
+        <div class="admin-user-info">
+            <div class="fw-bold small">{{ admin_user.name }}</div>
+            <div class="small admin-user-role">{{ admin_user.role }}</div>
+        </div>
+        <a href="/login" class="admin-logout" title="Выйти" aria-label="Выйти">
+            <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+        </a>
+    </div>
+</aside>

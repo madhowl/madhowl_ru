@@ -1,0 +1,56 @@
+{% extends 'layouts/auth.html.twig' %}
+
+{% block title %}MADHOWL — Регистрация{% endblock %}
+{% block description %}Регистрация аккаунта MADHOWL.{% endblock %}
+
+{% block content %}
+<main class="auth-card">
+    <a href="/" class="auth-logo">{{ site.name }}</a>
+    <p class="auth-subtitle">Создание аккаунта</p>
+
+    {% if errors|default([]) %}
+        <div class="alert alert-danger" role="alert">
+            {% for error in errors %}
+                <div>{{ error }}</div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <form action="{{ form_action|default('/register') }}" method="post">
+        <div class="mb-3">
+            <label for="name" class="form-label-custom">Имя</label>
+            <input type="text" class="form-control form-control-custom" id="name" name="name" placeholder="Как к вам обращаться" autocomplete="name" required>
+        </div>
+
+        <div class="mb-3">
+            <label for="email" class="form-label-custom">Email адрес</label>
+            <input type="email" class="form-control form-control-custom" id="email" name="email" placeholder="name@example.com" autocomplete="email" required>
+        </div>
+
+        <div class="mb-3">
+            <label for="password" class="form-label-custom">Пароль</label>
+            <input type="password" class="form-control form-control-custom" id="password" name="password" placeholder="Пароль" autocomplete="new-password" minlength="8" required>
+        </div>
+
+        <div class="mb-3">
+            <label for="passwordConfirm" class="form-label-custom">Повторите пароль</label>
+            <input type="password" class="form-control form-control-custom" id="passwordConfirm" name="password-confirm" placeholder="Повторите пароль" autocomplete="new-password" minlength="8" required>
+        </div>
+
+        <div class="form-check my-3">
+            <input class="form-check-input" type="checkbox" value="agree" id="agree" name="agree" required>
+            <label class="form-check-label" for="agree">Согласен с правилами сайта</label>
+        </div>
+
+        <button class="btn btn-subscribe w-100" type="submit">Зарегистрироваться</button>
+
+        <div class="auth-footer">
+            Уже есть аккаунт? <a href="/login">Войти</a>
+        </div>
+    </form>
+
+    <div class="text-center mt-3">
+        <a href="/" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> На главную</a>
+    </div>
+</main>
+{% endblock %}
