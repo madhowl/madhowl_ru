@@ -1,19 +1,24 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Models;
 
-final class Tag
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+
+final class Tag extends Model
 {
-    public function __construct(
-        public ?int               $id,
-        public string             $name,
-        public string             $slug,
-        public ?string            $description,
-        public ?string            $metaTitle,
-        public ?string            $metaDescription,
-        public \DateTimeImmutable $createdAt,
-        public \DateTimeImmutable $updatedAt,
-    ) {
+    protected $fillable = [
+        'name',
+        'slug',
+        'description',
+        'meta_title',
+        'meta_description',
+    ];
+
+    public function articles(): BelongsToMany
+    {
+        return $this->belongsToMany(Article::class, 'article_tag', 'tag_id', 'article_id');
     }
 }
