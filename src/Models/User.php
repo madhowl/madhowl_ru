@@ -1,17 +1,26 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Models;
 
-final class User
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+final class User extends Model
 {
-    public function __construct(
-        public ?int               $id,
-        public string             $name,
-        public string             $email,
-        public string             $passwordHash,
-        public \DateTimeImmutable $createdAt,
-        public \DateTimeImmutable $updatedAt,
-    ) {
+    protected $fillable = [
+        'name',
+        'email',
+        'password_hash',
+    ];
+
+    protected $hidden = [
+        'password_hash',
+    ];
+
+    public function articles(): HasMany
+    {
+        return $this->hasMany(Article::class, 'author_id');
     }
 }
