@@ -13,5 +13,18 @@
             "email": "madhowl@yandex.ru"
         }
     ],
-    "require": {}
+    "require": {
+        "twig/twig": "^3.31",
+        "vlucas/phpdotenv": "^5.8",
+        "league/route": "^7.0",
+        "league/container": "^5.2",
+        "laminas/laminas-diactoros": "^3.10",
+        "filp/whoops": "^2.19",
+        "laminas/laminas-httphandlerrunner": "^2.15",
+        "ext-pdo": "*"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "symfony/var-dumper": "^7.4"
+    }
 }
