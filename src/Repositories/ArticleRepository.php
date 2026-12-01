@@ -62,7 +62,7 @@ final class ArticleRepository
 
         $baseQuery = Article::query()
             ->published()
-            ->whereHas('categories', fn ($query) => $query->whereIn('categories.id', $categoryIds));
+            ->whereHas('categories', fn($query) => $query->whereIn('categories.id', $categoryIds));
 
         $total = (clone $baseQuery)->count();
         $lastPage = max(1, (int) ceil($total / $perPage));

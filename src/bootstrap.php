@@ -46,10 +46,10 @@ $container->add(FrontView::class)
 
 $capsule = Database::boot($basePath);
 
-$container->addShared(Capsule::class, fn (): Capsule => $capsule);
+$container->addShared(Capsule::class, fn(): Capsule => $capsule);
 $container->addShared(
     ConnectionInterface::class,
-    fn (): ConnectionInterface => $capsule->getConnection()
+    fn(): ConnectionInterface => $capsule->getConnection()
 );
 
 $container->add(ArticleRepository::class);

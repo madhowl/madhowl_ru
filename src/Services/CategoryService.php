@@ -12,8 +12,7 @@ final class CategoryService
 {
     public function __construct(
         private readonly CategoryRepository $repository
-    ) {
-    }
+    ) {}
 
     /**
      * Сохраняет категорию с проверкой на отсутствие циклических ссылок
@@ -32,7 +31,7 @@ final class CategoryService
     public function buildPath(Category $category): string
     {
         $ancestors = $this->repository->getAncestors($category);
-        $slugs = array_map(static fn (Category $item): string => $item->slug, $ancestors);
+        $slugs = array_map(static fn(Category $item): string => $item->slug, $ancestors);
 
         return implode('/', $slugs);
     }

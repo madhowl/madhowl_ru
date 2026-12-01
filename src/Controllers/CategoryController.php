@@ -25,8 +25,7 @@ final class CategoryController
         private readonly TagRepository $tagRepository,
         private readonly PaginationPresenter $paginationPresenter,
         private readonly FrontView $frontView,
-    ) {
-    }
+    ) {}
 
     public function responseWrapper(string $str, int $status = 200): ResponseInterface
     {
@@ -71,7 +70,7 @@ final class CategoryController
         }
 
         // Подкатегории текущего уровня с готовыми иерархическими URL
-        $children = $category->children->map(fn (Category $child): array => [
+        $children = $category->children->map(fn(Category $child): array => [
             'id' => $child->id,
             'name' => $child->name,
             'url' => $this->categoryService->buildUrl($child),

@@ -35,7 +35,7 @@ final class CategoryRepository
 
         foreach ($slugs as $slug) {
             $found = $all->first(
-                fn (Category $cat): bool => $cat->parent_id === $parentId && $cat->slug === $slug
+                fn(Category $cat): bool => $cat->parent_id === $parentId && $cat->slug === $slug
             );
 
             if ($found === null) {
@@ -52,7 +52,7 @@ final class CategoryRepository
     public function findAll(): Collection
     {
         return Category::query()
-            ->withCount(['articles as count' => fn ($query) => $query->published()])
+            ->withCount(['articles as count' => fn($query) => $query->published()])
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
@@ -107,7 +107,7 @@ final class CategoryRepository
     public function findByArticleId(int $articleId): Collection
     {
         return Category::query()
-            ->whereHas('articles', fn ($query) => $query->whereKey($articleId))
+            ->whereHas('articles', fn($query) => $query->whereKey($articleId))
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();

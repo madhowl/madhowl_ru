@@ -13,8 +13,7 @@ final class HomeController
 {
     public function __construct(
         private readonly FrontView $frontView,
-    ) {
-    }
+    ) {}
 
     public function responseWrapper(string $str, int $status = 200): ResponseInterface
     {
