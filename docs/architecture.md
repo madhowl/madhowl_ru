@@ -42,22 +42,26 @@ graph TD
     PP --> P
 ```
 
-## Жизненный цикл HTTP-запроса
+## Поток запроса
 
-1. Точка входа `public/index.php` подключает `src/bootstrap.php` и получает настроенный экземпляр `League\Route\Router`.
+1. Точка входа (`public/index.php`) подключает автозагрузчик через `src/bootstrap.php`.
 2. Если в `.env` установлено `APP_DEBUG=true`, активируется обработчик исключений `filp/whoops`.
-3. `Laminas\Diactoros\ServerRequestFactory::fromGlobals()` формирует PSR-7 `ServerRequestInterface`.
-4. `$router->dispatch($request)` сопоставляет URI с зарегистрированными маршрутами и через `ApplicationStrategy`
-   разрешает нужный контроллер из `league/container`.
-5. Контроллер:
-    - валидирует входные параметры маршрута и query-параметры (например, `page`);
-    - запрашивает данные через сервисы и репозитории;
-    - при отсутствии сущности выбрасывает `League\Route\Http\Exception\NotFoundException`;
-    - передаёт подготовленный контекст в `FrontView` и получает HTML-строку;
-    - оборачивает HTML в `Laminas\Diactoros\Response` через метод `responseWrapper()`.
-6. Если выброшено `NotFoundException`, блок `try/catch` в `public/index.php` извлекает `FrontView` из контейнера
-   стратегии и возвращает HTML-страницу `error404()` со статусом `404`.
-7. `Laminas\HttpHandlerRunner\Emitter\SapiEmitter` отправляет итоговый PSR-7 `ResponseInterface` клиенту.
+3. `src/bootstrap.php`:
+    - загружает `.env`;
+    - создаёт `league/container`;
+    - регистрирует Twig, `FrontView`, Capsule, репозитории, сервисы, контроллеры и `PaginationPresenter`;
+    - настраивает `league/route` со стратегией `ApplicationStrategy` и возвращает `Router`.
+4. `public/index.php` создаёт PSR-7 `ServerRequestInterface` через `ServerRequestFactory::fromGlobals()` и вызывает
+   `$router->dispatch($request)`.
+5. Роутер вызывает соответствующий контроллер.
+6. Контроллер обращается к сервису/репозиторию; при отсутствии сущности выбрасывает
+   `League\Route\Http\Exception\NotFoundException`.
+7. Репозиторий строит запрос через Eloquent и возвращает модели, коллекции или DTO (`Page`).
+8. Контроллер передаёт данные в `FrontView`, получает HTML-строку и оборачивает её в `Laminas\Diactoros\Response` через
+   `responseWrapper()`.
+9. При выбросе `NotFoundException` блок `try/catch` в `public/index.php` извлекает `FrontView` из контейнера стратегии и
+   возвращает страницу `error404()` со статусом `404`.
+10. `SapiEmitter` отправляет итоговый HTTP-ответ клиенту.
 
 ## Таблица маршрутов
 
@@ -69,6 +73,7 @@ graph TD
 | `GET` | `/coming-soon`                    | `HomeController::comingSoon` | Страница-заглушка                                                |
 | `GET` | `/blog`                           | `BlogController::index`      | Список всех опубликованных статей с пагинацией (`?page=N`)       |
 | `GET` | `/post/{slug:[a-z0-9\-]+}`        | `PostController::show`       | Детальная страница опубликованной статьи                         |
+| `GET` | `/tags/{slug:[a-z0-9\-]+}`        | `TagController::show`        | Список опубликованных статей по выбранному тегу с пагинацией     |
 | `GET` | `/categories/{path:[a-z0-9\-/]+}` | `CategoryController::show`   | Страница категории с поддержкой произвольной глубины вложенности |
 
 > **Порядок маршрутов:** статичные маршруты (`/`, `/coming-soon`, `/blog`) регистрируются до маршрутов с регулярными
@@ -76,7 +81,7 @@ graph TD
 
 ## Контейнер зависимостей
 
-Регистрация выполняется в `src/bootstrap.php` с использованием `League\Container\Container`:
+Регистрация выполняется в `src/bootstrap.php`:
 
 ```php
 $container->add(Environment::class, function () use ($basePath): Environment {
@@ -142,56 +147,82 @@ $container->add(PostController::class)
         TagRepository::class,
         FrontView::class,
     ]);
+
+$container->add(TagController::class)
+    ->addArguments([
+        TagRepository::class,
+        ArticleRepository::class,
+        CategoryService::class,
+        PaginationPresenter::class,
+        FrontView::class,
+    ]);
 ```
 
-Правила регистрации:
+Правила:
 
-- `addShared` — для объектов с состоянием или сетевым подключением (`Capsule`, `ConnectionInterface`).
+- `addShared` — для объектов с состоянием/подключением (Capsule, Connection).
 - `add` — для stateless-сервисов, репозиториев и контроллеров.
-- Зависимости передаются явно через `addArgument()` / `addArguments()` (без autowiring).
+- Зависимости передаются явно через `addArgument()` или `addArguments()`.
 
-## Описание компонентов по каталогам
+## Каталог `src/Core`
 
-### `src/Core`
-
-- `Database.php` — единая точка конфигурации и запуска Eloquent `Capsule` для MySQL и SQLite.
+- `Database.php` — единственное место инициализации Eloquent Capsule для MySQL и SQLite.
 - `Pagination/Page.php` — неизменяемый DTO результата постраничной выборки.
-- `Pagination/PaginationPresenter.php` — преобразует `Page` в структуру для шаблона `partials/pagination.html.twig`.
+- `Pagination/PaginationPresenter.php` — превращает `Page` в массив для Twig-шаблона `partials/pagination.html.twig`.
 
-### `src/Services`
+## Каталог `src/Services`
 
-Сервисы объявляются `final` и содержат прикладную логику поверх репозиториев:
+Сервисы объявляются `final`, инкапсулируют бизнес-правила и координируют работу репозиториев:
 
-- `CategoryService` — управление деревом категорий и их связью со статьями:
-    - `save(Category \$category): void` — проверяет отсутствие циклических ссылок (`parent_id !== id` и запрет выбора
-      любого из потомков в качестве родителя; при нарушении выбрасывает `DomainException`) и сохраняет категорию;
-    - `buildPath(Category \(category): string` — собирает полный относительный путь вида `php/laravel/eloquent`; -
-      `buildUrl(Category \)category, string \(prefix = '/categories'): string` — возвращает полный URL категории
-      (`/categories/php/laravel/eloquent`); - `getTreeWithUrls(): Collection` — возвращает дерево категорий с
-      заполненным атрибутом `url` для каждого узла (используется виджетом `partials/sidebar-categories.html.twig`); -
-      `getDescendantIdsWithSelf(Category \)category): array` — возвращает список ID самой категории и всех её вложенных
+- `CategoryService` — управление иерархией категорий и их связью со статьями:
+    - `save(Category $category): void` — сохраняет категорию с проверкой отсутствия циклических ссылок
+      (`parent_id !== id` и запрет выбора любого из потомков в качестве родителя; при нарушении выбрасывает
+      `DomainException`);
+    - `buildPath(Category $category): string` — собирает полный относительный путь вида `php/laravel/eloquent` на основе
+      цепочки предков;
+    - `buildUrl(Category $category, string $prefix = '/categories'): string` — возвращает полный URL категории
+      (`/categories/php/laravel/eloquent`);
+    - `getTreeWithUrls(): Collection` — возвращает дерево категорий с заполненным атрибутом `url` для каждого узла
+      (используется виджетом `partials/sidebar-categories.html.twig`);
+    - `getDescendantIdsWithSelf(Category $category): array` — возвращает список ID самой категории и всех её вложенных
       подкатегорий для агрегированной выборки статей;
-    - `attachCategoryDataToArticles(iterable \(articles): void` — за 1 запрос к БД загружает категории и проставляет
-      каждой статье атрибут `category` (`name`, иерархический `url`, CSS-класс `badge-<rootSlug>`). ###
-      `src/Controllers`  Контроллеры объявляются `final`. Каждый контроллер реализует метод
-      `responseWrapper(string \)str, int \(status = 200): ResponseInterface` для упаковки HTML в
-      `Laminas\Diactoros\Response`:  - `HomeController`: -
-      `comingSoon(ServerRequestInterface \)request): ResponseInterface` — отдаёт HTML страницы-заглушки.
+    - `attachCategoryDataToArticles(iterable $articles): void` — за 1 запрос к БД загружает категории и проставляет
+      каждой статье атрибут `category` (`name`, иерархический `url`, CSS-класс `badge-<rootSlug>`).
+
+## Каталог `src/Controllers`
+
+Контроллеры объявляются `final`, принимают PSR-7 `ServerRequestInterface` (и массив параметров маршрута из
+`league/route`) и возвращают `Psr\Http\Message\ResponseInterface` через метод `responseWrapper()`:
+
+- `HomeController`:
+    - `comingSoon(ServerRequestInterface $request): ResponseInterface` — рендерит страницу-заглушку (временно привязана
+      к `/` и `/coming-soon`).
 - `BlogController`:
-    - `index(ServerRequestInterface \(request): ResponseInterface` — запрашивает страницу опубликованных статей
-      (`ArticleRepository::paginatePublished()`), обогащает карточки данными категорий, строит пагинацию для `/blog` и
-      передаёт данные в `FrontView::blogPage()`. - `CategoryController`: -
-      `show(ServerRequestInterface \)request, array \(args): ResponseInterface` — разбирает иерархический путь `{path}`,
-      находит категорию через `CategoryRepository::findByPath()`, строит цепочку хлебных крошек от корня, собирает
-      список дочерних категорий, выбирает статьи категории и всех её потомков (`paginatePublishedByCategoryIds`) и
-      рендерит `FrontView::categoryPage()`. - `PostController`: -
-      `show(ServerRequestInterface \)request, array \(args): ResponseInterface` — находит опубликованную статью по
+    - `index(ServerRequestInterface $request): ResponseInterface` — обрабатывает список всех опубликованных статей
+      (`GET /blog`) с постраничной навигацией, хлебными крошками и данными для сайдбара.
+- `CategoryController`:
+    - `show(ServerRequestInterface $request, array $args): ResponseInterface` — разбирает иерархический путь `{path}`,
+      находит категорию через `CategoryRepository::findByPath()`, строит хлебные крошки от корня, собирает список
+      дочерних категорий, выбирает статьи категории и всех её потомков (`paginatePublishedByCategoryIds`) и рендерит
+      `FrontView::categoryPage()`. При отсутствии категории выбрасывает `NotFoundException`.
+- `PostController`:
+    - `show(ServerRequestInterface $request, array $args): ResponseInterface` — находит опубликованную статью по
       `{slug}` (`ArticleRepository::findPublishedBySlug()`), строит хлебные крошки с полной иерархией основной категории
-      статьи и рендерит `FrontView::postPage()`. ### `src/Views` и `templates`  - `FrontView` — тонкая обёртка над
-      `Twig\Environment`. Не работает с HTTP-объектами и всегда возвращает отрендеренный HTML в виде `string`: -
-      `comingSoon(): string` → `coming-soon.html` - `blogPage(array \)context): string` → `front/pages/blog.html.twig`
-    - `categoryPage(array \(context): string` → `front/pages/category.html.twig` - `postPage(array \)context): string` →
-      `front/pages/post.html.twig`
+      статьи и рендерит `FrontView::postPage()`. При отсутствии статьи выбрасывает `NotFoundException`.
+- `TagController`:
+    - `show(ServerRequestInterface $request, array $args): ResponseInterface` — находит тег по `{slug}`
+      (`TagRepository::findBySlug()`), выбирает опубликованные статьи этого тега
+      (`ArticleRepository::paginatePublishedByTagId()`), строит пагинацию и рендерит `FrontView::tagPage()`. При
+      отсутствии тега выбрасывает `NotFoundException`.
+
+## Каталог `src/Views` и `templates`
+
+- `FrontView` — тонкая обёртка над `Twig\Environment`, возвращающая отрендеренный HTML в виде строки (`string`):
+    - `comingSoon(): string` → `coming-soon.html`
+    - `blogPage(array $context): string` → `front/pages/blog.html.twig`
+    - `categoryPage(array $context): string` → `front/pages/category.html.twig`
+    - `tagPage(array $context): string` → `front/pages/tag.html.twig`
+    - `postPage(array $context): string` → `front/pages/post.html.twig`
     - `error404(): string` → `front/pages/page-404.html.twig`
 
 Подробнее о работе с БД и пагинацией: [База данных](database.md), [Пагинация](pagination.md).
