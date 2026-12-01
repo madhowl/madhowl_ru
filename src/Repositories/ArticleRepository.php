@@ -6,14 +6,13 @@ namespace App\Repositories;
 
 use App\Core\Pagination\Page;
 use App\Models\Article;
+use Illuminate\Support\Collection;
 
 final class ArticleRepository
 {
     public function findById(int $id): ?Article
     {
-        return Article::query()
-            ->with(['author', 'categories', 'tags'])
-            ->find($id);
+        return Article::query()->find($id);
     }
 
     public function findPublishedBySlug(string $slug): ?Article
@@ -25,6 +24,13 @@ final class ArticleRepository
             ->first();
     }
 
+    public function countPublished(): int
+    {
+        return Article::query()
+            ->published()
+            ->count();
+    }
+
     public function paginatePublished(int $page = 1, int $perPage = 10): Page
     {
         $perPage = max(1, $perPage);
@@ -34,6 +40,7 @@ final class ArticleRepository
 
         $items = Article::query()
             ->published()
+            ->with(['author', 'categories'])
             ->orderByDesc('published_at')
             ->orderByDesc('id')
             ->forPage($page, $perPage)
@@ -42,14 +49,38 @@ final class ArticleRepository
         return new Page($items, $total, $perPage, $page);
     }
 
-    public function countPublished(): int
+    /**
+     * @param array<int, int> $categoryIds
+     */
+    public function paginatePublishedByCategoryIds(array $categoryIds, int $page = 1, int $perPage = 10): Page
     {
-        return Article::query()->published()->count();
+        $perPage = max(1, $perPage);
+
+        if ($categoryIds === []) {
+            return new Page(new Collection(), 0, $perPage, 1);
+        }
+
+        $baseQuery = Article::query()
+            ->published()
+            ->whereHas('categories', fn ($query) => $query->whereIn('categories.id', $categoryIds));
+
+        $total = (clone $baseQuery)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, $page), $lastPage);
+
+        $items = $baseQuery
+            ->with(['author', 'categories'])
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->forPage($page, $perPage)
+            ->get();
+
+        return new Page($items, $total, $perPage, $page);
     }
 
     /**
-     * @param int[]|null $categoryIds
-     * @param int[]|null $tagIds
+     * @param array<int, int>|null $categoryIds
+     * @param array<int, int>|null $tagIds
      */
     public function save(Article $article, ?array $categoryIds = null, ?array $tagIds = null): void
     {
