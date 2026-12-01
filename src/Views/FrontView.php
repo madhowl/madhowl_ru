@@ -36,6 +36,14 @@ class FrontView
         return $this->twig->render('pages/category.html.twig', $context);
     }
 
+    /**
+     * @param array<string, mixed> $context
+     */
+    public function postPage(array $context): string
+    {
+        return $this->twig->render('pages/post.html.twig', $context);
+    }
+
     public function error404(): string
     {
         return $this->twig->render('pages/page-404.html.twig');
