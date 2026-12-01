@@ -1,0 +1,85 @@
+# Архитектура
+
+## Обзор слоёв
+
+Приложение разделено на слои. Зависимости направлены сверху вниз: контроллер знает о сервисе, сервис — о репозитории, репозиторий — о модели Eloquent. Модель знает только о БД.
+
+```
+Controller → Service → Repository → Eloquent Model → Database
+     │
+     └── View (Twig)
+```
+
+| Слой | Каталог | Ответственность |
+|---|---|---|
+| Controller | `src/Controllers` | Приём HTTP-запроса, валидация входа, выбор ответа |
+| Service | `src/Services` | Бизнес-сценарии, координация репозиториев |
+| Repository | `src/Repositories` | Запросы к БД, сборка DTO/коллекций |
+| Model | `src/Models` | Eloquent-модели, отношения, casts, scopes |
+| View | `src/Views`, `templates` | Подготовка данных для Twig и рендеринг |
+| Core | `src/Core` | Инфраструктура: БД, пагинация |
+
+## Схема зависимостей
+
+```mermaid
+graph TD
+    C[Controller] --> S[Service]
+    C --> V[View / Twig]
+    S --> R[Repository]
+    R --> M[Eloquent Model]
+    R --> P[Page DTO]
+    M --> DB[(Database)]
+    C --> PP[PaginationPresenter]
+    PP --> P
+```
+
+## Поток запроса
+
+1. Точка входа (`public/index.php`) подключает автозагрузчик.
+2. `src/bootstrap.php`:
+   - загружает `.env`;
+   - создаёт `league/container`;
+   - регистрирует Twig, `FrontView`, Capsule, репозитории и `PaginationPresenter`;
+   - настраивает `league/route` и возвращает `Router`.
+3. Роутер вызывает контроллер.
+4. Контроллер обращается к сервису/репозиторию.
+5. Репозиторий строит запрос через Eloquent и возвращает модели или DTO (`Page`).
+6. Контроллер передаёт данные в `FrontView`, тот рендерит Twig-шаблон.
+
+## Контейнер зависимостей
+
+Регистрация выполняется в `src/bootstrap.php`:
+
+```php
+$container->add(Environment::class, function () use ($basePath): Environment {
+    // ...
+});
+
+$container->add(FrontView::class)
+    ->addArgument(Environment::class);
+
+$capsule = Database::boot($basePath);
+
+$container->addShared(Capsule::class, fn (): Capsule => $capsule);
+$container->addShared(
+    ConnectionInterface::class,
+    fn (): ConnectionInterface => $capsule->getConnection()
+);
+
+$container->add(ArticleRepository::class);
+$container->add(PaginationPresenter::class);
+```
+
+Правила:
+
+- `addShared` — для объектов с состоянием/подключением (Capsule, Connection).
+- `add` — для stateless-сервисов и репозиториев.
+- Зависимости можно передавать через `addArgument()` (как у `FrontView`).
+
+## Каталог `src/Core`
+
+- `Database.php` — единственное место инициализации Eloquent Capsule.
+- `Pagination/Page.php` — неизменяемый DTO результата постраничной выборки.
+- `Pagination/PaginationPresenter.php` — превращает `Page` в массив для Twig.
+
+Подробнее: [База данных](database.md), [Пагинация](pagination.md).
