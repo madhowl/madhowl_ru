@@ -96,6 +96,9 @@ echo $article->categories->count();
 - Попытка назначить категории её же ID или одного из её потомков в `parent_id` через `CategoryService::save()` —
   ожидается `DomainException`.
 - Удаление родительской категории — у дочерних `parent_id` сбрасывается в `null` (`ON DELETE SET NULL`).
+- Открытие вложенных URL `/categories/php`, `/categories/php/laravel`, `/categories/php/laravel/eloquent` — корректный
+  рендер хлебных крошек, списка подкатегорий, пагинации и дерева в сайдбаре (`partials/sidebar-categories.html.twig`).
+- Запрос несуществующего пути `/categories/php/unknown` — возврат страницы `404` (`front/pages/page-404.html.twig`).
 
 ### Пагинация
 

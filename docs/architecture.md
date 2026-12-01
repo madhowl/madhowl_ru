@@ -74,6 +74,20 @@ $container->add(CategoryService::class)
     ->addArgument(CategoryRepository::class);
 
 $container->add(PaginationPresenter::class);
+
+$container->add(HomeController::class)
+    ->addArgument(FrontView::class);
+
+$container->add(CategoryController::class)
+    ->addArguments([
+        CategoryRepository::class,
+        CategoryService::class,
+        ArticleRepository::class,
+        TagRepository::class,
+        PaginationPresenter::class,
+        FrontView::class,
+    ]);
+
 ```
 
 Правила:
@@ -98,5 +112,27 @@ $container->add(PaginationPresenter::class);
       `buildPath(Category \)category): string` — формирует иерархический путь вида `news/tech/php` на основе цепочки
       предков;
     - `buildUrl(Category category, string prefix = '/categories'): string` — собирает полный URL категории.
+
+## Каталог `src/Controllers`
+
+Контроллеры объявляются `final`, принимают PSR-7 `ServerRequestInterface` (и массив параметров маршрута из
+`league/route`) и возвращают `Psr\Http\Message\ResponseInterface` (через `Laminas\Diactoros\Response`):
+
+- `HomeController`:
+    - `comingSoon(ServerRequestInterface $request): ResponseInterface` — рендерит страницу-заглушку (временно привязана
+      к `/` и `/coming-soon`).
+- `CategoryController`:
+    - `show(ServerRequestInterface $request, array $args): ResponseInterface` — обрабатывает иерархические URL категорий
+      (`/categories/{path:[a-z0-9\-/]+}`): находит категорию через `CategoryRepository::findByPath()`, строит хлебные
+      крошки, собирает дерево категорий для сайдбара, выполняет постраничную выборку опубликованных статей текущей
+      категории и всех её потомков. При отсутствии категории выбрасывает `League\Route\Http\Exception\NotFoundException`
+      (перехватывается в `public/index.php` и отдаёт `FrontView::error404()` со статусом `404`).
+
+## Каталог `src/Views`
+
+- `FrontView` — обёртка над `Twig\Environment`, возвращающая отрендеренный HTML в виде строки (`string`):
+    - `comingSoon(): string` — шаблон `coming-soon.html`;
+    - `categoryPage(array $context): string` — шаблон `front/pages/category.html.twig`;
+    - `error404(): string` — шаблон `front/pages/page-404.html.twig`.
 
 Подробнее: [База данных](database.md), [Пагинация](pagination.md).

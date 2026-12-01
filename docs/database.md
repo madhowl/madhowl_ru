@@ -128,8 +128,9 @@ class Category extends Model
 - `articles()` — `belongsToMany(Article::class, 'article_category', 'category_id', 'article_id')`.
 
 > **Рекомендация:** для построения полного дерева категорий используйте `CategoryRepository::getTree()` (собирает
-> иерархию в памяти за 1 запрос к БД) вместо ленивого обхода `children`, чтобы избежать проблемы N+1. Валидация от
-> циклических ссылок и сборка иерархических URL выполняются через `CategoryService`.
+> иерархию в памяти за 1 запрос к БД и заполняет свойство `count` числом опубликованных статей) вместо ленивого обхода
+> `children`, чтобы избежать проблемы N+1. Валидация от циклических ссылок и сборка иерархических URL выполняются через
+> `CategoryService`.
 
 ### Tag
 
@@ -221,15 +222,19 @@ foreach ($article->categories as $category) {
 ### Работа с деревом категорий
 
 ```php
-// Получение всего дерева категорий за 1 запрос
+// Получение всего дерева категорий за 1 запрос (с количеством опубликованных статей в count)
 $tree = $categoryRepository->getTree();
 
 // Поиск категории по иерархическому пути
-$category = $categoryRepository->findByPath('news/tech/php');
+$category = $categoryRepository->findByPath('php/laravel/eloquent');
 
 // Сохранение с проверкой на отсутствие циклов и генерация URL
 $categoryService->save($category);
-$url = $categoryService->buildUrl($category); // '/categories/news/tech/php'
+$url = $categoryService->buildUrl($category); // '/categories/php/laravel/eloquent'
+
+// Постраничная выборка статей категории и всех её вложенных подкатегорий
+$categoryIds = $categoryService->getDescendantIdsWithSelf($category);
+$page = $articleRepository->paginatePublishedByCategoryIds($categoryIds, page: 1, perPage: 10);
 ```
 
 ### Сохранение и синхронизация связей
@@ -284,7 +289,7 @@ $category->delete();
 
 | Репозиторий          | Основные методы                                                                                                                      |
 |----------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `ArticleRepository`  | `findById`, `findPublishedBySlug`, `paginatePublished`, `countPublished`, `save`, `delete`                                           |
+| `ArticleRepository`  | `findById`, `findPublishedBySlug`, `paginatePublished`, `paginatePublishedByCategoryIds`, `countPublished`, `save`, `delete`         |
 | `CategoryRepository` | `findById`, `findBySlug`, `findByPath`, `findAll`, `getTree`, `findSubtreeById`, `getAncestors`, `findByArticleId`, `save`, `delete` |
 | `TagRepository`      | `findById`, `findBySlug`, `findAll`, `findByArticleId`, `save`, `delete`                                                             |
 | `UserRepository`     | `findById`, `findByEmail`, `save`, `delete`                                                                                          |
