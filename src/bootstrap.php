@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Controllers\CategoryController;
+use App\Controllers\HomeController;
 use App\Core\Database;
 use App\Core\Pagination\PaginationPresenter;
 use App\Repositories\ArticleRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
+use App\Services\CategoryService;
 use App\Views\FrontView;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\ConnectionInterface;
@@ -31,7 +34,6 @@ $container->add(Environment::class, function () use ($basePath): Environment {
     $absolutePath = str_starts_with($templatesPath, '/')
         ? $templatesPath
         : $basePath . '/' . $templatesPath;
-
     if (!is_dir($absolutePath)) {
         $absolutePath = $basePath . '/templates';
     }
@@ -44,10 +46,10 @@ $container->add(FrontView::class)
 
 $capsule = Database::boot($basePath);
 
-$container->addShared(Capsule::class, fn(): Capsule => $capsule);
+$container->addShared(Capsule::class, fn (): Capsule => $capsule);
 $container->addShared(
     ConnectionInterface::class,
-    fn(): ConnectionInterface => $capsule->getConnection()
+    fn (): ConnectionInterface => $capsule->getConnection()
 );
 
 $container->add(ArticleRepository::class);
@@ -56,7 +58,27 @@ $container->add(TagRepository::class);
 $container->add(UserRepository::class);
 $container->add(PaginationPresenter::class);
 
+$container->add(CategoryService::class)
+    ->addArgument(CategoryRepository::class);
+
+$container->add(HomeController::class)
+    ->addArgument(FrontView::class);
+
+$container->add(CategoryController::class)
+    ->addArguments([
+        CategoryRepository::class,
+        CategoryService::class,
+        ArticleRepository::class,
+        TagRepository::class,
+        PaginationPresenter::class,
+        FrontView::class,
+    ]);
+
 $strategy = (new ApplicationStrategy())->setContainer($container);
 $router = (new Router())->setStrategy($strategy);
+
+$router->get('/', [HomeController::class, 'comingSoon']);
+$router->get('/coming-soon', [HomeController::class, 'comingSoon']);
+$router->get('/categories/{path:[a-z0-9\-/]+}', [CategoryController::class, 'show']);
 
 return $router;
