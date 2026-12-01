@@ -52,4 +52,27 @@ class Article extends Model
                     ->orWhere('published_at', '<=', Carbon::now());
             });
     }
+
+    public function getImageAttribute(): string
+    {
+        return $this->cover_path ?: 'images/default-cover.jpg';
+    }
+
+    public function getAltAttribute(): string
+    {
+        return (string) $this->title;
+    }
+
+    public function getDateAttribute(): string
+    {
+        return $this->published_at?->format('d.m.Y') ?? '';
+    }
+
+    public function getReadTimeAttribute(): int
+    {
+        $plainText = trim(strip_tags((string) $this->content));
+        $words = count(preg_split('/\s+/u', $plainText, -1, PREG_SPLIT_NO_EMPTY) ?: []);
+
+        return max(1, (int) ceil($words / 180));
+    }
 }
