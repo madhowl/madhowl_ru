@@ -25,11 +25,57 @@ final class CategoryRepository
         return Category::query()->orderBy('name')->get();
     }
 
+    /**
+     * Возвращает корневые категории с заполненным рекурсивным отношением children (за 1 запрос к БД)
+     *
+     * @return Collection<int, Category>
+     */
+    public function getTree(): Collection
+    {
+        $all = $this->findAll();
+        $grouped = $all->groupBy('parent_id');
+
+        foreach ($all as $category) {
+            $category->setRelation('children', $grouped->get($category->id, new Collection()));
+        }
+
+        return $grouped->get(null, new Collection());
+    }
+
+    /**
+     * Возвращает поддерево конкретной категории
+     */
+    public function findSubtreeById(int $id): ?Category
+    {
+        return Category::query()
+            ->with('childrenRecursive')
+            ->find($id);
+    }
+
+    /**
+     * Возвращает цепочку предков от корня до текущей категории (для хлебных крошек)
+     *
+     * @return array<int, Category>
+     */
+    public function getAncestors(Category $category): array
+    {
+        $allById = $this->findAll()->keyBy('id');
+        $breadcrumbs = [];
+        $current = $category;
+
+        while ($current !== null) {
+            array_unshift($breadcrumbs, $current);
+            $current = $current->parent_id ? $allById->get($current->parent_id) : null;
+        }
+
+        return $breadcrumbs;
+    }
+
     /** @return Collection<int, Category> */
     public function findByArticleId(int $articleId): Collection
     {
         return Category::query()
-            ->whereHas('articles', fn($query) => $query->whereKey($articleId))
+            ->whereHas('articles', fn ($query) => $query->whereKey($articleId))
             ->orderBy('name')
             ->get();
     }
