@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Article;
 use App\Models\Category;
 use App\Repositories\CategoryRepository;
 use DomainException;
@@ -84,6 +85,43 @@ final class CategoryService
         $collect($subtree);
 
         return $ids;
+    }
+
+    /**
+     * Прикрепляет к каждой статье атрибут category (name, url, class) для карточки поста за 1 запрос к БД
+     *
+     * @param iterable<int, Article> $articles
+     */
+    public function attachCategoryDataToArticles(iterable $articles): void
+    {
+        $allById = $this->repository->findAll()->keyBy('id');
+
+        foreach ($articles as $article) {
+            $primaryCategory = $article->categories->first();
+
+            if ($primaryCategory === null) {
+                $article->setAttribute('category', null);
+                continue;
+            }
+
+            $slugs = [];
+            $current = $primaryCategory;
+            $visited = [];
+
+            while ($current !== null && !isset($visited[$current->id])) {
+                $visited[$current->id] = true;
+                array_unshift($slugs, $current->slug);
+                $current = $current->parent_id ? $allById->get($current->parent_id) : null;
+            }
+
+            $rootSlug = $slugs[0] ?? 'default';
+
+            $article->setAttribute('category', [
+                'name' => $primaryCategory->name,
+                'url' => '/categories/' . implode('/', $slugs),
+                'class' => 'badge-' . $rootSlug,
+            ]);
+        }
     }
 
     /**

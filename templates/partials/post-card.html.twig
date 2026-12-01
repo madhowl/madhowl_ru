@@ -3,18 +3,20 @@
     <div class="post-body">
         <div class="post-meta">
             <span><i class="bi bi-calendar3"></i> {{ post.date }}</span>
-            <a href="{{ post.category.url }}"
-               class="category-badge {{ post.category.class }}">{{ post.category.name }}</a>
+            {% if post.category %}
+                <a href="{{ post.category.url }}"
+                   class="category-badge {{ post.category.class }}">{{ post.category.name }}</a>
+            {% endif %}
             <span><i class="bi bi-clock"></i> ~ {{ post.read_time }} мин.</span>
         </div>
         <h2 class="post-title">
-            <a href="post/{{ post.slug }}">{{ post.title }}</a>
+            <a href="/post/{{ post.slug }}">{{ post.title }}</a>
         </h2>
         <p class="post-excerpt">
             {{ post.excerpt }}
         </p>
         <div class="text-center">
-            <a href="post/{{ post.slug }}" class="btn-details">Подробнее</a>
+            <a href="/post/{{ post.slug }}" class="btn-details">Подробнее</a>
         </div>
     </div>
 </article>

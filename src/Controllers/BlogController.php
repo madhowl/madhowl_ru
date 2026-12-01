@@ -38,6 +38,7 @@ final class BlogController
         $page = max(1, (int) ($queryParams['page'] ?? 1));
 
         $articlesPage = $this->articleRepository->paginatePublished($page, 10);
+        $this->categoryService->attachCategoryDataToArticles($articlesPage->items);
 
         $pagination = $this->paginationPresenter->present(
             page: $articlesPage,
@@ -49,6 +50,7 @@ final class BlogController
             ['label' => 'Главная', 'url' => '/'],
             ['label' => 'Блог'],
         ];
+
         $html = $this->frontView->blogPage([
             'breadcrumbs' => $breadcrumbs,
             'posts' => $articlesPage->items,

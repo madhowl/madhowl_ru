@@ -65,14 +65,17 @@ DB_DATABASE=/storage/database.sqlite
 ### Article
 
 ```php
+### Article
+
+```php
 class Article extends Model
 {
-    protected $fillable = [
+    protected \$fillable = [
         'author_id', 'title', 'slug', 'excerpt', 'content',
         'cover_path', 'status', 'published_at',
     ];
 
-    protected $casts = [
+    protected \$casts = [
         'status' => ArticleStatus::class,
         'published_at' => 'datetime',
     ];
@@ -80,8 +83,23 @@ class Article extends Model
     public function author(): BelongsTo;
     public function categories(): BelongsToMany;
     public function tags(): BelongsToMany;
-    public function scopePublished(Builder $query): Builder;
+    public function scopePublished(Builder \$query): Builder;
+
+    // Вычисляемые аксессоры для карточки поста (partials/post-card.html.twig)
+    public function getImageAttribute(): string;
+    public function getAltAttribute(): string;
+    public function getDateAttribute(): string;
+    public function getReadTimeAttribute(): int;
 }
+```
+
+Вычисляемые атрибуты:
+
+- `image` — возвращает `cover_path` или запасной путь `images/default-cover.jpg`;
+- `alt` — заголовок статьи (`title`);
+- `date` — дата публикации `published_at` в формате `d.m.Y`;
+- `read_time` — примерное время чтения в минутах (из расчёта ~180 слов/мин, минимум 1 минута).
+
 ```
 
 Отношения:
