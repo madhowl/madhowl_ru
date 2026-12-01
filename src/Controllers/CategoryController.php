@@ -80,6 +80,7 @@ final class CategoryController
 
         $categoryIds = $this->categoryService->getDescendantIdsWithSelf($category);
         $articlesPage = $this->articleRepository->paginatePublishedByCategoryIds($categoryIds, $page, 10);
+        $this->categoryService->attachCategoryDataToArticles($articlesPage->items);
 
         $currentUrl = $this->categoryService->buildUrl($category);
         $pagination = $this->paginationPresenter->present(
