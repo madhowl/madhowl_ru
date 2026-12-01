@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Controllers\BlogController;
 use App\Controllers\CategoryController;
 use App\Controllers\HomeController;
 use App\Core\Database;
@@ -34,6 +35,7 @@ $container->add(Environment::class, function () use ($basePath): Environment {
     $absolutePath = str_starts_with($templatesPath, '/')
         ? $templatesPath
         : $basePath . '/' . $templatesPath;
+
     if (!is_dir($absolutePath)) {
         $absolutePath = $basePath . '/templates';
     }
@@ -46,10 +48,10 @@ $container->add(FrontView::class)
 
 $capsule = Database::boot($basePath);
 
-$container->addShared(Capsule::class, fn(): Capsule => $capsule);
+$container->addShared(Capsule::class, fn (): Capsule => $capsule);
 $container->addShared(
     ConnectionInterface::class,
-    fn(): ConnectionInterface => $capsule->getConnection()
+    fn (): ConnectionInterface => $capsule->getConnection()
 );
 
 $container->add(ArticleRepository::class);
@@ -63,6 +65,15 @@ $container->add(CategoryService::class)
 
 $container->add(HomeController::class)
     ->addArgument(FrontView::class);
+
+$container->add(BlogController::class)
+    ->addArguments([
+        ArticleRepository::class,
+        CategoryService::class,
+        TagRepository::class,
+        PaginationPresenter::class,
+        FrontView::class,
+    ]);
 
 $container->add(CategoryController::class)
     ->addArguments([
@@ -79,6 +90,7 @@ $router = (new Router())->setStrategy($strategy);
 
 $router->get('/', [HomeController::class, 'comingSoon']);
 $router->get('/coming-soon', [HomeController::class, 'comingSoon']);
+$router->get('/blog', [BlogController::class, 'index']);
 $router->get('/categories/{path:[a-z0-9\-/]+}', [CategoryController::class, 'show']);
 
 return $router;
