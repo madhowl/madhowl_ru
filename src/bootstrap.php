@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Controllers\BlogController;
 use App\Controllers\CategoryController;
 use App\Controllers\HomeController;
+use App\Controllers\PostController;
 use App\Core\Database;
 use App\Core\Pagination\PaginationPresenter;
 use App\Repositories\ArticleRepository;
@@ -85,12 +86,22 @@ $container->add(CategoryController::class)
         FrontView::class,
     ]);
 
+$container->add(PostController::class)
+    ->addArguments([
+        ArticleRepository::class,
+        CategoryRepository::class,
+        CategoryService::class,
+        TagRepository::class,
+        FrontView::class,
+    ]);
+
 $strategy = (new ApplicationStrategy())->setContainer($container);
 $router = (new Router())->setStrategy($strategy);
 
 $router->get('/', [HomeController::class, 'comingSoon']);
 $router->get('/coming-soon', [HomeController::class, 'comingSoon']);
 $router->get('/blog', [BlogController::class, 'index']);
+$router->get('/post/{slug:[a-z0-9\-]+}', [PostController::class, 'show']);
 $router->get('/categories/{path:[a-z0-9\-/]+}', [CategoryController::class, 'show']);
 
 return $router;
