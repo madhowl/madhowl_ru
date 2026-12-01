@@ -7,12 +7,14 @@ namespace App\Services;
 use App\Models\Category;
 use App\Repositories\CategoryRepository;
 use DomainException;
+use Illuminate\Database\Eloquent\Collection;
 
 final class CategoryService
 {
     public function __construct(
         private readonly CategoryRepository $repository
-    ) {}
+    ) {
+    }
 
     /**
      * Сохраняет категорию с проверкой на отсутствие циклических ссылок
@@ -26,24 +28,37 @@ final class CategoryService
     }
 
     /**
-     * Собирает полный иерархический путь категории (например, "news/tech/php")
+     * Собирает полный иерархический путь категории (например, "php/laravel/eloquent")
      */
     public function buildPath(Category $category): string
     {
         $ancestors = $this->repository->getAncestors($category);
-        $slugs = array_map(static fn(Category $item): string => $item->slug, $ancestors);
+        $slugs = array_map(static fn (Category $item): string => $item->slug, $ancestors);
 
         return implode('/', $slugs);
     }
 
     /**
-     * Собирает URL категории с префиксом (например, "/categories/news/tech/php")
+     * Собирает URL категории с префиксом (например, "/categories/php/laravel/eloquent")
      */
     public function buildUrl(Category $category, string $prefix = '/categories'): string
     {
         $path = $this->buildPath($category);
 
         return rtrim($prefix, '/') . '/' . $path;
+    }
+
+    /**
+     * Возвращает дерево категорий с заполненным атрибутом url для каждого узла
+     *
+     * @return Collection<int, Category>
+     */
+    public function getTreeWithUrls(): Collection
+    {
+        $tree = $this->repository->getTree();
+        $this->attachUrls($tree);
+
+        return $tree;
     }
 
     /**
@@ -69,6 +84,19 @@ final class CategoryService
         $collect($subtree);
 
         return $ids;
+    }
+
+    /**
+     * @param iterable<int, Category> $categories
+     */
+    private function attachUrls(iterable $categories): void
+    {
+        foreach ($categories as $category) {
+            $category->setAttribute('url', $this->buildUrl($category));
+            if ($category->relationLoaded('children')) {
+                $this->attachUrls($category->children);
+            }
+        }
     }
 
     /**

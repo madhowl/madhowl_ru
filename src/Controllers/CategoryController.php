@@ -25,7 +25,8 @@ final class CategoryController
         private readonly TagRepository $tagRepository,
         private readonly PaginationPresenter $paginationPresenter,
         private readonly FrontView $frontView,
-    ) {}
+    ) {
+    }
 
     public function responseWrapper(string $str, int $status = 200): ResponseInterface
     {
@@ -51,7 +52,6 @@ final class CategoryController
             throw new NotFoundException('Категория не найдена.');
         }
 
-        // Формируем хлебные крошки в формате partials/breadcrumbs.html.twig
         $breadcrumbs = [
             ['label' => 'Главная', 'url' => '/'],
             ['label' => 'Блог', 'url' => '/blog'],
@@ -69,17 +69,12 @@ final class CategoryController
             }
         }
 
-        // Подкатегории текущего уровня с готовыми иерархическими URL
-        $children = $category->children->map(fn(Category $child): array => [
+        $children = $category->children->map(fn (Category $child): array => [
             'id' => $child->id,
             'name' => $child->name,
             'url' => $this->categoryService->buildUrl($child),
         ])->all();
 
-        // Дерево категорий с URL для сайдбара
-        $sidebarCategories = $this->attachUrlsToTree($this->categoryRepository->getTree());
-
-        // Пагинация статей текущей категории и всех её потомков
         $queryParams = $request->getQueryParams();
         $page = max(1, (int) ($queryParams['page'] ?? 1));
 
@@ -99,55 +94,10 @@ final class CategoryController
             'breadcrumbs' => $breadcrumbs,
             'posts' => $articlesPage->items,
             'pagination' => $pagination,
-            'sidebar_categories' => $sidebarCategories,
+            'sidebar_categories' => $this->categoryService->getTreeWithUrls(),
             'tags' => $this->tagRepository->findAll(),
         ]);
 
         return $this->responseWrapper($html);
     }
-
-    /**
-     * Рекурсивно проставляет атрибут url каждой категории в дереве для сайдбара
-     *
-     * @param iterable<int, Category> $categories
-     * @return iterable<int, Category>
-     */
-    //    private function attachUrlsToTree(iterable $categories): iterable
-    //    {
-    //        foreach ($categories as $cat) {
-    //            $cat->setAttribute('url', $this->categoryService->buildUrl($cat));
-    //            if ($cat->relationLoaded('children')) {
-    //                $this->attachUrlsToTree($cat->children);
-    //            }
-    //        }
-    //
-    //        return $categories;
-    //    }
-
-    /**
-     * Рекурсивно проставляет url и суммарный count по поддереву для сайдбара
-     *
-     * @param iterable<int, Category> $categories
-     * @return iterable<int, Category>
-     */
-    private function attachUrlsToTree(iterable $categories): iterable
-    {
-        foreach ($categories as $cat) {
-            $cat->setAttribute('url', $this->categoryService->buildUrl($cat));
-
-            $totalCount = (int) ($cat->count ?? 0);
-
-            if ($cat->relationLoaded('children') && $cat->children->isNotEmpty()) {
-                $this->attachUrlsToTree($cat->children);
-                foreach ($cat->children as $child) {
-                    $totalCount += (int) ($child->count ?? 0);
-                }
-            }
-
-            $cat->setAttribute('count', $totalCount);
-        }
-
-        return $categories;
-    }
-
 }
