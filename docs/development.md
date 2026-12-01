@@ -36,7 +36,8 @@ mysql -u admin -p blog-2026 < sql/create.sql
 mysql -u admin -p blog-2026 < sql/seed_blog_data_deepseek.sql
 ```
 
-Для SQLite создайте файл `storage/database.sqlite` и примените совместимую схему (таблицы должны соответствовать `sql/create.sql`).
+Для SQLite создайте файл `storage/database.sqlite` и примените совместимую схему (таблицы должны соответствовать
+`sql/create.sql`).
 
 ## Запуск
 
@@ -46,14 +47,14 @@ php -S localhost:8000 -t public
 
 ## Команды
 
-| Задача | Команда |
-|---|---|
-| Установка зависимостей | `composer install` |
-| Проверка `composer.json` | `composer validate --no-check-publish` |
-| Синтаксис PHP | `find src public -name '*.php' -exec php -l {} \;` |
-| Стиль кода | `vendor/bin/php-cs-fixer fix` |
-| Проверка стиля без изменений | `vendor/bin/php-cs-fixer fix --dry-run --diff` |
-| Пересборка автозагрузки | `composer dump-autoload` |
+| Задача                       | Команда                                            |
+|------------------------------|----------------------------------------------------|
+| Установка зависимостей       | `composer install`                                 |
+| Проверка `composer.json`     | `composer validate --no-check-publish`             |
+| Синтаксис PHP                | `find src public -name '*.php' -exec php -l {} \;` |
+| Стиль кода                   | `vendor/bin/php-cs-fixer fix`                      |
+| Проверка стиля без изменений | `vendor/bin/php-cs-fixer fix --dry-run --diff`     |
+| Пересборка автозагрузки      | `composer dump-autoload`                           |
 
 ## Соглашения по коду
 
@@ -86,6 +87,16 @@ echo $article->author->name;
 echo $article->categories->count();
 ```
 
+### Вложенность категорий
+
+- Создание корневой и дочерних категорий с разным `sort_order`, проверка сортировки и сборки дерева через
+  `CategoryRepository::getTree()`.
+- Поиск категории по иерархическому пути `CategoryRepository::findByPath('parent/child')` и генерация URL через
+  `CategoryService::buildUrl()`.
+- Попытка назначить категории её же ID или одного из её потомков в `parent_id` через `CategoryService::save()` —
+  ожидается `DomainException`.
+- Удаление родительской категории — у дочерних `parent_id` сбрасывается в `null` (`ON DELETE SET NULL`).
+
 ### Пагинация
 
 Проверьте сценарии из [pagination.md](pagination.md#проверка):
@@ -106,7 +117,7 @@ DB_CONNECTION=sqlite
 DB_DATABASE=/storage/database.sqlite
 ```
 
-Убедитесь, что CRUD, связи и каскадное удаление работают.
+Убедитесь, что CRUD, связи, `ON DELETE SET NULL` для категорий и каскадное удаление pivot-записей работают.
 
 ## Gitflow
 
