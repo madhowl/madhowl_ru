@@ -20,7 +20,7 @@ final class CategoryRepository
     }
 
     /**
-     * Поиск категории по иерархическому пути вида "news/tech/php"
+     * Поиск категории по иерархическому пути вида "php/laravel/eloquent"
      */
     public function findByPath(string $path): ?Category
     {
@@ -35,7 +35,7 @@ final class CategoryRepository
 
         foreach ($slugs as $slug) {
             $found = $all->first(
-                fn (Category $cat): bool => $cat->parent_id === $parentId && $cat->slug === $slug
+                fn(Category $cat): bool => $cat->parent_id === $parentId && $cat->slug === $slug
             );
 
             if ($found === null) {
@@ -52,13 +52,14 @@ final class CategoryRepository
     public function findAll(): Collection
     {
         return Category::query()
+            ->withCount(['articles as count' => fn($query) => $query->published()])
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
     }
 
     /**
-     * Возвращает корневые категории со всеми потомками за 1 запрос к БД
+     * Возвращает корневые категории со всеми потомками и полем count за 1 запрос к БД
      *
      * @return Collection<int, Category>
      */
@@ -106,7 +107,7 @@ final class CategoryRepository
     public function findByArticleId(int $articleId): Collection
     {
         return Category::query()
-            ->whereHas('articles', fn ($query) => $query->whereKey($articleId))
+            ->whereHas('articles', fn($query) => $query->whereKey($articleId))
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();

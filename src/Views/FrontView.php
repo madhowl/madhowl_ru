@@ -15,8 +15,21 @@ class FrontView
         $this->twig = $twig;
     }
 
-    public function comingSoon()
+    public function comingSoon(): string
     {
-        return $this->twig->display('coming-soon.html');
+        return $this->twig->render('coming-soon.html');
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    public function categoryPage(array $context): string
+    {
+        return $this->twig->render('pages/category.html.twig', $context);
+    }
+
+    public function error404(): string
+    {
+        return $this->twig->render('pages/page-404.html.twig');
     }
 }

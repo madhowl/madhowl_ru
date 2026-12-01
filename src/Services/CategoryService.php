@@ -12,8 +12,7 @@ final class CategoryService
 {
     public function __construct(
         private readonly CategoryRepository $repository
-    ) {
-    }
+    ) {}
 
     /**
      * Сохраняет категорию с проверкой на отсутствие циклических ссылок
@@ -32,7 +31,7 @@ final class CategoryService
     public function buildPath(Category $category): string
     {
         $ancestors = $this->repository->getAncestors($category);
-        $slugs = array_map(static fn (Category $item): string => $item->slug, $ancestors);
+        $slugs = array_map(static fn(Category $item): string => $item->slug, $ancestors);
 
         return implode('/', $slugs);
     }
@@ -48,6 +47,31 @@ final class CategoryService
     }
 
     /**
+     * Возвращает массив ID самой категории и всех её потомков
+     *
+     * @return array<int, int>
+     */
+    public function getDescendantIdsWithSelf(Category $category): array
+    {
+        $subtree = $this->repository->findSubtreeById($category->id);
+        if ($subtree === null) {
+            return [$category->id];
+        }
+
+        $ids = [];
+        $collect = static function (Category $node) use (&$ids, &$collect): void {
+            $ids[] = $node->id;
+            foreach ($node->childrenRecursive as $child) {
+                $collect($child);
+            }
+        };
+
+        $collect($subtree);
+
+        return $ids;
+    }
+
+    /**
      * Проверяет, что новый parent_id не создает цикл в дереве
      */
     private function assertNoCycle(Category $category): void
@@ -56,12 +80,10 @@ final class CategoryService
             return;
         }
 
-        // 1. Проверка ссылки на саму себя
         if ($category->exists && $category->id === $category->parent_id) {
             throw new DomainException('Категория не может быть родительской для самой себя.');
         }
 
-        // 2. Проверка, что parent_id не является потомком текущей категории
         $allById = $this->repository->findAll()->keyBy('id');
 
         if (!$allById->has($category->parent_id)) {

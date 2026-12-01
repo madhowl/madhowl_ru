@@ -1,42 +1,45 @@
 {% extends 'layouts/base.html.twig' %}
 
-{% block title %}MADHOWL — Категория: {{ category.name }}{% endblock %}
-{% block description %}{{ category.description }}{% endblock %}
+{% block title %}{{ category.meta_title ?: 'MADHOWL — Категория: ' ~ category.name }}{% endblock %}
+{% block description %}{{ category.meta_description ?: category.description }}{% endblock %}
 
 {% block content %}
-<main class="container my-5">
-    {% include 'partials/breadcrumbs.html.twig' with {
-        items: [
-            {label: 'Главная', url: '/'},
-            {label: 'Блог', url: '/blog'},
-            {label: 'Категория: ' ~ category.name}
-        ]
-    } only %}
+    <main class="container my-5">
+        {% include 'partials/breadcrumbs.html.twig' with {
+            items: breadcrumbs
+        } only %}
 
-    <div class="page-header">
-        <h1>Категория: {{ category.name }}</h1>
-        <p>{{ category.description }}</p>
-        <div class="mt-3">
-            {% for tag in category.tags %}
-                <a href="{{ tag.url }}" class="tag">{{ tag.label }}</a>
-            {% endfor %}
-        </div>
-    </div>
+        <div class="page-header">
+            <h1>Категория: {{ category.name }}</h1>
+            {% if category.description %}
+                <p>{{ category.description }}</p>
+            {% endif %}
 
-    <div class="row">
-        <div class="col-lg-8">
-            {% for post in posts %}
-                {% include 'partials/post-card.html.twig' with {post: post} only %}
-            {% endfor %}
-
-            {% include 'partials/pagination.html.twig' with {pagination: pagination} only %}
+            {% if children is not empty %}
+                <div class="mt-3">
+                    {% for child in children %}
+                        <a href="{{ child.url }}" class="tag">{{ child.name }}</a>
+                    {% endfor %}
+                </div>
+            {% endif %}
         </div>
 
-        <div class="col-lg-4">
-            {% include 'partials/sidebar-categories.html.twig' with {categories: sidebar_categories} only %}
-            {% include 'partials/sidebar-author.html.twig' %}
-            {% include 'partials/sidebar-tags.html.twig' with {tags: tags} only %}
+        <div class="row">
+            <div class="col-lg-8">
+                {% for post in posts %}
+                    {% include 'partials/post-card.html.twig' with {post: post} only %}
+                {% else %}
+                    <p class="text-muted">В этой категории пока нет опубликованных статей.</p>
+                {% endfor %}
+
+                {% include 'partials/pagination.html.twig' with {pagination: pagination} only %}
+            </div>
+
+            <div class="col-lg-4">
+                {% include 'partials/sidebar-categories.html.twig' with {categories: sidebar_categories} only %}
+                {% include 'partials/sidebar-author.html.twig' %}
+                {% include 'partials/sidebar-tags.html.twig' with {tags: tags} only %}
+            </div>
         </div>
-    </div>
-</main>
+    </main>
 {% endblock %}
