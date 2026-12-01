@@ -23,6 +23,14 @@ class FrontView
     /**
      * @param array<string, mixed> $context
      */
+    public function blogPage(array $context): string
+    {
+        return $this->twig->render('pages/blog.html.twig', $context);
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
     public function categoryPage(array $context): string
     {
         return $this->twig->render('pages/category.html.twig', $context);
