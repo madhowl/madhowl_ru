@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Core\Pagination\Page;
 use App\Models\Article;
-use Illuminate\Database\Eloquent\Collection;
 
 final class ArticleRepository
 {
@@ -25,16 +25,21 @@ final class ArticleRepository
             ->first();
     }
 
-    /** @return Collection<int, Article> */
-    public function findPublishedPaginated(int $limit, int $offset): Collection
+    public function paginatePublished(int $page = 1, int $perPage = 10): Page
     {
-        return Article::query()
+        $perPage = max(1, $perPage);
+        $total = $this->countPublished();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, $page), $lastPage);
+
+        $items = Article::query()
             ->published()
             ->orderByDesc('published_at')
             ->orderByDesc('id')
-            ->offset($offset)
-            ->limit($limit)
+            ->forPage($page, $perPage)
             ->get();
+
+        return new Page($items, $total, $perPage, $page);
     }
 
     public function countPublished(): int
