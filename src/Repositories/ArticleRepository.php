@@ -62,7 +62,29 @@ final class ArticleRepository
 
         $baseQuery = Article::query()
             ->published()
-            ->whereHas('categories', fn($query) => $query->whereIn('categories.id', $categoryIds));
+            ->whereHas('categories', fn ($query) => $query->whereIn('categories.id', $categoryIds));
+
+        $total = (clone $baseQuery)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, $page), $lastPage);
+
+        $items = $baseQuery
+            ->with(['author', 'categories'])
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->forPage($page, $perPage)
+            ->get();
+
+        return new Page($items, $total, $perPage, $page);
+    }
+
+    public function paginatePublishedByTagId(int $tagId, int $page = 1, int $perPage = 10): Page
+    {
+        $perPage = max(1, $perPage);
+
+        $baseQuery = Article::query()
+            ->published()
+            ->whereHas('tags', fn ($query) => $query->where('tags.id', $tagId));
 
         $total = (clone $baseQuery)->count();
         $lastPage = max(1, (int) ceil($total / $perPage));
