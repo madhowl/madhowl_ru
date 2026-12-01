@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Core\Database;
+use App\Core\Pagination\PaginationPresenter;
 use App\Repositories\ArticleRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
@@ -53,6 +54,7 @@ $container->add(ArticleRepository::class);
 $container->add(CategoryRepository::class);
 $container->add(TagRepository::class);
 $container->add(UserRepository::class);
+$container->add(PaginationPresenter::class);
 
 $strategy = (new ApplicationStrategy())->setContainer($container);
 $router = (new Router())->setStrategy($strategy);
