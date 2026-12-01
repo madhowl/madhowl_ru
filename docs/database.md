@@ -45,20 +45,22 @@ DB_DATABASE=/storage/database.sqlite
 
 Схема остаётся в `sql/create.sql` (миграции Laravel не используются). Таблицы:
 
-| Таблица | Назначение |
-|---|---|
-| `users` | Авторы |
-| `articles` | Статьи |
-| `categories` | Категории |
-| `tags` | Теги |
-| `article_category` | Пivot статья ↔ категория |
-| `article_tag` | Pivot статья ↔ тег |
+| Таблица            | Назначение                                          |
+|--------------------|-----------------------------------------------------|
+| `users`            | Авторы                                              |
+| `articles`         | Статьи                                              |
+| `categories`       | Категории (поддерживают иерархию через `parent_id`) |
+| `tags`             | Теги                                                |
+| `article_category` | Pivot статья ↔ категория                            |
+| `article_tag`      | Pivot статья ↔ тег                                  |
 
-У всех таблиц есть `created_at` и `updated_at`, поэтому `$timestamps = true` (по умолчанию) работает без настройки. Формат дат по умолчанию — `Y-m-d H:i:s`, совпадает с БД.
+У всех таблиц есть `created_at` и `updated_at`, поэтому `$timestamps = true` (по умолчанию) работает без настройки.
+Формат дат по умолчанию — `Y-m-d H:i:s`, совпадает с БД.
 
 ## Модели
 
-Модели находятся в `src/Models` и наследуют `Illuminate\Database\Eloquent\Model`. Они **не объявляются `final`**, чтобы допускать наследование и тестовые двойники.
+Модели находятся в `src/Models` и наследуют `Illuminate\Database\Eloquent\Model`. Они **не объявляются `final`**, чтобы
+допускать наследование и тестовые двойники.
 
 ### Article
 
@@ -88,10 +90,51 @@ class Article extends Model
 - `categories()` — `belongsToMany(Category::class, 'article_category', 'article_id', 'category_id')`;
 - `tags()` — `belongsToMany(Tag::class, 'article_tag', 'article_id', 'tag_id')`.
 
-### Category и Tag
+### Category
+
+Поддерживает бесконечную вложенность (паттерн *Adjacency List*) через внешний ключ `parent_id` на саму себя
+(`ON DELETE SET NULL`) и ручную сортировку внутри одного уровня (`sort_order`).
 
 ```php
 class Category extends Model
+{
+    protected $fillable = [
+        'parent_id',
+        'name',
+        'slug',
+        'description',
+        'meta_title',
+        'meta_description',
+        'sort_order',
+    ];
+
+    protected $casts = [
+        'parent_id' => 'integer',
+        'sort_order' => 'integer',
+    ];
+
+    public function parent(): BelongsTo;
+    public function children(): HasMany;
+    public function childrenRecursive(): HasMany;
+    public function articles(): BelongsToMany;
+}
+```
+
+Отношения и сортировка:
+
+- `parent()` — `belongsTo(self::class, 'parent_id')`;
+- `children()` — `hasMany(self::class, 'parent_id')`, отсортировано по `sort_order ASC, name ASC`;
+- `childrenRecursive()` — рекурсивная загрузка поддерева (`children()->with('childrenRecursive')`);
+- `articles()` — `belongsToMany(Article::class, 'article_category', 'category_id', 'article_id')`.
+
+> **Рекомендация:** для построения полного дерева категорий используйте `CategoryRepository::getTree()` (собирает
+> иерархию в памяти за 1 запрос к БД) вместо ленивого обхода `children`, чтобы избежать проблемы N+1. Валидация от
+> циклических ссылок и сборка иерархических URL выполняются через `CategoryService`.
+
+### Tag
+
+```php
+class Tag extends Model
 {
     protected $fillable = ['name', 'slug', 'description', 'meta_title', 'meta_description'];
 
@@ -99,7 +142,7 @@ class Category extends Model
 }
 ```
 
-Аналогично `Tag`. Обратная сторона отношений использует те же pivot-таблицы.
+Обратная сторона отношений использует те же pivot-таблицы.
 
 ### User
 
@@ -113,7 +156,8 @@ class User extends Model
 }
 ```
 
-> **Важно:** колонка пароля называется `password_hash`, а не стандартная `password` Laravel. Встроенную auth-логику без адаптации не подключать.
+> **Важно:** колонка пароля называется `password_hash`, а не стандартная `password` Laravel. Встроенную auth-логику без
+> адаптации не подключать.
 
 ### ArticleStatus
 
@@ -174,6 +218,20 @@ foreach ($article->categories as $category) {
 }
 ```
 
+### Работа с деревом категорий
+
+```php
+// Получение всего дерева категорий за 1 запрос
+$tree = $categoryRepository->getTree();
+
+// Поиск категории по иерархическому пути
+$category = $categoryRepository->findByPath('news/tech/php');
+
+// Сохранение с проверкой на отсутствие циклов и генерация URL
+$categoryService->save($category);
+$url = $categoryService->buildUrl($category); // '/categories/news/tech/php'
+```
+
 ### Сохранение и синхронизация связей
 
 ```php
@@ -207,26 +265,29 @@ $article->getConnection()->transaction(function () use ($article, $categoryIds, 
 
 ### Удаление
 
-Пивот-связи удаляются каскадно (`ON DELETE CASCADE`):
+Пивот-связи удаляются каскадно (`ON DELETE CASCADE`), а дочерние категории при удалении родителя становятся корневыми
+(`ON DELETE SET NULL`):
 
 ```php
 $article->delete();
+$category->delete();
 ```
 
 ## Соглашения по именованию
 
-- Атрибуты — snake_case (`author_id`, `cover_path`, `published_at`).
-- Связи — camelCase (`$article->categories`, `$article->author`).
+- Атрибуты — snake_case (`author_id`, `parent_id`, `sort_order`, `cover_path`, `published_at`).
+- Связи — camelCase (`\$article->categories`, `\(category->parent`, `\)category->children`).
 - Даты — объекты `Carbon` (реализует `DateTimeInterface`).
-- Массовое присваивание ограничено `$fillable`; не использовать `$guarded = []`.
+- Массовое присваивание ограничено `\(fillable`; не использовать `\)guarded = []`.
 
 ## Репозитории
 
-| Репозиторий | Основные методы |
-|---|---|
-| `ArticleRepository` | `findById`, `findPublishedBySlug`, `paginatePublished`, `countPublished`, `save`, `delete` |
-| `CategoryRepository` | `findById`, `findBySlug`, `findAll`, `findByArticleId`, `save`, `delete` |
-| `TagRepository` | `findById`, `findBySlug`, `findAll`, `findByArticleId`, `save`, `delete` |
-| `UserRepository` | `findById`, `findByEmail`, `save`, `delete` |
+| Репозиторий          | Основные методы                                                                                                                      |
+|----------------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| `ArticleRepository`  | `findById`, `findPublishedBySlug`, `paginatePublished`, `countPublished`, `save`, `delete`                                           |
+| `CategoryRepository` | `findById`, `findBySlug`, `findByPath`, `findAll`, `getTree`, `findSubtreeById`, `getAncestors`, `findByArticleId`, `save`, `delete` |
+| `TagRepository`      | `findById`, `findBySlug`, `findAll`, `findByArticleId`, `save`, `delete`                                                             |
+| `UserRepository`     | `findById`, `findByEmail`, `save`, `delete`                                                                                          |
 
-Репозитории не содержат SQL вручную — только Eloquent-запросы. Подробнее о постраничной выборке: [Пагинация](pagination.md).
+Репозитории не содержат SQL вручную — только Eloquent-запросы. Подробнее о постраничной
+выборке: [Пагинация](pagination.md).

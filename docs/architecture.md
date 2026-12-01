@@ -2,7 +2,8 @@
 
 ## Обзор слоёв
 
-Приложение разделено на слои. Зависимости направлены сверху вниз: контроллер знает о сервисе, сервис — о репозитории, репозиторий — о модели Eloquent. Модель знает только о БД.
+Приложение разделено на слои. Зависимости направлены сверху вниз: контроллер знает о сервисе, сервис — о репозитории,
+репозиторий — о модели Eloquent. Модель знает только о БД.
 
 ```
 Controller → Service → Repository → Eloquent Model → Database
@@ -10,14 +11,14 @@ Controller → Service → Repository → Eloquent Model → Database
      └── View (Twig)
 ```
 
-| Слой | Каталог | Ответственность |
-|---|---|---|
-| Controller | `src/Controllers` | Приём HTTP-запроса, валидация входа, выбор ответа |
-| Service | `src/Services` | Бизнес-сценарии, координация репозиториев |
-| Repository | `src/Repositories` | Запросы к БД, сборка DTO/коллекций |
-| Model | `src/Models` | Eloquent-модели, отношения, casts, scopes |
-| View | `src/Views`, `templates` | Подготовка данных для Twig и рендеринг |
-| Core | `src/Core` | Инфраструктура: БД, пагинация |
+| Слой       | Каталог                  | Ответственность                                   |
+|------------|--------------------------|---------------------------------------------------|
+| Controller | `src/Controllers`        | Приём HTTP-запроса, валидация входа, выбор ответа |
+| Service    | `src/Services`           | Бизнес-сценарии, координация репозиториев         |
+| Repository | `src/Repositories`       | Запросы к БД, сборка DTO/коллекций                |
+| Model      | `src/Models`             | Eloquent-модели, отношения, casts, scopes         |
+| View       | `src/Views`, `templates` | Подготовка данных для Twig и рендеринг            |
+| Core       | `src/Core`               | Инфраструктура: БД, пагинация                     |
 
 ## Схема зависимостей
 
@@ -37,10 +38,10 @@ graph TD
 
 1. Точка входа (`public/index.php`) подключает автозагрузчик.
 2. `src/bootstrap.php`:
-   - загружает `.env`;
-   - создаёт `league/container`;
-   - регистрирует Twig, `FrontView`, Capsule, репозитории и `PaginationPresenter`;
-   - настраивает `league/route` и возвращает `Router`.
+    - загружает `.env`;
+    - создаёт `league/container`;
+    - регистрирует Twig, `FrontView`, Capsule, репозитории, сервисы и `PaginationPresenter`;
+    - настраивает `league/route` и возвращает `Router`.
 3. Роутер вызывает контроллер.
 4. Контроллер обращается к сервису/репозиторию.
 5. Репозиторий строит запрос через Eloquent и возвращает модели или DTO (`Page`).
@@ -67,6 +68,11 @@ $container->addShared(
 );
 
 $container->add(ArticleRepository::class);
+$container->add(CategoryRepository::class);
+
+$container->add(CategoryService::class)
+    ->addArgument(CategoryRepository::class);
+
 $container->add(PaginationPresenter::class);
 ```
 
@@ -74,12 +80,23 @@ $container->add(PaginationPresenter::class);
 
 - `addShared` — для объектов с состоянием/подключением (Capsule, Connection).
 - `add` — для stateless-сервисов и репозиториев.
-- Зависимости можно передавать через `addArgument()` (как у `FrontView`).
+- Зависимости можно передавать через `addArgument()` (как у `FrontView` и `CategoryService`).
 
 ## Каталог `src/Core`
 
 - `Database.php` — единственное место инициализации Eloquent Capsule.
 - `Pagination/Page.php` — неизменяемый DTO результата постраничной выборки.
 - `Pagination/PaginationPresenter.php` — превращает `Page` в массив для Twig.
+
+## Каталог `src/Services`
+
+Сервисы объявляются `final`, инкапсулируют бизнес-правила и координируют работу репозиториев:
+
+- `CategoryService` — управление иерархией категорий:
+    - `save(Category \(category): void` — сохраняет категорию с проверкой отсутствия циклических ссылок
+      (`parent_id !== id` и запрет выбора потомка в качестве родителя; при нарушении выбрасывает `DomainException`); -
+      `buildPath(Category \)category): string` — формирует иерархический путь вида `news/tech/php` на основе цепочки
+      предков;
+    - `buildUrl(Category category, string prefix = '/categories'): string` — собирает полный URL категории.
 
 Подробнее: [База данных](database.md), [Пагинация](pagination.md).
