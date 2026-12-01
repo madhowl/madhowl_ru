@@ -18,10 +18,12 @@ class Category extends Model
         'description',
         'meta_title',
         'meta_description',
+        'sort_order',
     ];
 
     protected $casts = [
         'parent_id' => 'integer',
+        'sort_order' => 'integer',
     ];
 
     public function parent(): BelongsTo
@@ -31,12 +33,11 @@ class Category extends Model
 
     public function children(): HasMany
     {
-        return $this->hasMany(self::class, 'parent_id')->orderBy('name');
+        return $this->hasMany(self::class, 'parent_id')
+            ->orderBy('sort_order')
+            ->orderBy('name');
     }
 
-    /**
-     * Рекурсивная загрузка всех потомков (удобно для точечной выборки поддерева)
-     */
     public function childrenRecursive(): HasMany
     {
         return $this->children()->with('childrenRecursive');
