@@ -21,7 +21,7 @@
 
                     {% for item in feed %}
                         <div class="feed-item">
-                            <div class="feed-date">{{ item.date }}</div>
+                            <div class="feed-date">{{ item.date_display }}</div>
                             <div>
                                 <a href="{{ item.url }}" class="fw-bold text-decoration-none">{{ item.title }}</a>
                                 <p class="text-muted-custom small mb-0">{{ item.excerpt }}</p>

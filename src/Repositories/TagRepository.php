@@ -26,12 +26,32 @@ final class TagRepository
     }
 
     /** @return Collection<int, Tag> */
+    public function findAllWithCounts(): Collection
+    {
+        return Tag::query()
+            ->withCount('articles')
+            ->orderBy('name')
+            ->get();
+    }
+
+    /** @return Collection<int, Tag> */
     public function findByArticleId(int $articleId): Collection
     {
         return Tag::query()
             ->whereHas('articles', fn($query) => $query->whereKey($articleId))
             ->orderBy('name')
             ->get();
+    }
+
+    public function slugExists(string $slug, ?int $ignoreId = null): bool
+    {
+        $query = Tag::query()->where('slug', $slug);
+
+        if ($ignoreId !== null) {
+            $query->whereKeyNot($ignoreId);
+        }
+
+        return $query->exists();
     }
 
     public function save(Tag $tag): void

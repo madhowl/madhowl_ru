@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Core;
+
+use Illuminate\Database\Capsule\Manager as Capsule;
+use Illuminate\Database\Schema\Blueprint;
+
+final class Schema
+{
+    private const array TABLES = [
+        'article_category',
+        'article_tag',
+        'articles',
+        'categories',
+        'tags',
+        'users',
+    ];
+
+    public static function create(Capsule $capsule, bool $fresh = false): void
+    {
+        $schema = $capsule->getConnection()->getSchemaBuilder();
+
+        if ($fresh) {
+            $schema->disableForeignKeyConstraints();
+
+            foreach (self::TABLES as $table) {
+                $schema->dropIfExists($table);
+            }
+
+            $schema->enableForeignKeyConstraints();
+        }
+
+        if (!$schema->hasTable('users')) {
+            $schema->create('users', static function (Blueprint $table): void {
+                $table->id();
+                $table->string('name');
+                $table->string('email')->unique();
+                $table->string('password_hash');
+                $table->timestamps();
+            });
+        }
+
+        if (!$schema->hasTable('categories')) {
+            $schema->create('categories', static function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('parent_id')->nullable();
+                $table->string('name');
+                $table->string('slug')->unique();
+                $table->text('description')->nullable();
+                $table->string('meta_title')->nullable();
+                $table->string('meta_description', 512)->nullable();
+                $table->integer('sort_order')->default(0);
+                $table->timestamps();
+
+                $table->index(['parent_id', 'sort_order', 'name'], 'idx_categories_parent_sort');
+                $table->foreign('parent_id')
+                    ->references('id')
+                    ->on('categories')
+                    ->nullOnDelete();
+            });
+        }
+
+        if (!$schema->hasTable('articles')) {
+            $schema->create('articles', static function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('author_id');
+                $table->string('title');
+                $table->string('slug')->unique();
+                $table->text('excerpt')->nullable();
+                $table->longText('content')->nullable();
+                $table->string('cover_path', 512)->nullable();
+                $table->string('status', 20);
+                $table->dateTime('published_at')->nullable();
+                $table->timestamps();
+
+                $table->index(['status', 'published_at'], 'idx_articles_status_published');
+                $table->foreign('author_id')
+                    ->references('id')
+                    ->on('users');
+            });
+        }
+
+        if (!$schema->hasTable('tags')) {
+            $schema->create('tags', static function (Blueprint $table): void {
+                $table->id();
+                $table->string('name');
+                $table->string('slug')->unique();
+                $table->text('description')->nullable();
+                $table->string('meta_title')->nullable();
+                $table->string('meta_description', 512)->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (!$schema->hasTable('article_category')) {
+            $schema->create('article_category', static function (Blueprint $table): void {
+                $table->unsignedBigInteger('article_id');
+                $table->unsignedBigInteger('category_id');
+                $table->primary(['article_id', 'category_id']);
+                $table->index('category_id');
+
+                $table->foreign('article_id')
+                    ->references('id')
+                    ->on('articles')
+                    ->cascadeOnDelete();
+                $table->foreign('category_id')
+                    ->references('id')
+                    ->on('categories')
+                    ->cascadeOnDelete();
+            });
+        }
+
+        if (!$schema->hasTable('article_tag')) {
+            $schema->create('article_tag', static function (Blueprint $table): void {
+                $table->unsignedBigInteger('article_id');
+                $table->unsignedBigInteger('tag_id');
+                $table->primary(['article_id', 'tag_id']);
+                $table->index('tag_id');
+
+                $table->foreign('article_id')
+                    ->references('id')
+                    ->on('articles')
+                    ->cascadeOnDelete();
+                $table->foreign('tag_id')
+                    ->references('id')
+                    ->on('tags')
+                    ->cascadeOnDelete();
+            });
+        }
+    }
+}

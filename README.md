@@ -1,11 +1,53 @@
 # MVC Project 2026
 
+Блог на собственном MVC-слое на PHP 8.3+: Eloquent, League Route, League Container, Twig, Laminas Diactoros.
+Главная страница пока работает в режиме `coming soon`; блог, категории, теги, RSS и админка доступны.
+
+## Возможности
+
+- публичные страницы блога, постов, категорий и тегов;
+- RSS: HTML-страница `/rss` и лента `/rss.xml`;
+- закрытая авторизация без регистрации, CSRF и ограничение попыток входа;
+- админка `/admin`: дашборд, статьи, категории, теги, загрузка обложек;
+- MySQL 8 и SQLite как полноценные варианты БД;
+- PHPUnit-тесты и PHPStan.
+
+## Быстрый старт
+
+```bash
+composer install
+cp .env.example .env
+# В .env укажите SQLite:
+# DB_CONNECTION=sqlite
+# DB_DATABASE=/storage/database.sqlite
+
+php bin/db-init.php --driver=sqlite --database=/storage/database.sqlite --fresh \
+    --seed=sql/seed_blog_data_deepseek.sql
+php bin/create-user.php --email=admin@example.com --password='secret123'
+php -S localhost:8000 -t public public/router.php
+```
+
+Откройте `http://localhost:8000/blog` и `http://localhost:8000/login`.
+
+Для MySQL укажите в `.env` параметры подключения (они уже есть в `.env.example`), выполните
+`php bin/db-init.php --driver=mysql` и импортируйте сид через `mysql < sql/seed_....sql`.
+
+## Проверки
+
+```bash
+composer check
+```
+
+Отдельно: `composer cs:check`, `composer test`, `composer stan`, `composer validate --no-check-publish`.
+
 ## Документация
 
-Полная документация для разработчика — в каталоге [`docs/`](docs/README.md):
-архитектура, база данных и Eloquent, пагинация, процесс разработки.
+Полная документация — в каталоге [`docs/`](docs/README.md):
 
-## gitflow steps
-1. git init
-2. add git branch dev + composer init
-3. add structure project + html templates (coming soon and more..)
+- [Архитектура](docs/architecture.md);
+- [База данных](docs/database.md);
+- [Пагинация](docs/pagination.md);
+- [Авторизация](docs/auth.md);
+- [Админка](docs/admin.md);
+- [RSS](docs/rss.md);
+- [Разработка и gitflow](docs/development.md).

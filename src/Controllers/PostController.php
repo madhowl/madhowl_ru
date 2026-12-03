@@ -5,32 +5,22 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Repositories\ArticleRepository;
-use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
 use App\Views\FrontView;
-use Laminas\Diactoros\Response;
 use League\Route\Http\Exception\NotFoundException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
-final class PostController
+final class PostController extends AbstractFrontController
 {
     public function __construct(
         private readonly ArticleRepository $articleRepository,
-        private readonly CategoryRepository $categoryRepository,
-        private readonly CategoryService $categoryService,
-        private readonly TagRepository $tagRepository,
-        private readonly FrontView $frontView,
+        CategoryService $categoryService,
+        TagRepository $tagRepository,
+        FrontView $frontView,
     ) {
-    }
-
-    public function responseWrapper(string $str, int $status = 200): ResponseInterface
-    {
-        $response = new Response();
-        $response->getBody()->write($str);
-
-        return $response->withStatus($status);
+        parent::__construct($categoryService, $tagRepository, $frontView);
     }
 
     /**
@@ -51,7 +41,6 @@ final class PostController
 
         $this->categoryService->attachCategoryDataToArticles([$article]);
 
-        // Формируем хлебные крошки: Главная -> Блог -> [Цепочка предков основной категории] -> Статья
         $breadcrumbs = [
             ['label' => 'Главная', 'url' => '/'],
             ['label' => 'Блог', 'url' => '/blog'],
@@ -59,8 +48,7 @@ final class PostController
 
         $primaryCategory = $article->categories->first();
         if ($primaryCategory !== null) {
-            $ancestors = $this->categoryRepository->getAncestors($primaryCategory);
-            foreach ($ancestors as $ancestor) {
+            foreach ($this->categoryService->getAncestors($primaryCategory) as $ancestor) {
                 $breadcrumbs[] = [
                     'label' => $ancestor->name,
                     'url' => $this->categoryService->buildUrl($ancestor),
@@ -70,12 +58,11 @@ final class PostController
 
         $breadcrumbs[] = ['label' => $article->title];
 
-        $html = $this->frontView->postPage([
+        $html = $this->frontView->postPage($this->frontContext([
             'post' => $article,
             'breadcrumbs' => $breadcrumbs,
-            'sidebar_categories' => $this->categoryService->getTreeWithUrls(),
-            'tags' => $this->tagRepository->findAll(),
-        ]);
+            'active_nav' => 'blog',
+        ]));
 
         return $this->responseWrapper($html);
     }

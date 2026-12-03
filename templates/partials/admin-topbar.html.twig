@@ -12,9 +12,9 @@
                 aria-controls="adminSidebar" aria-expanded="false" aria-label="Открыть меню">
             <i class="bi bi-list" aria-hidden="true"></i>
         </button>
-        <button type="button" class="btn-custom admin-action-btn" data-bs-toggle="modal" data-bs-target="#newArticleModal">
+        <a href="/admin/articles/create" class="btn-custom admin-action-btn">
             <i class="bi bi-plus-lg" aria-hidden="true"></i> Новая статья
-        </button>
+        </a>
         <a href="/" class="btn-outline-custom" aria-label="Перейти на сайт"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> <span class="admin-site-link-text">На сайт</span></a>
         {% include 'partials/theme-toggle.html.twig' %}
     </div>

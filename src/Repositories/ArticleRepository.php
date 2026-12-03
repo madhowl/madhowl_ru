@@ -6,7 +6,9 @@ namespace App\Repositories;
 
 use App\Core\Pagination\Page;
 use App\Models\Article;
-use Illuminate\Support\Collection;
+use App\Models\ArticleStatus;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
 
 final class ArticleRepository
 {
@@ -15,10 +17,16 @@ final class ArticleRepository
         return Article::query()->find($id);
     }
 
-    public function findPublishedBySlug(string $slug): ?Article
+    public function findByIdWithRelations(int $id): ?Article
     {
         return Article::query()
-            ->published()
+            ->with(['author', 'categories', 'tags'])
+            ->find($id);
+    }
+
+    public function findPublishedBySlug(string $slug): ?Article
+    {
+        return Article::published()
             ->with(['author', 'categories', 'tags'])
             ->where('slug', $slug)
             ->first();
@@ -26,9 +34,137 @@ final class ArticleRepository
 
     public function countPublished(): int
     {
-        return Article::query()
-            ->published()
+        return Article::published()
             ->count();
+    }
+
+    public function countAll(): int
+    {
+        return Article::query()->count();
+    }
+
+    public function countByStatus(ArticleStatus $status): int
+    {
+        return Article::query()
+            ->where('status', $status->value)
+            ->count();
+    }
+
+    /**
+     * @return Collection<int, Article>
+     */
+    public function findLatestPublished(int $limit = 20): Collection
+    {
+        return Article::published()
+            ->with('author')
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->limit(max(1, $limit))
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, Article>
+     */
+    public function findLatestForAdmin(int $limit = 5): Collection
+    {
+        return Article::query()
+            ->with('categories')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(max(1, $limit))
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, Article>
+     */
+    public function findLatestDrafts(int $limit = 3): Collection
+    {
+        return Article::query()
+            ->where('status', ArticleStatus::Draft->value)
+            ->orderByDesc('updated_at')
+            ->limit(max(1, $limit))
+            ->get();
+    }
+
+    public function paginateForAdmin(
+        int $page = 1,
+        int $perPage = 20,
+        string $query = '',
+        ?ArticleStatus $status = null,
+        ?int $categoryId = null,
+    ): Page {
+        $perPage = max(1, $perPage);
+
+        $baseQuery = Article::query();
+
+        if ($query !== '') {
+            $baseQuery->where('title', 'like', '%' . $query . '%');
+        }
+
+        if ($status !== null) {
+            $baseQuery->where('status', $status->value);
+        }
+
+        if ($categoryId !== null) {
+            $baseQuery->whereHas('categories', fn($query) => $query->where('categories.id', $categoryId));
+        }
+
+        $total = (clone $baseQuery)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, $page), $lastPage);
+
+        $items = $baseQuery
+            ->with('categories')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->forPage($page, $perPage)
+            ->get();
+
+        return new Page($items, $total, $perPage, $page);
+    }
+
+    /**
+     * @return array<int, array{label: string, count: int}>
+     */
+    public function publicationCountsByDay(int $days = 14): array
+    {
+        $start = Carbon::now()->subDays(max(1, $days) - 1)->startOfDay();
+        $counts = [];
+
+        for ($i = 0; $i < $days; $i++) {
+            $day = $start->copy()->addDays($i);
+            $counts[$day->format('Y-m-d')] = [
+                'label' => $day->format('d.m'),
+                'count' => 0,
+            ];
+        }
+
+        $dates = Article::query()
+            ->where('created_at', '>=', $start)
+            ->pluck('created_at');
+
+        foreach ($dates as $date) {
+            $key = Carbon::parse((string) $date)->format('Y-m-d');
+
+            if (isset($counts[$key])) {
+                $counts[$key]['count']++;
+            }
+        }
+
+        return array_values($counts);
+    }
+
+    public function slugExists(string $slug, ?int $ignoreId = null): bool
+    {
+        $query = Article::query()->where('slug', $slug);
+
+        if ($ignoreId !== null) {
+            $query->whereKeyNot($ignoreId);
+        }
+
+        return $query->exists();
     }
 
     public function paginatePublished(int $page = 1, int $perPage = 10): Page
@@ -38,8 +174,7 @@ final class ArticleRepository
         $lastPage = max(1, (int) ceil($total / $perPage));
         $page = min(max(1, $page), $lastPage);
 
-        $items = Article::query()
-            ->published()
+        $items = Article::published()
             ->with(['author', 'categories'])
             ->orderByDesc('published_at')
             ->orderByDesc('id')
@@ -60,9 +195,8 @@ final class ArticleRepository
             return new Page(new Collection(), 0, $perPage, 1);
         }
 
-        $baseQuery = Article::query()
-            ->published()
-            ->whereHas('categories', fn ($query) => $query->whereIn('categories.id', $categoryIds));
+        $baseQuery = Article::published()
+            ->whereHas('categories', fn($query) => $query->whereIn('categories.id', $categoryIds));
 
         $total = (clone $baseQuery)->count();
         $lastPage = max(1, (int) ceil($total / $perPage));
@@ -82,9 +216,8 @@ final class ArticleRepository
     {
         $perPage = max(1, $perPage);
 
-        $baseQuery = Article::query()
-            ->published()
-            ->whereHas('tags', fn ($query) => $query->where('tags.id', $tagId));
+        $baseQuery = Article::published()
+            ->whereHas('tags', fn($query) => $query->where('tags.id', $tagId));
 
         $total = (clone $baseQuery)->count();
         $lastPage = max(1, (int) ceil($total / $perPage));

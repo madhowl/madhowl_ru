@@ -11,29 +11,21 @@ use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
 use App\Views\FrontView;
-use Laminas\Diactoros\Response;
 use League\Route\Http\Exception\NotFoundException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
-final class CategoryController
+final class CategoryController extends AbstractFrontController
 {
     public function __construct(
         private readonly CategoryRepository $categoryRepository,
-        private readonly CategoryService $categoryService,
         private readonly ArticleRepository $articleRepository,
-        private readonly TagRepository $tagRepository,
         private readonly PaginationPresenter $paginationPresenter,
-        private readonly FrontView $frontView,
+        CategoryService $categoryService,
+        TagRepository $tagRepository,
+        FrontView $frontView,
     ) {
-    }
-
-    public function responseWrapper(string $str, int $status = 200): ResponseInterface
-    {
-        $response = new Response();
-        $response->getBody()->write($str);
-
-        return $response->withStatus($status);
+        parent::__construct($categoryService, $tagRepository, $frontView);
     }
 
     /**
@@ -57,8 +49,7 @@ final class CategoryController
             ['label' => 'Блог', 'url' => '/blog'],
         ];
 
-        $ancestors = $this->categoryRepository->getAncestors($category);
-        foreach ($ancestors as $ancestor) {
+        foreach ($this->categoryService->getAncestors($category) as $ancestor) {
             if ($ancestor->id === $category->id) {
                 $breadcrumbs[] = ['label' => 'Категория: ' . $ancestor->name];
             } else {
@@ -69,35 +60,31 @@ final class CategoryController
             }
         }
 
-        $children = $category->children->map(fn (Category $child): array => [
+        $children = $category->children->map(fn(Category $child): array => [
             'id' => $child->id,
             'name' => $child->name,
             'url' => $this->categoryService->buildUrl($child),
         ])->all();
 
-        $queryParams = $request->getQueryParams();
-        $page = max(1, (int) ($queryParams['page'] ?? 1));
-
+        $page = $this->currentPage($request);
         $categoryIds = $this->categoryService->getDescendantIdsWithSelf($category);
         $articlesPage = $this->articleRepository->paginatePublishedByCategoryIds($categoryIds, $page, 10);
         $this->categoryService->attachCategoryDataToArticles($articlesPage->items);
 
-        $currentUrl = $this->categoryService->buildUrl($category);
         $pagination = $this->paginationPresenter->present(
             page: $articlesPage,
-            path: $currentUrl,
-            query: array_diff_key($queryParams, ['page' => true]),
+            path: $this->categoryService->buildUrl($category),
+            query: $this->queryWithoutPage($request),
         );
 
-        $html = $this->frontView->categoryPage([
+        $html = $this->frontView->categoryPage($this->frontContext([
             'category' => $category,
             'children' => $children,
             'breadcrumbs' => $breadcrumbs,
             'posts' => $articlesPage->items,
             'pagination' => $pagination,
-            'sidebar_categories' => $this->categoryService->getTreeWithUrls(),
-            'tags' => $this->tagRepository->findAll(),
-        ]);
+            'active_nav' => 'blog',
+        ]));
 
         return $this->responseWrapper($html);
     }

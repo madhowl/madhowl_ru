@@ -8,14 +8,16 @@
     <title>{% block title %}{{ site.name }}{% endblock %}</title>
     {% include 'partials/theme-init.html.twig' %}
     <link rel="icon" href="{{ assets_base }}/images/madhowl.png">
-    <link href="/assets/vendors/bootstrap5/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/assets/vendors/bootstrap5/bootstrap-icons.css" rel="stylesheet">
-    <link href="/assets/css/style.css" rel="stylesheet">
+    <link rel="alternate" type="application/rss+xml" title="{{ site.name }} — RSS" href="{{ rss_url }}">
+    <link href="{{ assets_base }}/assets/vendors/bootstrap5/css/bootstrap.min.css" rel="stylesheet">
+    <link href="{{ assets_base }}/assets/vendors/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
+    <link href="{{ assets_base }}/assets/css/style.css" rel="stylesheet">
     {% block styles %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
 
 {% include 'partials/nav.html.twig' with {active_nav: active_nav|default('')} only %}
+{% include 'partials/flash.html.twig' %}
 
 {% block content %}{% endblock %}
 

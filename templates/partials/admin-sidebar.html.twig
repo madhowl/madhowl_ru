@@ -24,8 +24,11 @@
             <div class="fw-bold small">{{ admin_user.name }}</div>
             <div class="small admin-user-role">{{ admin_user.role }}</div>
         </div>
-        <a href="/login" class="admin-logout" title="Выйти" aria-label="Выйти">
-            <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
-        </a>
+        <form action="/admin/logout" method="post" class="m-0">
+            <input type="hidden" name="_token" value="{{ csrf_token }}">
+            <button type="submit" class="admin-logout" title="Выйти" aria-label="Выйти">
+                <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+            </button>
+        </form>
     </div>
 </aside>

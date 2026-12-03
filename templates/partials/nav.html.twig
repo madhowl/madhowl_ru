@@ -1,6 +1,6 @@
 <nav class="navbar navbar-expand-lg navbar-custom sticky-top">
     <div class="container">
-        <a class="logo-text" href="/"><img src="/images/logo.png" alt=""> {{ site.name }}</a>
+        <a class="logo-text" href="/"><img src="{{ assets_base }}/images/logo.png" alt=""> {{ site.name }}</a>
 
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
                 aria-controls="navbarNav" aria-expanded="false" aria-label="Открыть меню">
@@ -39,7 +39,11 @@
                                 class="bi {{ social.icon }}"></i></a>
                 {% endfor %}
                 <a href="/rss" class="nav-social" aria-label="RSS"><i class="bi bi-rss"></i></a>
-                <a href="/login" class="nav-login"><i class="bi bi-person-fill"></i> Войти</a>
+                {% if current_user %}
+                    <a href="/admin" class="nav-login"><i class="bi bi-speedometer2"></i> Панель</a>
+                {% else %}
+                    <a href="/login" class="nav-login"><i class="bi bi-person-fill"></i> Войти</a>
+                {% endif %}
                 {% include 'partials/theme-toggle.html.twig' %}
             </div>
         </div>

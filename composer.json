@@ -23,10 +23,28 @@
     "filp/whoops": "^2.19",
     "laminas/laminas-httphandlerrunner": "^2.15",
     "ext-pdo": "*",
+    "ext-gd": "*",
+    "ext-fileinfo": "*",
+    "ext-session": "*",
     "illuminate/database": "^12.0"
   },
   "require-dev": {
     "friendsofphp/php-cs-fixer": "^3.95",
-    "symfony/var-dumper": "^7.4"
+    "symfony/var-dumper": "^7.4",
+    "phpunit/phpunit": "^11.5",
+    "phpstan/phpstan": "^2.1"
+  },
+  "scripts": {
+    "lint": "find src public bin config tests -name '*.php' -exec php -l {} \\;",
+    "cs": "vendor/bin/php-cs-fixer fix",
+    "cs:check": "vendor/bin/php-cs-fixer fix --dry-run --diff",
+    "test": "vendor/bin/phpunit",
+    "stan": "vendor/bin/phpstan analyse",
+    "check": [
+      "@lint",
+      "@cs:check",
+      "@test",
+      "@stan"
+    ]
   }
 }

@@ -15,27 +15,32 @@ Controller ──▶ Service ──▶ Repository ──▶ Eloquent Model ─�
 | Слой       | Каталог                  | Ответственность                                                                                                 |
 |------------|--------------------------|-----------------------------------------------------------------------------------------------------------------|
 | Controller | `src/Controllers`        | Приём PSR-7 запроса, извлечение параметров, координация сервисов/репозиториев, формирование `ResponseInterface` |
-| Service    | `src/Services`           | Бизнес-правила, работа с иерархией категорий, подготовка доменных данных для списков                            |
+| Middleware | `src/Http/Middleware`    | CSRF-проверка и защита `/admin` авторизацией                                                                    |
+| Service    | `src/Services`           | Бизнес-правила, авторизация, иерархия категорий, загрузка обложек                                                |
 | Repository | `src/Repositories`       | Запросы к БД через Eloquent, сборка моделей, коллекций и `Page` DTO                                             |
 | Model      | `src/Models`             | Eloquent-модели, отношения, casts, query scopes, вычисляемые аксессоры                                          |
-| View       | `src/Views`, `templates` | Рендеринг Twig-шаблонов в HTML-строку                                                                           |
-| Core       | `src/Core`               | Инфраструктура: инициализация БД (`Capsule`), пагинация (`Page`, `PaginationPresenter`)                         |
+| View       | `src/Views`, `templates` | Рендеринг Twig-шаблонов в HTML/XML-строку                                                                       |
+| Core       | `src/Core`               | Инфраструктура: БД, схема, сессия, CSRF, flash-сообщения, пагинация                                             |
 
 ## Схема зависимостей
 
 ```mermaid
 graph TD
     IDX[public/index.php] --> R[league/route Router]
-    R --> C[Controller]
-    C --> S[CategoryService]
+    R --> MW[Auth / Csrf middleware]
+    MW --> C[Controller]
+    C --> S[Services]
     C --> AR[ArticleRepository]
     C --> CR[CategoryRepository]
     C --> TR[TagRepository]
     C --> V[FrontView / Twig]
     S --> CR
+    S --> UR[UserRepository]
+    S --> CI[CoverImageService]
     AR --> M[Eloquent Models]
     CR --> M
     TR --> M
+    UR --> M
     AR --> P[Page DTO]
     M --> DB[(MySQL / SQLite)]
     C --> PP[PaginationPresenter]
@@ -44,185 +49,150 @@ graph TD
 
 ## Поток запроса
 
-1. Точка входа (`public/index.php`) подключает автозагрузчик через `src/bootstrap.php`.
-2. Если в `.env` установлено `APP_DEBUG=true`, активируется обработчик исключений `filp/whoops`.
-3. `src/bootstrap.php`:
-    - загружает `.env`;
-    - создаёт `league/container`;
-    - регистрирует Twig, `FrontView`, Capsule, репозитории, сервисы, контроллеры и `PaginationPresenter`;
-    - настраивает `league/route` со стратегией `ApplicationStrategy` и возвращает `Router`.
-4. `public/index.php` создаёт PSR-7 `ServerRequestInterface` через `ServerRequestFactory::fromGlobals()` и вызывает
-   `$router->dispatch($request)`.
-5. Роутер вызывает соответствующий контроллер.
+1. Точка входа (`public/index.php`) подключает `src/bootstrap.php`.
+2. `src/bootstrap.php`:
+    - загружает `.env` и `config/site.php`;
+    - создаёт `league/container` и инициализирует Capsule через `Database::boot()`;
+    - запускает сессию для web-запросов, регистрирует `Session`, `Csrf`, `Flash`, `AuthService`;
+    - регистрирует репозитории, сервисы, middleware, контроллеры и Twig;
+    - настраивает Twig-глобалы (`site`, `nav`, `current_user`, `csrf_token`, `flash`, `rss_url` и др.);
+    - регистрирует маршруты и middleware в `league/route`.
+3. `public/index.php` создаёт PSR-7 `ServerRequestInterface` и вызывает `$router->dispatch($request)`.
+4. Глобальный `CsrfMiddleware` проверяет `_token` у `POST`, `PUT`, `PATCH`, `DELETE`.
+5. Для группы `/admin` дополнительно работает `AuthMiddleware`; неавторизованный запрос перенаправляется на
+   `/login?redirect=...`.
 6. Контроллер обращается к сервису/репозиторию; при отсутствии сущности выбрасывает
    `League\Route\Http\Exception\NotFoundException`.
-7. Репозиторий строит запрос через Eloquent и возвращает модели, коллекции или DTO (`Page`).
-8. Контроллер передаёт данные в `FrontView`, получает HTML-строку и оборачивает её в `Laminas\Diactoros\Response` через
-   `responseWrapper()`.
-9. При выбросе `NotFoundException` блок `try/catch` в `public/index.php` извлекает `FrontView` из контейнера стратегии и
-   возвращает страницу `error404()` со статусом `404`.
-10. `SapiEmitter` отправляет итоговый HTTP-ответ клиенту.
+7. Контроллер передаёт данные во `FrontView`, получает строку и оборачивает её в
+   `Laminas\Diactoros\Response` через `responseWrapper()`.
+8. `public/index.php` обрабатывает `HttpExceptionInterface` (404 — отдельная страница, остальные — `pages/error.html.twig`)
+   и `Throwable` (500 с логированием; в `APP_DEBUG=true` исключение уходит в Whoops).
+9. Ко всем ответам добавляются заголовки `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`.
+10. `SapiEmitter` отправляет ответ клиенту.
 
 ## Таблица маршрутов
 
 Маршруты регистрируются в `src/bootstrap.php`:
 
-| Метод | Шаблон URI                        | Контроллер и метод           | Назначение                                                       |
-|-------|-----------------------------------|------------------------------|------------------------------------------------------------------|
-| `GET` | `/`                               | `HomeController::comingSoon` | Временная заглушка главной страницы                              |
-| `GET` | `/coming-soon`                    | `HomeController::comingSoon` | Страница-заглушка                                                |
-| `GET` | `/blog`                           | `BlogController::index`      | Список всех опубликованных статей с пагинацией (`?page=N`)       |
-| `GET` | `/post/{slug:[a-z0-9\-]+}`        | `PostController::show`       | Детальная страница опубликованной статьи                         |
-| `GET` | `/tags/{slug:[a-z0-9\-]+}`        | `TagController::show`        | Список опубликованных статей по выбранному тегу с пагинацией     |
-| `GET` | `/categories/{path:[a-z0-9\-/]+}` | `CategoryController::show`   | Страница категории с поддержкой произвольной глубины вложенности |
+| Метод | Шаблон URI                        | Контроллер и метод                    | Назначение                                                     |
+|-------|-----------------------------------|---------------------------------------|----------------------------------------------------------------|
+| `GET` | `/`                               | `HomeController::comingSoon`          | Временная заглушка главной страницы                            |
+| `GET` | `/coming-soon`                    | `HomeController::comingSoon`          | Страница-заглушка                                              |
+| `GET` | `/blog`                           | `BlogController::index`               | Список опубликованных статей с пагинацией                      |
+| `GET` | `/post/{slug}`                    | `PostController::show`                | Детальная страница статьи                                      |
+| `GET` | `/tags/{slug}`                    | `TagController::show`                 | Статьи по тегу                                                 |
+| `GET` | `/tag/{slug}`                     | `TagController::legacyRedirect`       | 301-редирект на `/tags/{slug}`                                 |
+| `GET` | `/categories/{path}`              | `CategoryController::show`            | Категория и её поддерево                                       |
+| `GET` | `/rss`                            | `RssController::page`                 | HTML-страница RSS                                              |
+| `GET` | `/rss.xml`                        | `RssController::show`                 | RSS 2.0 XML                                                    |
+| `GET` | `/login`                          | `AuthController::showLogin`           | Форма входа                                                    |
+| `POST`| `/login`                          | `AuthController::login`               | Проверка пароля и создание сессии                              |
+| `POST`| `/admin/logout`                   | `AuthController::logout`              | Выход                                                          |
+| `GET` | `/dashboard`                      | `HomeController::dashboardRedirect`   | 301-редирект на `/admin`                                       |
+| `GET` | `/admin`                          | `Admin\DashboardController::index`    | Дашборд                                                        |
+| `GET` | `/admin/articles`                 | `Admin\ArticleController::index`      | Список статей с поиском и фильтрами                            |
+| `GET` | `/admin/articles/create`          | `Admin\ArticleController::create`     | Форма новой статьи                                             |
+| `POST`| `/admin/articles`                 | `Admin\ArticleController::store`      | Создание статьи                                                |
+| `GET` | `/admin/articles/{id}/edit`       | `Admin\ArticleController::edit`       | Редактирование статьи                                          |
+| `POST`| `/admin/articles/{id}`            | `Admin\ArticleController::update`     | Обновление статьи                                              |
+| `POST`| `/admin/articles/{id}/delete`     | `Admin\ArticleController::destroy`    | Удаление статьи                                                |
+| `GET` | `/admin/categories`               | `Admin\CategoryController::index`     | Список категорий                                               |
+| `GET` | `/admin/categories/create`        | `Admin\CategoryController::create`    | Форма новой категории                                          |
+| `POST`| `/admin/categories`               | `Admin\CategoryController::store`     | Создание категории                                             |
+| `GET` | `/admin/categories/{id}/edit`     | `Admin\CategoryController::edit`      | Редактирование категории                                       |
+| `POST`| `/admin/categories/{id}`          | `Admin\CategoryController::update`    | Обновление категории                                           |
+| `POST`| `/admin/categories/{id}/delete`   | `Admin\CategoryController::destroy`   | Удаление категории                                             |
+| `GET` | `/admin/tags`                     | `Admin\TagController::index`          | Список тегов                                                   |
+| `GET` | `/admin/tags/create`              | `Admin\TagController::create`         | Форма нового тега                                              |
+| `POST`| `/admin/tags`                     | `Admin\TagController::store`          | Создание тега                                                  |
+| `GET` | `/admin/tags/{id}/edit`           | `Admin\TagController::edit`           | Редактирование тега                                            |
+| `POST`| `/admin/tags/{id}`                | `Admin\TagController::update`         | Обновление тега                                                |
+| `POST`| `/admin/tags/{id}/delete`         | `Admin\TagController::destroy`        | Удаление тега                                                  |
 
-> **Порядок маршрутов:** статичные маршруты (`/`, `/coming-soon`, `/blog`) регистрируются до маршрутов с регулярными
-> выражениями (`{slug}`, `{path}`), чтобы избежать перехвата.
+> Статичные маршруты (`/`, `/coming-soon`, `/blog`, `/rss`, `/admin/articles/create`) регистрируются выше маршрутов с
+> регулярными выражениями.
 
 ## Контейнер зависимостей
 
-Регистрация выполняется в `src/bootstrap.php`:
+Регистрация выполняется в `src/bootstrap.php`, автозагрузка классов не используется:
 
 ```php
-$container->add(Environment::class, function () use ($basePath): Environment {
-    $templatesPath = $_ENV['TEMPLATES_PATH'] ?? 'templates';
-    $absolutePath = str_starts_with($templatesPath, '/')
-        ? $templatesPath
-        : $basePath . '/' . $templatesPath;
+$session = new Session();
+if (PHP_SAPI !== 'cli') {
+    $session->start();
+}
 
-    if (!is_dir($absolutePath)) {
-        $absolutePath = $basePath . '/templates';
-    }
+$container->addShared(Session::class, $session);
+$container->addShared(Csrf::class, new Csrf($session));
+$container->addShared(Flash::class, new Flash($session));
 
-    return new Environment(new FilesystemLoader($absolutePath));
-});
-
-$container->add(FrontView::class)
-    ->addArgument(Environment::class);
-
-$capsule = Database::boot($basePath);
-
-$container->addShared(Capsule::class, fn (): Capsule => $capsule);
-$container->addShared(
-    ConnectionInterface::class,
-    fn (): ConnectionInterface => $capsule->getConnection()
-);
-
-$container->add(ArticleRepository::class);
-$container->add(CategoryRepository::class);
-$container->add(TagRepository::class);
-$container->add(UserRepository::class);
-$container->add(PaginationPresenter::class);
+$container->addShared(AuthService::class)
+    ->addArguments([Session::class, UserRepository::class]);
 
 $container->add(CategoryService::class)
     ->addArgument(CategoryRepository::class);
 
-$container->add(HomeController::class)
-    ->addArgument(FrontView::class);
-
-$container->add(BlogController::class)
-    ->addArguments([
-        ArticleRepository::class,
-        CategoryService::class,
-        TagRepository::class,
-        PaginationPresenter::class,
-        FrontView::class,
-    ]);
-
-$container->add(CategoryController::class)
-    ->addArguments([
-        CategoryRepository::class,
-        CategoryService::class,
-        ArticleRepository::class,
-        TagRepository::class,
-        PaginationPresenter::class,
-        FrontView::class,
-    ]);
-
-$container->add(PostController::class)
-    ->addArguments([
-        ArticleRepository::class,
-        CategoryRepository::class,
-        CategoryService::class,
-        TagRepository::class,
-        FrontView::class,
-    ]);
-
-$container->add(TagController::class)
-    ->addArguments([
-        TagRepository::class,
-        ArticleRepository::class,
-        CategoryService::class,
-        PaginationPresenter::class,
-        FrontView::class,
-    ]);
+$container->add(CoverImageService::class)
+    ->addArgument($basePath);
 ```
 
 Правила:
 
-- `addShared` — для объектов с состоянием/подключением (Capsule, Connection).
+- `addShared` — для объектов с состоянием/подключением (Capsule, Connection, Session, AuthService, Twig).
 - `add` — для stateless-сервисов, репозиториев и контроллеров.
 - Зависимости передаются явно через `addArgument()` или `addArguments()`.
+- Twig получает `cache` (`storage/cache/twig`), `debug`, `strict_variables` и `auto_reload` от `APP_DEBUG`.
 
 ## Каталог `src/Core`
 
-- `Database.php` — единственное место инициализации Eloquent Capsule для MySQL и SQLite.
-- `Pagination/Page.php` — неизменяемый DTO результата постраничной выборки.
-- `Pagination/PaginationPresenter.php` — превращает `Page` в массив для Twig-шаблона `partials/pagination.html.twig`.
+- `Database.php` — инициализация Eloquent Capsule для MySQL и SQLite, разрешение пути SQLite и pragmas.
+- `Schema.php` — переносимая схема таблиц для MySQL/SQLite через `Illuminate\Database\Schema\Blueprint`.
+- `Session.php` — старт сессии, cookie `HttpOnly`, `SameSite=Lax`, `Secure` при HTTPS, регенерация и уничтожение.
+- `Csrf.php` — токен в сессии и сравнение через `hash_equals()`.
+- `Flash.php` — одноразовые сообщения для шаблонов.
+- `Pagination/Page.php` — неизменяемый DTO результата выборки.
+- `Pagination/PaginationPresenter.php` — преобразует `Page` в массив для `partials/pagination.html.twig`.
+
+## Middleware
+
+- `App\Http\Middleware\CsrfMiddleware` — проверяет `_token` у небезопасных методов, при ошибке выбрасывает
+  `ForbiddenException` (403).
+- `App\Http\Middleware\AuthMiddleware` — пропускает авторизованного пользователя, иначе 302 на
+  `/login?redirect=<текущий URL>`.
 
 ## Каталог `src/Services`
 
-Сервисы объявляются `final`, инкапсулируют бизнес-правила и координируют работу репозиториев:
-
-- `CategoryService` — управление иерархией категорий и их связью со статьями:
-    - `save(Category $category): void` — сохраняет категорию с проверкой отсутствия циклических ссылок
-      (`parent_id !== id` и запрет выбора любого из потомков в качестве родителя; при нарушении выбрасывает
-      `DomainException`);
-    - `buildPath(Category $category): string` — собирает полный относительный путь вида `php/laravel/eloquent` на основе
-      цепочки предков;
-    - `buildUrl(Category $category, string $prefix = '/categories'): string` — возвращает полный URL категории
-      (`/categories/php/laravel/eloquent`);
-    - `getTreeWithUrls(): Collection` — возвращает дерево категорий с заполненным атрибутом `url` для каждого узла
-      (используется виджетом `partials/sidebar-categories.html.twig`);
-    - `getDescendantIdsWithSelf(Category $category): array` — возвращает список ID самой категории и всех её вложенных
-      подкатегорий для агрегированной выборки статей;
-    - `attachCategoryDataToArticles(iterable $articles): void` — за 1 запрос к БД загружает категории и проставляет
-      каждой статье атрибут `category` (`name`, иерархический `url`, CSS-класс `badge-<rootSlug>`).
+- `CategoryService` — иерархия категорий: проверка циклов, пути/URL, дерево, плоский список для select, кэш
+  `findAll()` на время запроса, удаление и инвалидация кэша.
+- `AuthService` — `attempt()`, `login()`, `logout()`, `user()`, `check()`, `isLocked()`; `password_verify()` и
+  `password_needs_rehash()`.
+- `CoverImageService` — валидация и перекодирование обложки в JPEG 1360×480, удаление старого файла.
 
 ## Каталог `src/Controllers`
 
-Контроллеры объявляются `final`, принимают PSR-7 `ServerRequestInterface` (и массив параметров маршрута из
-`league/route`) и возвращают `Psr\Http\Message\ResponseInterface` через метод `responseWrapper()`:
+Контроллеры объявляются `final` и наследуются от `AbstractController` или `AbstractFrontController`.
+`AbstractFrontController` добавляет данные сайдбара: дерево категорий и список тегов.
 
-- `HomeController`:
-    - `comingSoon(ServerRequestInterface $request): ResponseInterface` — рендерит страницу-заглушку (временно привязана
-      к `/` и `/coming-soon`).
-- `BlogController`:
-    - `index(ServerRequestInterface $request): ResponseInterface` — обрабатывает список всех опубликованных статей
-      (`GET /blog`) с постраничной навигацией, хлебными крошками и данными для сайдбара.
-- `CategoryController`:
-    - `show(ServerRequestInterface $request, array $args): ResponseInterface` — разбирает иерархический путь `{path}`,
-      находит категорию через `CategoryRepository::findByPath()`, строит хлебные крошки от корня, собирает список
-      дочерних категорий, выбирает статьи категории и всех её потомков (`paginatePublishedByCategoryIds`) и рендерит
-      `FrontView::categoryPage()`. При отсутствии категории выбрасывает `NotFoundException`.
-- `PostController`:
-    - `show(ServerRequestInterface $request, array $args): ResponseInterface` — находит опубликованную статью по
-      `{slug}` (`ArticleRepository::findPublishedBySlug()`), строит хлебные крошки с полной иерархией основной категории
-      статьи и рендерит `FrontView::postPage()`. При отсутствии статьи выбрасывает `NotFoundException`.
-- `TagController`:
-    - `show(ServerRequestInterface $request, array $args): ResponseInterface` — находит тег по `{slug}`
-      (`TagRepository::findBySlug()`), выбирает опубликованные статьи этого тега
-      (`ArticleRepository::paginatePublishedByTagId()`), строит пагинацию и рендерит `FrontView::tagPage()`. При
-      отсутствии тега выбрасывает `NotFoundException`.
+- `HomeController` — заглушка и редирект `/dashboard`.
+- `BlogController`, `CategoryController`, `PostController`, `TagController` — публичные страницы.
+- `AuthController` — вход/выход, безопасный `redirect`, блокировка после 5 неудачных попыток на 15 минут.
+- `RssController` — HTML-страница RSS и XML-лента.
+- `AbstractAdminController` — общий контекст админки (`admin_user`, flash).
+- `Admin\DashboardController` — реальные счётчики, последние статьи, черновики, график публикаций за 14 дней.
+- `Admin\ArticleController` — CRUD статей, поиск/фильтры, категории/теги, загрузка обложки.
+- `Admin\CategoryController` — CRUD категорий, защита от циклов.
+- `Admin\TagController` — CRUD тегов.
 
 ## Каталог `src/Views` и `templates`
 
-- `FrontView` — тонкая обёртка над `Twig\Environment`, возвращающая отрендеренный HTML в виде строки (`string`):
-    - `comingSoon(): string` → `coming-soon.html`
-    - `blogPage(array $context): string` → `front/pages/blog.html.twig`
-    - `categoryPage(array $context): string` → `front/pages/category.html.twig`
-    - `tagPage(array $context): string` → `front/pages/tag.html.twig`
-    - `postPage(array $context): string` → `front/pages/post.html.twig`
-    - `error404(): string` → `front/pages/page-404.html.twig`
+- `FrontView` — тонкая обёртка над `Twig\Environment`, возвращающая строку:
+    - `render(string $template, array $context = [])` — универсальный рендер;
+    - `comingSoon()`, `blogPage()`, `categoryPage()`, `tagPage()`, `postPage()`;
+    - `error404()`, `errorPage(int $status, string $message)`.
+- Шаблоны публичных страниц — `templates/pages/`.
+- Layouts — `templates/layouts/` (`base`, `auth`, `admin`).
+- Переиспользуемые блоки — `templates/partials/`.
+- RSS-шаблон — `templates/rss/feed.xml.twig`.
 
-Подробнее о работе с БД и пагинацией: [База данных](database.md), [Пагинация](pagination.md).
+Подробнее: [База данных](database.md), [Пагинация](pagination.md), [Авторизация](auth.md), [Админка](admin.md),
+[RSS](rss.md).

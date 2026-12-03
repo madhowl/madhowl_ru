@@ -71,8 +71,7 @@ public function paginatePublished(int $page = 1, int $perPage = 10): Page
     $lastPage = max(1, (int) ceil($total / $perPage));
     $page = min(max(1, $page), $lastPage);
 
-    $items = Article::query()
-        ->published()
+    $items = Article::published()
         ->orderByDesc('published_at')
         ->orderByDesc('id')
         ->forPage($page, $perPage)
