@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers\Admin;
+
+use App\Controllers\AbstractAdminController;
+use App\Models\Article;
+use App\Models\ArticleStatus;
+use App\Repositories\ArticleRepository;
+use App\Repositories\CategoryRepository;
+use App\Repositories\TagRepository;
+use Psr\Http\Message\ResponseInterface;
+
+final class DashboardController extends AbstractAdminController
+{
+    public function __construct(
+        \App\Services\AuthService $authService,
+        \App\Core\Flash $flash,
+        \App\Views\FrontView $frontView,
+        private readonly ArticleRepository $articleRepository,
+        private readonly CategoryRepository $categoryRepository,
+        private readonly TagRepository $tagRepository,
+    ) {
+        parent::__construct($authService, $flash, $frontView);
+    }
+
+    public function index(): ResponseInterface
+    {
+        $latest = $this->articleRepository->findLatestForAdmin(6);
+        $drafts = $this->articleRepository->findLatestDrafts(4);
+
+        $posts = $latest->map(static function (Article $article): array {
+            $status = $article->status;
+            $category = $article->categories->first();
+
+            return [
+                'title' => (string) $article->title,
+                'url' => '/post/' . $article->slug,
+                'status' => $status instanceof ArticleStatus ? $status->value : (string) $status,
+                'date' => $article->created_at?->format('d.m.Y') ?? '',
+                'date_iso' => $article->created_at?->format('Y-m-d') ?? '',
+                'category' => $category->name ?? 'Без категории',
+            ];
+        })->all();
+
+        $draftItems = $drafts->map(static fn(Article $article): array => [
+            'title' => (string) $article->title,
+            'url' => '/admin/articles/' . $article->id . '/edit',
+            'date' => $article->updated_at?->format('d.m.Y') ?? '',
+        ])->all();
+
+        $activity = $this->articleRepository->publicationCountsByDay(14);
+
+        return $this->adminView('pages/admin/dashboard.html.twig', [
+            'active_nav' => 'dashboard',
+            'page_title' => 'Панель управления',
+            'page_subtitle' => 'Обзор блога и последние изменения',
+            'activity' => $activity,
+            'activity_max' => max(1, max(array_column($activity, 'count'))),
+            'activity_total' => array_sum(array_column($activity, 'count')),
+            'stats' => [
+                [
+                    'label' => 'Всего статей',
+                    'value' => $this->articleRepository->countAll(),
+                    'icon' => 'bi-file-earmark-text',
+                    'href' => '/admin/articles',
+                ],
+                [
+                    'label' => 'Опубликовано',
+                    'value' => $this->articleRepository->countPublished(),
+                    'icon' => 'bi-check-circle',
+                    'href' => '/admin/articles',
+                ],
+                [
+                    'label' => 'Черновики',
+                    'value' => $this->articleRepository->countByStatus(ArticleStatus::Draft),
+                    'icon' => 'bi-pencil-square',
+                    'href' => '/admin/articles',
+                ],
+                [
+                    'label' => 'Категории',
+                    'value' => $this->categoryRepository->findAll()->count(),
+                    'icon' => 'bi-folder2-open',
+                    'href' => '/admin/categories',
+                ],
+            ],
+            'posts' => $posts,
+            'drafts' => $draftItems,
+            'tags_count' => $this->tagRepository->findAll()->count(),
+        ]);
+    }
+}

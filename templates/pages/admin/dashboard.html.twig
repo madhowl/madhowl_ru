@@ -1,0 +1,107 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — Панель управления{% endblock %}
+{% block description %}Панель управления {{ site.name }}.{% endblock %}
+
+{% block content %}
+<div class="row g-4 mb-4">
+    {% for stat in stats %}
+        <div class="col-sm-6 col-xl-3">
+            <a href="{{ stat.href }}" class="stat-card stat-card-link text-decoration-none">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <div class="stat-label">{{ stat.label }}</div>
+                        <p class="stat-value">{{ stat.value }}</p>
+                    </div>
+                    <i class="bi {{ stat.icon }} stat-icon" aria-hidden="true"></i>
+                </div>
+            </a>
+        </div>
+    {% endfor %}
+</div>
+
+<div class="panel-card mb-4">
+    <div class="panel-header">
+        <span>Публикации за 14 дней</span>
+        <span class="panel-header-meta">{{ activity_total }} статей</span>
+    </div>
+    <div class="panel-body">
+        <div class="views-chart" role="img" aria-label="Количество публикаций за последние 14 дней">
+            {% for item in activity %}
+                <span class="views-bar" style="--value: {{ (item.count / activity_max * 100)|round }}" title="{{ item.label }}: {{ item.count }}"></span>
+            {% endfor %}
+        </div>
+        <div class="chart-axis" aria-hidden="true">
+            <span>{{ activity[0].label }}</span>
+            <span>{{ activity[(activity|length) - 1].label }}</span>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <span>Последние статьи</span>
+                <a href="/admin/articles" class="panel-header-meta text-decoration-none">Все статьи</a>
+            </div>
+            {% if posts is empty %}
+                <div class="p-4 text-muted-custom">Пока нет ни одной статьи.</div>
+            {% else %}
+                <div class="table-responsive">
+                    <table class="table-custom">
+                        <thead>
+                        <tr>
+                            <th scope="col">Заголовок</th>
+                            <th scope="col">Категория</th>
+                            <th scope="col">Дата</th>
+                            <th scope="col">Статус</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        {% for post in posts %}
+                            <tr>
+                                <td><a href="{{ post.url }}" class="post-row-title">{{ post.title }}</a></td>
+                                <td>{{ post.category }}</td>
+                                <td>{{ post.date }}</td>
+                                <td>
+                                    {% if post.status == 'published' %}
+                                        <span class="badge-custom success">Опубликовано</span>
+                                    {% else %}
+                                        <span class="badge-custom secondary">{{ post.status == 'draft' ? 'Черновик' : 'Архив' }}</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="panel-card h-100 d-flex flex-column">
+            <div class="panel-header">
+                <span>Черновики</span>
+                <span class="panel-header-meta">{{ drafts|length }}</span>
+            </div>
+            {% if drafts is empty %}
+                <div class="p-4 text-muted-custom">Черновиков нет.</div>
+            {% else %}
+                <ul class="draft-list">
+                    {% for draft in drafts %}
+                        <li>
+                            <a href="{{ draft.url }}" class="draft-link">{{ draft.title }}</a>
+                            <span class="draft-date">{{ draft.date }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+            <div class="draft-footer">
+                <a href="/admin/articles/create" class="link-btn">Новая статья <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
