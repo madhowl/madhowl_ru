@@ -2,20 +2,23 @@
 
 ## Требования
 
-- PHP 8.3+ с расширениями `pdo`, `pdo_mysql` (и/или `pdo_sqlite`).
+- PHP 8.3+ с расширениями `pdo`, `pdo_mysql` (и/или `pdo_sqlite`), `gd`, `fileinfo`, `session`.
 - Composer 2.
-- MySQL 8 (основная БД) или SQLite (для локальной разработки/тестов).
+- MySQL 8 (основная БД) или SQLite (локальная разработка и тесты).
 
 ## Установка
 
 ```bash
 composer install
+cp .env.example .env
 ```
 
-Создайте `.env` в корне проекта:
+Минимальный `.env`:
 
 ```dotenv
 TEMPLATES_PATH=templates
+APP_DEBUG=true
+APP_URL=http://localhost:8000
 
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
@@ -23,38 +26,63 @@ DB_PORT=3306
 DB_DATABASE=blog-2026
 DB_USERNAME=admin
 DB_PASSWORD=admin
-
-# Для SQLite:
-# DB_CONNECTION=sqlite
-# DB_DATABASE=/storage/database.sqlite
 ```
 
-Подготовьте БД:
+Для SQLite замените блок БД:
+
+```dotenv
+DB_CONNECTION=sqlite
+DB_DATABASE=/storage/database.sqlite
+```
+
+Команды инициализации и создания пользователя должны использовать ту же БД, что указана в `.env`.
+
+### SQLite
 
 ```bash
-mysql -u admin -p blog-2026 < sql/create.sql
-mysql -u admin -p blog-2026 < sql/seed_blog_data_deepseek.sql
+# файл и каталог создаются автоматически
+php bin/db-init.php --driver=sqlite --database=/storage/database.sqlite --fresh \
+    --seed=sql/seed_blog_data_deepseek.sql
+
+php bin/create-user.php --email=admin@example.com --password='secret123'
 ```
 
-Для SQLite создайте файл `storage/database.sqlite` и примените совместимую схему (таблицы должны соответствовать
-`sql/create.sql`).
+### MySQL
+
+```bash
+php bin/db-init.php --driver=mysql
+mysql -u admin -p blog-2026 < sql/seed_blog_data_deepseek.sql
+
+php bin/create-user.php --email=admin@example.com --password='secret123'
+```
+
+Или задайте `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` в `.env` и запустите `bin/create-user.php` без аргументов.
 
 ## Запуск
 
 ```bash
-php -S localhost:8000 -t public
+php -S localhost:8000 -t public public/router.php
 ```
+
+`public/router.php` отдаёт существующие статические файлы и передаёт остальные запросы в `public/index.php`.
+Для Apache используется `public/.htaccess`.
 
 ## Команды
 
-| Задача                       | Команда                                            |
-|------------------------------|----------------------------------------------------|
-| Установка зависимостей       | `composer install`                                 |
-| Проверка `composer.json`     | `composer validate --no-check-publish`             |
-| Синтаксис PHP                | `find src public -name '*.php' -exec php -l {} \;` |
-| Стиль кода                   | `vendor/bin/php-cs-fixer fix`                      |
-| Проверка стиля без изменений | `vendor/bin/php-cs-fixer fix --dry-run --diff`     |
-| Пересборка автозагрузки      | `composer dump-autoload`                           |
+| Задача                       | Команда                                                                   |
+|------------------------------|---------------------------------------------------------------------------|
+| Установка зависимостей       | `composer install`                                                        |
+| Проверка `composer.json`     | `composer validate --no-check-publish`                                    |
+| Синтаксис PHP                | `find src public bin config tests -name '*.php' -exec php -l {} \;`       |
+| Стиль кода                   | `composer cs` или `vendor/bin/php-cs-fixer fix`                           |
+| Проверка стиля без изменений | `composer cs:check` или `vendor/bin/php-cs-fixer fix --dry-run --diff`    |
+| Тесты                        | `composer test` или `vendor/bin/phpunit`                                  |
+| Статический анализ           | `composer stan` или `vendor/bin/phpstan analyse`                          |
+| Все проверки                 | `composer check`                                                          |
+| Инициализация SQLite         | `php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --fresh` |
+| Демо-данные                  | `php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --seed=sql/seed_blog_data_deepseek.sql` |
+| Первый администратор         | `php bin/create-user.php --email=admin@example.com --password='secret123'` |
+| Пересборка автозагрузки      | `composer dump-autoload`                                                  |
 
 ## Соглашения по коду
 
@@ -113,14 +141,29 @@ echo $article->categories->count();
 
 ### SQLite
 
-Временно переключите `.env`:
+Инициализация и сид:
 
-```dotenv
-DB_CONNECTION=sqlite
-DB_DATABASE=/storage/database.sqlite
+```bash
+php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --fresh \
+    --seed=sql/seed_blog_data_deepseek.sql
 ```
 
 Убедитесь, что CRUD, связи, `ON DELETE SET NULL` для категорий и каскадное удаление pivot-записей работают.
+Для запуска приложения на этой БД задайте переменные окружения перед `php -S`:
+
+```bash
+DB_CONNECTION=sqlite DB_DATABASE=/tmp/blog.sqlite php -S localhost:8000 -t public public/router.php
+```
+
+### Авторизация и админка
+
+- `GET /login` — форма; неверный пароль даёт 422 без раскрытия причины.
+- 5 неудачных попыток блокируют вход на 15 минут в рамках сессии.
+- Неавторизованный `GET /admin` → 302 на `/login?redirect=%2Fadmin`.
+- `POST` без `_token` → 403.
+- Вход, выход, CRUD статей/категорий/тегов и загрузка обложки проверяются с включёнными cookies.
+
+Подробнее: [Авторизация](auth.md), [Админка](admin.md), [RSS](rss.md).
 
 ## Gitflow
 
@@ -136,11 +179,38 @@ git merge --no-ff future/<название> -m "Merge branch 'future/<назва
 - `master` обновляется только через релизный merge из `dev`.
 - Коммиты — осмысленные, по одному логическому изменению.
 
+## Тесты
+
+Тесты используют PHPUnit и SQLite `:memory:`; внешняя БД для них не нужна.
+
+```bash
+composer test
+```
+
+- `PageTest` — DTO `Page` и `PaginationPresenter`;
+- `CategoryServiceTest` — дерево, URL, циклы, удаление родителя;
+- `ArticleRepositoryTest` — published-фильтр, пагинация, синхронизация связей;
+- `AuthServiceTest` — вход, выход, блокировка после 5 ошибок;
+- `CoverImageServiceTest` — валидация, перекодирование и удаление обложки;
+- `RssFeedTest` — валидность XML и экранирование;
+- `SqliteSchemaTest` — создание и повторное применение схемы SQLite.
+
+## Статический анализ
+
+```bash
+composer stan
+```
+
+PHPStan уровня 5 анализирует `src/`. Для Eloquent-моделей свойства и query scope описаны через PHPDoc
+(`@property`, `@method`), поэтому магические атрибуты не дают ложных ошибок.
+
 ## Чек-лист перед коммитом/merge
 
 - [ ] `composer validate --no-check-publish`
 - [ ] `php -l` по изменённым файлам
-- [ ] `vendor/bin/php-cs-fixer fix --dry-run --diff` — без замечаний
+- [ ] `composer cs:check` — без замечаний
+- [ ] `composer test` — все тесты проходят
+- [ ] `composer stan` — без ошибок
 - [ ] Smoke на MySQL и SQLite (если затронуты БД/запросы)
 - [ ] Проверен рендер затронутых Twig-шаблонов
 - [ ] В `git status` нет `.env`, `vendor/`, `*.sqlite`, `.php-cs-fixer.cache`

@@ -11,7 +11,11 @@ $capsule->setAsGlobal();
 $capsule->bootEloquent();
 ```
 
-`Database::boot($basePath)` возвращает настроенный Capsule и вызывается один раз в `src/bootstrap.php`.
+`Database::boot(string $basePath, array $overrides = [])` возвращает настроенный Capsule и вызывается один раз в
+`src/bootstrap.php`. Второй аргумент используется консольными командами (`--driver`, `--database`).
+
+Переменные окружения читаются в порядке: аргументы метода → shell-окружение (`getenv`) → `$_SERVER` → `$_ENV`.
+Это позволяет переопределять БД для smoke-тестов, не меняя `.env`.
 
 ### Конфигурация подключения
 
@@ -38,12 +42,40 @@ DB_DATABASE=/storage/database.sqlite
 ```
 
 - Путь трактуется относительно корня проекта, если это не существующий абсолютный путь.
+- Каталог и файл БД создаются автоматически.
 - Включается `foreign_key_constraints = true`.
 - Дополнительно выставляются `PRAGMA journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`.
 
+## Инициализация схемы
+
+Переносимая схема описана в `src/Core/Schema.php` через `Illuminate\Database\Schema\Blueprint` и работает с MySQL и
+SQLite. Для MySQL актуальная SQL-версия находится в `sql/create.sql`.
+
+```bash
+# SQLite: создать схему и импортировать демо-данные
+php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --fresh \
+    --seed=sql/seed_blog_data_deepseek.sql
+
+# MySQL: схема через Schema, сид — через mysql client
+php bin/db-init.php --driver=mysql
+mysql -u admin -p blog-2026 < sql/seed_blog_data_deepseek.sql
+```
+
+`bin/db-init.php` поддерживает `--fresh` (удалить таблицы), `--driver`, `--database`, `--seed`. Для SQLite сид
+импортируется с преобразованием MySQL-экранирования `\n` в реальные переводы строк.
+
+Первый администратор создаётся командой:
+
+```bash
+php bin/create-user.php --email=admin@example.com --password='secret123'
+# или через ADMIN_NAME / ADMIN_EMAIL / ADMIN_PASSWORD в .env
+```
+
+Команда создаёт пользователя или обновляет существующего с тем же email.
+
 ## Схема
 
-Схема остаётся в `sql/create.sql` (миграции Laravel не используются). Таблицы:
+Таблицы:
 
 | Таблица            | Назначение                                          |
 |--------------------|-----------------------------------------------------|
@@ -54,28 +86,32 @@ DB_DATABASE=/storage/database.sqlite
 | `article_category` | Pivot статья ↔ категория                            |
 | `article_tag`      | Pivot статья ↔ тег                                  |
 
+Для существующих MySQL-баз без иерархии примените `sql/add_parent_id_in_to_categories.sql`. В `sql/create.sql`
+колонки `parent_id`/`sort_order`, внешний ключ и индекс `idx_categories_parent_sort` уже присутствуют. Для статей
+добавлен индекс `idx_articles_status_published (status, published_at)`.
+
 У всех таблиц есть `created_at` и `updated_at`, поэтому `$timestamps = true` (по умолчанию) работает без настройки.
 Формат дат по умолчанию — `Y-m-d H:i:s`, совпадает с БД.
+
+Для SQLite схема создаётся через `Schema::create()`, поэтому `sql/create.sql` (MySQL-синтаксис) для неё не нужен.
 
 ## Модели
 
 Модели находятся в `src/Models` и наследуют `Illuminate\Database\Eloquent\Model`. Они **не объявляются `final`**, чтобы
-допускать наследование и тестовые двойники.
+допускать наследование и тестовые двойники. Магические атрибуты и query scope описаны в PHPDoc (`@property`, `@method`),
+чтобы PHPStan и IDE понимали типы без Larastan.
 
-### Article
-
-```php
 ### Article
 
 ```php
 class Article extends Model
 {
-    protected \$fillable = [
+    protected $fillable = [
         'author_id', 'title', 'slug', 'excerpt', 'content',
         'cover_path', 'status', 'published_at',
     ];
 
-    protected \$casts = [
+    protected $casts = [
         'status' => ArticleStatus::class,
         'published_at' => 'datetime',
     ];
@@ -83,7 +119,7 @@ class Article extends Model
     public function author(): BelongsTo;
     public function categories(): BelongsToMany;
     public function tags(): BelongsToMany;
-    public function scopePublished(Builder \$query): Builder;
+    public function scopePublished(Builder $query): Builder;
 
     // Вычисляемые аксессоры для карточки поста (partials/post-card.html.twig)
     public function getImageAttribute(): string;
@@ -99,8 +135,6 @@ class Article extends Model
 - `alt` — заголовок статьи (`title`);
 - `date` — дата публикации `published_at` в формате `d.m.Y`;
 - `read_time` — примерное время чтения в минутах (из расчёта ~180 слов/мин, минимум 1 минута).
-
-```
 
 Отношения:
 
@@ -215,8 +249,8 @@ public function scopePublished(Builder $query): Builder
 Использование:
 
 ```php
-Article::query()->published()->count();
-Article::query()->published()->orderByDesc('published_at')->get();
+Article::published()->count();
+Article::published()->orderByDesc('published_at')->get();
 ```
 
 > В standalone `illuminate/database` глобального хелпера `now()` нет — используется `Illuminate\Support\Carbon::now()`.
@@ -299,9 +333,9 @@ $category->delete();
 ## Соглашения по именованию
 
 - Атрибуты — snake_case (`author_id`, `parent_id`, `sort_order`, `cover_path`, `published_at`).
-- Связи — camelCase (`\$article->categories`, `\(category->parent`, `\)category->children`).
+- Связи — camelCase (`$article->categories`, `$category->parent`, `$category->children`).
 - Даты — объекты `Carbon` (реализует `DateTimeInterface`).
-- Массовое присваивание ограничено `\(fillable`; не использовать `\)guarded = []`.
+- Массовое присваивание ограничено `$fillable`; не использовать `$guarded = []`.
 
 ## Репозитории
 

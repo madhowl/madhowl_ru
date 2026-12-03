@@ -14,28 +14,42 @@
 | Шаблонизация | `twig/twig` |
 | ORM | `illuminate/database` (Eloquent, standalone) |
 | Конфигурация | `vlucas/phpdotenv` |
-| БД | MySQL (основная), SQLite (fallback) |
+| БД | MySQL (основная) и SQLite (полноценная альтернатива) |
+| Тесты | `phpunit/phpunit` |
+| Статический анализ | `phpstan/phpstan` |
 | Стиль кода | `friendsofphp/php-cs-fixer` (`@PER-CS`, strict types) |
 
 ## Карта документации
 
-- [Архитектура](architecture.md) — слои приложения, DI, поток запроса.
-- [База данных и модели](database.md) — Eloquent, Capsule, модели, отношения, casts.
+- [Архитектура](architecture.md) — слои приложения, DI, поток запроса, маршруты.
+- [База данных и модели](database.md) — Eloquent, Capsule, схема, SQLite, модели, отношения.
 - [Пагинация](pagination.md) — DTO `Page`, presenter, интеграция с Twig.
+- [Авторизация](auth.md) — вход, сессии, CSRF, ограничение попыток.
+- [Админка](admin.md) — дашборд, статьи, категории, теги, обложки.
+- [RSS](rss.md) — HTML-страница и XML-лента.
 - [Разработка](development.md) — установка, команды, проверки, gitflow.
 
 ## Быстрый старт
 
 ```bash
 composer install
-cp .env.example .env   # если файла ещё нет — создайте .env по образцу ниже
-php -S localhost:8000 -t public
+cp .env.example .env
+# В .env укажите SQLite:
+# DB_CONNECTION=sqlite
+# DB_DATABASE=/storage/database.sqlite
+
+php bin/db-init.php --driver=sqlite --database=/storage/database.sqlite --fresh \
+    --seed=sql/seed_blog_data_deepseek.sql
+php bin/create-user.php --email=admin@example.com --password='secret123'
+php -S localhost:8000 -t public public/router.php
 ```
 
 Минимальный `.env`:
 
 ```dotenv
 TEMPLATES_PATH=templates
+APP_DEBUG=true
+APP_URL=http://localhost:8000
 
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
@@ -51,8 +65,11 @@ DB_PASSWORD=admin
 
 Схема и тестовые данные лежат в `sql/`:
 
-- `sql/create.sql` — структура таблиц;
-- `sql/seed_*.sql` — наборы демо-статей.
+- `sql/create.sql` — структура таблиц MySQL;
+- `sql/seed_*.sql` — наборы демо-статей;
+- `src/Core/Schema.php` — переносимая схема для MySQL/SQLite;
+- `bin/db-init.php` — создание схемы и импорт сида;
+- `bin/create-user.php` — создание администратора.
 
 ## Структура проекта
 
@@ -62,11 +79,18 @@ src/
 ├── Controllers/               # HTTP-контроллеры
 ├── Core/
 │   ├── Database.php           # инициализация Eloquent Capsule
+│   ├── Schema.php             # переносимая схема MySQL/SQLite
+│   ├── Session.php            # сессия
+│   ├── Csrf.php               # CSRF-токены
+│   ├── Flash.php              # flash-сообщения
 │   └── Pagination/            # DTO Page и PaginationPresenter
+├── Http/Middleware/           # AuthMiddleware, CsrfMiddleware
 ├── Models/                    # Eloquent-модели
 ├── Repositories/              # доступ к данным
 ├── Services/                  # бизнес-логика
 └── Views/                     # обёртки над Twig
+bin/                           # db-init.php, create-user.php
+config/                        # site.php
 templates/                     # Twig-шаблоны
 sql/                           # схема и сиды
 docs/                          # эта документация
@@ -77,5 +101,6 @@ docs/                          # эта документация
 - **Модели не объявляются `final`** — Eloquent рассчитан на наследование и тестовые двойники.
 - **Репозитории, сервисы и DTO — `final`** — слой логики не предполагает наследования.
 - Все PHP-файлы начинаются с `declare(strict_types=1);`.
-- Стиль кода проверяется `php-cs-fixer`; перед коммитом — `vendor/bin/php-cs-fixer fix`.
+- Стиль кода проверяется `php-cs-fixer`; перед коммитом — `composer cs:check`.
+- Тесты — `composer test`, статический анализ — `composer stan`, всё вместе — `composer check`.
 - Работа ведётся по gitflow: `future/*` → `dev` (merge `--no-ff`), `master` — только через релиз.
