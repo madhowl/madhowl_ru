@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Models\ArticleStatus;
 use App\Models\Category;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
 
 final class CategoryRepository
 {
@@ -52,7 +55,13 @@ final class CategoryRepository
     public function findAll(): Collection
     {
         return Category::query()
-            ->withCount(['articles as count' => fn($query) => $query->published()])
+            ->withCount(['articles as count' => static function (Builder $query): void {
+                $query->where('status', ArticleStatus::Published->value)
+                    ->where(static function (Builder $query): void {
+                        $query->whereNull('published_at')
+                            ->orWhere('published_at', '<=', Carbon::now());
+                    });
+            }])
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
@@ -65,7 +74,17 @@ final class CategoryRepository
      */
     public function getTree(): Collection
     {
-        $all = $this->findAll();
+        return $this->buildTree($this->findAll());
+    }
+
+    /**
+     * Собирает дерево из уже загруженной коллекции категорий.
+     *
+     * @param Collection<int, Category> $all
+     * @return Collection<int, Category>
+     */
+    public function buildTree(Collection $all): Collection
+    {
         $grouped = $all->groupBy('parent_id');
 
         foreach ($all as $category) {
@@ -111,6 +130,17 @@ final class CategoryRepository
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
+    }
+
+    public function slugExists(string $slug, ?int $ignoreId = null): bool
+    {
+        $query = Category::query()->where('slug', $slug);
+
+        if ($ignoreId !== null) {
+            $query->whereKeyNot($ignoreId);
+        }
+
+        return $query->exists();
     }
 
     public function save(Category $category): void

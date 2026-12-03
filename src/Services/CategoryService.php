@@ -12,10 +12,12 @@ use Illuminate\Database\Eloquent\Collection;
 
 final class CategoryService
 {
+    /** @var Collection<int, Category>|null */
+    private ?Collection $allCategories = null;
+
     public function __construct(
-        private readonly CategoryRepository $repository
-    ) {
-    }
+        private readonly CategoryRepository $repository,
+    ) {}
 
     /**
      * Сохраняет категорию с проверкой на отсутствие циклических ссылок
@@ -26,6 +28,23 @@ final class CategoryService
     {
         $this->assertNoCycle($category);
         $this->repository->save($category);
+        $this->allCategories = null;
+    }
+
+    public function getById(int $id): ?Category
+    {
+        return $this->repository->findById($id);
+    }
+
+    public function slugExists(string $slug, ?int $ignoreId = null): bool
+    {
+        return $this->repository->slugExists($slug, $ignoreId);
+    }
+
+    public function delete(Category $category): void
+    {
+        $this->repository->delete($category);
+        $this->allCategories = null;
     }
 
     /**
@@ -33,8 +52,8 @@ final class CategoryService
      */
     public function buildPath(Category $category): string
     {
-        $ancestors = $this->repository->getAncestors($category);
-        $slugs = array_map(static fn (Category $item): string => $item->slug, $ancestors);
+        $ancestors = $this->getAncestors($category);
+        $slugs = array_map(static fn(Category $item): string => $item->slug, $ancestors);
 
         return implode('/', $slugs);
     }
@@ -50,16 +69,72 @@ final class CategoryService
     }
 
     /**
+     * Возвращает цепочку предков от корня до текущей категории.
+     *
+     * @return array<int, Category>
+     */
+    public function getAncestors(Category $category): array
+    {
+        $allById = $this->allCategories()->keyBy('id');
+        $chain = [];
+        $visited = [];
+        $current = $category;
+
+        while ($current !== null && !isset($visited[$current->id])) {
+            $visited[$current->id] = true;
+            array_unshift($chain, $current);
+            $current = $current->parent_id ? $allById->get($current->parent_id) : null;
+        }
+
+        return $chain;
+    }
+
+    /**
      * Возвращает дерево категорий с заполненным атрибутом url для каждого узла
      *
      * @return Collection<int, Category>
      */
     public function getTreeWithUrls(): Collection
     {
-        $tree = $this->repository->getTree();
+        $all = $this->allCategories();
+        $tree = $this->repository->buildTree($all);
         $this->attachUrls($tree);
 
         return $tree;
+    }
+
+    /**
+     * Возвращает плоский список категорий для select-полей админки.
+     *
+     * @return array<int, array{id: int, name: string, slug: string, sort_order: int, depth: int}>
+     */
+    public function getFlatOptions(?int $excludeId = null): array
+    {
+        $options = [];
+
+        $walk = static function (iterable $categories, int $depth) use (&$walk, &$options, $excludeId): void {
+            foreach ($categories as $category) {
+                if ($excludeId !== null && (int) $category->id === $excludeId) {
+                    continue;
+                }
+
+                $options[] = [
+                    'id' => (int) $category->id,
+                    'name' => (string) $category->name,
+                    'slug' => (string) $category->slug,
+                    'sort_order' => (int) $category->sort_order,
+                    'depth' => $depth,
+                ];
+
+                if ($category->relationLoaded('children')) {
+                    $walk($category->children, $depth + 1);
+                }
+            }
+        };
+
+        $walk($this->getTreeWithUrls(), 0);
+
+        return $options;
     }
 
     /**
@@ -69,32 +144,40 @@ final class CategoryService
      */
     public function getDescendantIdsWithSelf(Category $category): array
     {
-        $subtree = $this->repository->findSubtreeById($category->id);
-        if ($subtree === null) {
-            return [$category->id];
-        }
+        $all = $this->allCategories();
+        $childrenByParent = $all->groupBy(static fn(Category $item): int|string => $item->parent_id ?? '');
 
         $ids = [];
-        $collect = static function (Category $node) use (&$ids, &$collect): void {
-            $ids[] = $node->id;
-            foreach ($node->childrenRecursive as $child) {
-                $collect($child);
-            }
-        };
+        $visited = [];
+        $queue = [(int) $category->id];
 
-        $collect($subtree);
+        while ($queue !== []) {
+            $id = array_shift($queue);
+
+            if (isset($visited[$id])) {
+                continue;
+            }
+
+            $visited[$id] = true;
+            $ids[] = $id;
+
+            /** @var Category $child */
+            foreach ($childrenByParent->get($id, new Collection()) as $child) {
+                $queue[] = (int) $child->id;
+            }
+        }
 
         return $ids;
     }
 
     /**
-     * Прикрепляет к каждой статье атрибут category (name, url, class) для карточки поста за 1 запрос к БД
+     * Прикрепляет к каждой статье атрибут category (name, url, class) для карточки поста
      *
      * @param iterable<int, Article> $articles
      */
     public function attachCategoryDataToArticles(iterable $articles): void
     {
-        $allById = $this->repository->findAll()->keyBy('id');
+        $allById = $this->allCategories()->keyBy('id');
 
         foreach ($articles as $article) {
             $primaryCategory = $article->categories->first();
@@ -124,15 +207,27 @@ final class CategoryService
         }
     }
 
+    /** @return Collection<int, Category> */
+    private function allCategories(): Collection
+    {
+        if ($this->allCategories === null) {
+            $this->allCategories = $this->repository->findAll();
+        }
+
+        return $this->allCategories;
+    }
+
     /**
      * @param iterable<int, Category> $categories
      */
-    private function attachUrls(iterable $categories): void
+    private function attachUrls(iterable $categories, string $parentPath = ''): void
     {
         foreach ($categories as $category) {
-            $category->setAttribute('url', $this->buildUrl($category));
+            $path = $parentPath === '' ? $category->slug : $parentPath . '/' . $category->slug;
+            $category->setAttribute('url', '/categories/' . $path);
+
             if ($category->relationLoaded('children')) {
-                $this->attachUrls($category->children);
+                $this->attachUrls($category->children, $path);
             }
         }
     }
@@ -150,7 +245,7 @@ final class CategoryService
             throw new DomainException('Категория не может быть родительской для самой себя.');
         }
 
-        $allById = $this->repository->findAll()->keyBy('id');
+        $allById = $this->allCategories()->keyBy('id');
 
         if (!$allById->has($category->parent_id)) {
             throw new DomainException('Указанная родительская категория не существует.');

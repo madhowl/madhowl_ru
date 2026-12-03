@@ -5,11 +5,33 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $author_id
+ * @property string $title
+ * @property string $slug
+ * @property string|null $excerpt
+ * @property string $content
+ * @property string|null $cover_path
+ * @property ArticleStatus $status
+ * @property Carbon|null $published_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read User|null $author
+ * @property-read Collection<int, Category> $categories
+ * @property-read Collection<int, Tag> $tags
+ * @property-read string $image
+ * @property-read string $alt
+ * @property-read string $date
+ * @property-read int $read_time
+ * @method static Builder<static> published()
+ */
 class Article extends Model
 {
     protected $fillable = [
