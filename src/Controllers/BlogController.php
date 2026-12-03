@@ -9,41 +9,31 @@ use App\Repositories\ArticleRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
 use App\Views\FrontView;
-use Laminas\Diactoros\Response;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
-final class BlogController
+final class BlogController extends AbstractFrontController
 {
     public function __construct(
         private readonly ArticleRepository $articleRepository,
-        private readonly CategoryService $categoryService,
-        private readonly TagRepository $tagRepository,
         private readonly PaginationPresenter $paginationPresenter,
-        private readonly FrontView $frontView,
+        CategoryService $categoryService,
+        TagRepository $tagRepository,
+        FrontView $frontView,
     ) {
-    }
-
-    public function responseWrapper(string $str, int $status = 200): ResponseInterface
-    {
-        $response = new Response();
-        $response->getBody()->write($str);
-
-        return $response->withStatus($status);
+        parent::__construct($categoryService, $tagRepository, $frontView);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface
     {
-        $queryParams = $request->getQueryParams();
-        $page = max(1, (int) ($queryParams['page'] ?? 1));
-
+        $page = $this->currentPage($request);
         $articlesPage = $this->articleRepository->paginatePublished($page, 10);
         $this->categoryService->attachCategoryDataToArticles($articlesPage->items);
 
         $pagination = $this->paginationPresenter->present(
             page: $articlesPage,
             path: '/blog',
-            query: array_diff_key($queryParams, ['page' => true]),
+            query: $this->queryWithoutPage($request),
         );
 
         $breadcrumbs = [
@@ -51,13 +41,12 @@ final class BlogController
             ['label' => 'Блог'],
         ];
 
-        $html = $this->frontView->blogPage([
+        $html = $this->frontView->blogPage($this->frontContext([
             'breadcrumbs' => $breadcrumbs,
             'posts' => $articlesPage->items,
             'pagination' => $pagination,
-            'sidebar_categories' => $this->categoryService->getTreeWithUrls(),
-            'tags' => $this->tagRepository->findAll(),
-        ]);
+            'active_nav' => 'blog',
+        ]));
 
         return $this->responseWrapper($html);
     }

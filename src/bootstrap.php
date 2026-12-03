@@ -2,22 +2,37 @@
 
 declare(strict_types=1);
 
+use App\Controllers\Admin\ArticleController as AdminArticleController;
+use App\Controllers\Admin\CategoryController as AdminCategoryController;
+use App\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Controllers\Admin\TagController as AdminTagController;
+use App\Controllers\AuthController;
 use App\Controllers\BlogController;
 use App\Controllers\CategoryController;
 use App\Controllers\HomeController;
 use App\Controllers\PostController;
+use App\Controllers\RssController;
 use App\Controllers\TagController;
+use App\Core\Csrf;
 use App\Core\Database;
+use App\Core\Flash;
 use App\Core\Pagination\PaginationPresenter;
+use App\Core\Session;
+use App\Http\Middleware\AuthMiddleware;
+use App\Http\Middleware\CsrfMiddleware;
 use App\Repositories\ArticleRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
+use App\Services\AuthService;
 use App\Services\CategoryService;
+use App\Services\CoverImageService;
 use App\Views\FrontView;
+use Dotenv\Dotenv;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\ConnectionInterface;
 use League\Container\Container;
+use League\Route\RouteGroup;
 use League\Route\Router;
 use League\Route\Strategy\ApplicationStrategy;
 use Twig\Environment;
@@ -27,12 +42,55 @@ require __DIR__ . '/../vendor/autoload.php';
 
 $basePath = dirname(__DIR__);
 
-$dotenv = Dotenv\Dotenv::createImmutable($basePath);
+$dotenv = Dotenv::createImmutable($basePath);
 $dotenv->load();
+
+$siteConfig = require $basePath . '/config/site.php';
 
 $container = new Container();
 
-$container->add(Environment::class, function () use ($basePath): Environment {
+$capsule = Database::boot($basePath);
+
+$container->addShared(Capsule::class, fn(): Capsule => $capsule);
+$container->addShared(
+    ConnectionInterface::class,
+    fn(): ConnectionInterface => $capsule->getConnection()
+);
+
+$session = new Session();
+if (PHP_SAPI !== 'cli') {
+    $session->start();
+}
+
+$container->addShared(Session::class, $session);
+$container->addShared(Csrf::class, new Csrf($session));
+$container->addShared(Flash::class, new Flash($session));
+
+$container->add(ArticleRepository::class);
+$container->add(CategoryRepository::class);
+$container->add(TagRepository::class);
+$container->add(UserRepository::class);
+$container->add(PaginationPresenter::class);
+
+$container->addShared(AuthService::class)
+    ->addArguments([
+        Session::class,
+        UserRepository::class,
+    ]);
+
+$container->add(CategoryService::class)
+    ->addArgument(CategoryRepository::class);
+
+$container->add(CoverImageService::class)
+    ->addArgument($basePath);
+
+$container->addShared(CsrfMiddleware::class)
+    ->addArgument(Csrf::class);
+
+$container->addShared(AuthMiddleware::class)
+    ->addArgument(AuthService::class);
+
+$container->addShared(Environment::class, function () use ($container, $basePath, $siteConfig): Environment {
     $templatesPath = $_ENV['TEMPLATES_PATH'] ?? 'templates';
     $absolutePath = str_starts_with($templatesPath, '/')
         ? $templatesPath
@@ -42,28 +100,54 @@ $container->add(Environment::class, function () use ($basePath): Environment {
         $absolutePath = $basePath . '/templates';
     }
 
-    return new Environment(new FilesystemLoader($absolutePath));
+    $debug = ($_ENV['APP_DEBUG'] ?? 'false') === 'true';
+    $cachePath = $basePath . '/storage/cache/twig';
+
+    if (!$debug && !is_dir($cachePath) && !mkdir($cachePath, 0o775, true) && !is_dir($cachePath)) {
+        throw new RuntimeException('Не удалось создать каталог кэша Twig: ' . $cachePath);
+    }
+
+    $twig = new Environment(new FilesystemLoader($absolutePath), [
+        'cache' => $debug ? false : $cachePath,
+        'debug' => $debug,
+        'strict_variables' => $debug,
+        'auto_reload' => $debug,
+    ]);
+
+    /** @var AuthService $auth */
+    $auth = $container->get(AuthService::class);
+    /** @var Csrf $csrf */
+    $csrf = $container->get(Csrf::class);
+
+    $user = $auth->user();
+
+    $twig->addGlobal('site', [
+        'name' => $siteConfig['name'],
+        'author' => $siteConfig['author'],
+        'description' => $siteConfig['description'],
+        'url' => $siteConfig['url'],
+    ]);
+    $twig->addGlobal('assets_base', $siteConfig['assets_base']);
+    $twig->addGlobal('year', date('Y'));
+    $twig->addGlobal('default_description', $siteConfig['description']);
+    $twig->addGlobal('nav', $siteConfig['nav']);
+    $twig->addGlobal('socials', $siteConfig['socials']);
+    $twig->addGlobal('footer_links', $siteConfig['footer_links']);
+    $twig->addGlobal('admin_nav', $siteConfig['admin_nav']);
+    $twig->addGlobal('rss_url', $siteConfig['rss_path']);
+    $twig->addGlobal('csrf_token', $csrf->token());
+    $twig->addGlobal('flash', $container->get(Flash::class));
+    $twig->addGlobal('current_user', $user === null ? null : [
+        'name' => $user->name,
+        'role' => 'Автор',
+        'avatar' => 'assets/images/avatar-admin.png',
+    ]);
+
+    return $twig;
 });
 
 $container->add(FrontView::class)
     ->addArgument(Environment::class);
-
-$capsule = Database::boot($basePath);
-
-$container->addShared(Capsule::class, fn (): Capsule => $capsule);
-$container->addShared(
-    ConnectionInterface::class,
-    fn (): ConnectionInterface => $capsule->getConnection()
-);
-
-$container->add(ArticleRepository::class);
-$container->add(CategoryRepository::class);
-$container->add(TagRepository::class);
-$container->add(UserRepository::class);
-$container->add(PaginationPresenter::class);
-
-$container->add(CategoryService::class)
-    ->addArgument(CategoryRepository::class);
 
 $container->add(HomeController::class)
     ->addArgument(FrontView::class);
@@ -71,26 +155,25 @@ $container->add(HomeController::class)
 $container->add(BlogController::class)
     ->addArguments([
         ArticleRepository::class,
+        PaginationPresenter::class,
         CategoryService::class,
         TagRepository::class,
-        PaginationPresenter::class,
         FrontView::class,
     ]);
 
 $container->add(CategoryController::class)
     ->addArguments([
         CategoryRepository::class,
-        CategoryService::class,
         ArticleRepository::class,
-        TagRepository::class,
         PaginationPresenter::class,
+        CategoryService::class,
+        TagRepository::class,
         FrontView::class,
     ]);
 
 $container->add(PostController::class)
     ->addArguments([
         ArticleRepository::class,
-        CategoryRepository::class,
         CategoryService::class,
         TagRepository::class,
         FrontView::class,
@@ -98,21 +181,112 @@ $container->add(PostController::class)
 
 $container->add(TagController::class)
     ->addArguments([
-        TagRepository::class,
         ArticleRepository::class,
-        CategoryService::class,
         PaginationPresenter::class,
+        CategoryService::class,
+        TagRepository::class,
         FrontView::class,
     ]);
 
-$strategy = (new ApplicationStrategy())->setContainer($container);
-$router = (new Router())->setStrategy($strategy);
+$container->add(AuthController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+    ]);
+
+$container->add(RssController::class)
+    ->addArguments([
+        ArticleRepository::class,
+        CategoryService::class,
+        TagRepository::class,
+        FrontView::class,
+        $siteConfig,
+    ]);
+
+$container->add(AdminDashboardController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        ArticleRepository::class,
+        CategoryRepository::class,
+        TagRepository::class,
+    ]);
+
+$container->add(AdminArticleController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        ArticleRepository::class,
+        CategoryService::class,
+        TagRepository::class,
+        CoverImageService::class,
+        PaginationPresenter::class,
+    ]);
+
+$container->add(AdminCategoryController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        CategoryService::class,
+    ]);
+
+$container->add(AdminTagController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        TagRepository::class,
+    ]);
+
+$strategy = new ApplicationStrategy();
+$strategy->setContainer($container);
+$router = new Router();
+$router->setStrategy($strategy);
 
 $router->get('/', [HomeController::class, 'comingSoon']);
 $router->get('/coming-soon', [HomeController::class, 'comingSoon']);
 $router->get('/blog', [BlogController::class, 'index']);
 $router->get('/post/{slug:[a-z0-9\-]+}', [PostController::class, 'show']);
-$router->get('/tag/{slug:[a-z0-9\-]+}', [TagController::class, 'show']);
+$router->get('/tags/{slug:[a-z0-9\-]+}', [TagController::class, 'show']);
+$router->get('/tag/{slug:[a-z0-9\-]+}', [TagController::class, 'legacyRedirect']);
 $router->get('/categories/{path:[a-z0-9\-/]+}', [CategoryController::class, 'show']);
+$router->get('/rss', [RssController::class, 'page']);
+$router->get('/rss.xml', [RssController::class, 'show']);
+$router->get('/dashboard', [HomeController::class, 'dashboardRedirect']);
+
+$router->get('/login', [AuthController::class, 'showLogin']);
+$router->post('/login', [AuthController::class, 'login']);
+
+$router->group('/admin', static function (RouteGroup $group): void {
+    $group->get('/', [AdminDashboardController::class, 'index']);
+    $group->post('/logout', [AuthController::class, 'logout']);
+
+    $group->get('/articles', [AdminArticleController::class, 'index']);
+    $group->get('/articles/create', [AdminArticleController::class, 'create']);
+    $group->post('/articles', [AdminArticleController::class, 'store']);
+    $group->get('/articles/{id:\d+}/edit', [AdminArticleController::class, 'edit']);
+    $group->post('/articles/{id:\d+}', [AdminArticleController::class, 'update']);
+    $group->post('/articles/{id:\d+}/delete', [AdminArticleController::class, 'destroy']);
+
+    $group->get('/categories', [AdminCategoryController::class, 'index']);
+    $group->get('/categories/create', [AdminCategoryController::class, 'create']);
+    $group->post('/categories', [AdminCategoryController::class, 'store']);
+    $group->get('/categories/{id:\d+}/edit', [AdminCategoryController::class, 'edit']);
+    $group->post('/categories/{id:\d+}', [AdminCategoryController::class, 'update']);
+    $group->post('/categories/{id:\d+}/delete', [AdminCategoryController::class, 'destroy']);
+
+    $group->get('/tags', [AdminTagController::class, 'index']);
+    $group->get('/tags/create', [AdminTagController::class, 'create']);
+    $group->post('/tags', [AdminTagController::class, 'store']);
+    $group->get('/tags/{id:\d+}/edit', [AdminTagController::class, 'edit']);
+    $group->post('/tags/{id:\d+}', [AdminTagController::class, 'update']);
+    $group->post('/tags/{id:\d+}/delete', [AdminTagController::class, 'destroy']);
+})->middleware($container->get(AuthMiddleware::class));
+
+$router->middleware($container->get(CsrfMiddleware::class));
 
 return $router;
