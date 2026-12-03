@@ -12,7 +12,7 @@ $pdo = new PDO($dsn, $user, $pass, [
 
 $outDir = __DIR__ . '/public/images/posts';
 if (!is_dir($outDir)) {
-    mkdir($outDir, 0775, true);
+    mkdir($outDir, 0o775, true);
 }
 
 $rows = $pdo->query('SELECT id, title, slug FROM articles ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
@@ -26,7 +26,7 @@ $palettes = [
     'it-novosti' => [[30, 64, 175], [56, 189, 248]],
 ];
 
-$font = trim((string)shell_exec('fc-match -f "%{file}" "DejaVu Sans:bold" 2>/dev/null'));
+$font = trim((string) shell_exec('fc-match -f "%{file}" "DejaVu Sans:bold" 2>/dev/null'));
 if ($font === '' || !file_exists($font)) {
     foreach (
         [
@@ -47,7 +47,7 @@ $h = 480; // соотношение 17:6
 $updateStmt = $pdo->prepare('UPDATE articles SET cover_path = :path WHERE id = :id');
 
 foreach ($rows as $row) {
-    $id = (int)$row['id'];
+    $id = (int) $row['id'];
     $title = $row['title'];
     $slug = $row['slug'];
 
@@ -62,9 +62,9 @@ foreach ($rows as $row) {
 
     for ($x = 0; $x < $w; $x++) {
         $ratio = $x / $w;
-        $r = (int)($c1[0] + ($c2[0] - $c1[0]) * $ratio);
-        $g = (int)($c1[1] + ($c2[1] - $c1[1]) * $ratio);
-        $b = (int)($c1[2] + ($c2[2] - $c1[2]) * $ratio);
+        $r = (int) ($c1[0] + ($c2[0] - $c1[0]) * $ratio);
+        $g = (int) ($c1[1] + ($c2[1] - $c1[1]) * $ratio);
+        $b = (int) ($c1[2] + ($c2[2] - $c1[2]) * $ratio);
         imageline($im, $x, 0, $x, $h, imagecolorallocate($im, $r, $g, $b));
     }
 
