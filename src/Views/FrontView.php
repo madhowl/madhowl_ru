@@ -15,6 +15,14 @@ class FrontView
         $this->twig = $twig;
     }
 
+    /**
+     * @param array<string, mixed> $context
+     */
+    public function render(string $template, array $context = []): string
+    {
+        return $this->twig->render($template, $context);
+    }
+
     public function comingSoon(): string
     {
         return $this->twig->render('coming-soon.html');
@@ -55,5 +63,13 @@ class FrontView
     public function error404(): string
     {
         return $this->twig->render('pages/page-404.html.twig');
+    }
+
+    public function errorPage(int $status, string $message): string
+    {
+        return $this->twig->render('pages/error.html.twig', [
+            'status' => $status,
+            'message' => $message,
+        ]);
     }
 }
