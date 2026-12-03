@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'name' => $_ENV['SITE_NAME'] ?? 'MADHOWL',
+    'author' => $_ENV['SITE_AUTHOR'] ?? 'madhowl.ru',
+    'description' => $_ENV['SITE_DESCRIPTION'] ?? 'Персональный блог о веб-разработке: PHP, архитектура, базы данных и безопасность.',
+    'url' => rtrim($_ENV['APP_URL'] ?? '', '/'),
+    'assets_base' => rtrim($_ENV['ASSETS_BASE'] ?? '', '/'),
+    'rss_path' => '/rss.xml',
+    'nav' => [
+        ['key' => 'home', 'label' => 'Главная', 'url' => '/'],
+        ['key' => 'blog', 'label' => 'Блог', 'url' => '/blog'],
+        ['key' => 'rss', 'label' => 'RSS', 'url' => '/rss'],
+    ],
+    'socials' => [],
+    'footer_links' => [
+        ['label' => 'Блог', 'url' => '/blog'],
+        ['label' => 'RSS', 'url' => '/rss'],
+        ['label' => 'Скоро открытие', 'url' => '/coming-soon'],
+    ],
+    'admin_nav' => [
+        ['key' => 'dashboard', 'label' => 'Дашборд', 'url' => '/admin', 'icon' => 'bi-speedometer2'],
+        ['key' => 'articles', 'label' => 'Статьи', 'url' => '/admin/articles', 'icon' => 'bi-file-earmark-text'],
+        ['key' => 'categories', 'label' => 'Категории', 'url' => '/admin/categories', 'icon' => 'bi-folder2-open'],
+        ['key' => 'tags', 'label' => 'Теги', 'url' => '/admin/tags', 'icon' => 'bi-tags'],
+    ],
+];
