@@ -10,7 +10,9 @@
     </div>
 {% endif %}
 
-<form action="{{ article ? '/admin/articles/' ~ article.id : '/admin/articles' }}" method="post" enctype="multipart/form-data" class="panel-card p-4">
+<form id="articleForm" action="{{ article ? '/admin/articles/' ~ article.id : '/admin/articles' }}" method="post" enctype="multipart/form-data" class="panel-card p-4"
+      data-tinymce-base="{{ assets_base }}/assets/vendors/tinymce"
+      data-assets-base="{{ assets_base }}">
     <input type="hidden" name="_token" value="{{ csrf_token }}">
 
     <div class="row g-4">
@@ -75,14 +77,24 @@
             <div class="mb-3">
                 <label for="cover" class="form-label-custom">Обложка</label>
                 <input type="file" class="form-control form-control-custom" id="cover" name="cover" accept="image/jpeg,image/png,image/webp">
-                <div class="form-text">JPEG, PNG или WebP, не более 2 МБ. Изображение будет обрезано до 1360×480.</div>
-                {% if article and article.getAttribute('cover_path') %}
-                    <img src="{{ assets_base }}/{{ article.getAttribute('cover_path') }}" alt="" class="img-fluid rounded mt-3">
-                    <label class="form-check-label d-block mt-2">
-                        <input type="checkbox" class="form-check-input me-1" name="remove_cover" value="1">
-                        Удалить текущую обложку
-                    </label>
-                {% endif %}
+                <div class="form-text">JPEG, PNG или WebP, не более 2 МБ. Обложка будет обрезана до 1360×480.</div>
+
+                <input type="hidden" name="cover_path" id="coverPathInput" value="{{ form.cover_path|default('') }}">
+
+                <div class="cover-library mt-3">
+                    <button type="button" class="btn-outline-custom" id="coverChooseBtn">
+                        <i class="bi bi-images" aria-hidden="true"></i> Выбрать из медиатеки
+                    </button>
+                    <span class="cover-path-label" id="coverPathLabel">{{ form.cover_path|default('') ?: 'Файл не выбран' }}</span>
+                </div>
+
+                <div id="coverPreviewWrap" class="cover-preview mt-3"{% if form.cover_path|default('') == '' %} hidden{% endif %}>
+                    <img id="coverPreview" src="{{ form.cover_path|default('') ? assets_base ~ '/' ~ form.cover_path : '' }}" alt="Текущая обложка" class="img-fluid rounded">
+                </div>
+                <label class="form-check-label d-block mt-2" id="coverRemoveWrap"{% if form.cover_path|default('') == '' %} hidden{% endif %}>
+                    <input type="checkbox" class="form-check-input me-1" name="remove_cover" value="1" id="removeCover">
+                    Удалить текущую обложку
+                </label>
             </div>
         </div>
     </div>
@@ -92,4 +104,13 @@
         <a href="/admin/articles" class="btn-outline-custom">Отмена</a>
     </div>
 </form>
+
+{% include 'partials/admin-media-manager.html.twig' %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ assets_base }}/assets/vendors/tinymce/tinymce.min.js" referrerpolicy="origin"></script>
+<script src="{{ assets_base }}/assets/js/media-manager.js"></script>
+<script src="{{ assets_base }}/assets/js/article-cover.js"></script>
+<script src="{{ assets_base }}/assets/js/article-editor.js"></script>
 {% endblock %}
