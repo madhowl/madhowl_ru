@@ -50,6 +50,13 @@ final class ArticleRepository
             ->count();
     }
 
+    public function countByCoverPath(string $coverPath): int
+    {
+        return Article::query()
+            ->where('cover_path', $coverPath)
+            ->count();
+    }
+
     /**
      * @return Collection<int, Article>
      */

@@ -21,6 +21,7 @@ if ($debug) {
 }
 
 $request = ServerRequestFactory::fromGlobals();
+$isMediaRequest = str_starts_with($request->getUri()->getPath(), '/admin/media');
 
 /** @var \League\Route\Strategy\ApplicationStrategy $strategy */
 $strategy = $router->getStrategy();
@@ -30,16 +31,27 @@ try {
     $response = $router->dispatch($request);
 } catch (HttpExceptionInterface $exception) {
     $status = $exception->getStatusCode();
-    /** @var \App\Views\FrontView $frontView */
-    $frontView = $container->get(App\Views\FrontView::class);
 
-    $response = new Response();
-    $response->getBody()->write(
-        $status === 404
-            ? $frontView->error404()
-            : $frontView->errorPage($status, $exception->getMessage() !== '' ? $exception->getMessage() : 'Ошибка запроса.')
-    );
-    $response = $response->withStatus($status);
+    if ($isMediaRequest) {
+        $response = new Response();
+        $response->getBody()->write(json_encode([
+            'error' => $exception->getMessage() !== '' ? $exception->getMessage() : 'Ошибка запроса.',
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $response = $response
+            ->withStatus($status)
+            ->withHeader('Content-Type', 'application/json; charset=UTF-8');
+    } else {
+        /** @var \App\Views\FrontView $frontView */
+        $frontView = $container->get(App\Views\FrontView::class);
+
+        $response = new Response();
+        $response->getBody()->write(
+            $status === 404
+                ? $frontView->error404()
+                : $frontView->errorPage($status, $exception->getMessage() !== '' ? $exception->getMessage() : 'Ошибка запроса.')
+        );
+        $response = $response->withStatus($status);
+    }
 } catch (Throwable $exception) {
     if ($debug) {
         throw $exception;
@@ -47,12 +59,22 @@ try {
 
     error_log((string) $exception);
 
-    /** @var \App\Views\FrontView $frontView */
-    $frontView = $container->get(App\Views\FrontView::class);
+    if ($isMediaRequest) {
+        $response = new Response();
+        $response->getBody()->write(json_encode([
+            'error' => 'Внутренняя ошибка сервера.',
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $response = $response
+            ->withStatus(500)
+            ->withHeader('Content-Type', 'application/json; charset=UTF-8');
+    } else {
+        /** @var \App\Views\FrontView $frontView */
+        $frontView = $container->get(App\Views\FrontView::class);
 
-    $response = new Response();
-    $response->getBody()->write($frontView->errorPage(500, 'Внутренняя ошибка сервера.'));
-    $response = $response->withStatus(500);
+        $response = new Response();
+        $response->getBody()->write($frontView->errorPage(500, 'Внутренняя ошибка сервера.'));
+        $response = $response->withStatus(500);
+    }
 }
 
 $response = $response
