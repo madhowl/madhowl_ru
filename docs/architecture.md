@@ -16,7 +16,7 @@ Controller ──▶ Service ──▶ Repository ──▶ Eloquent Model ─�
 |------------|--------------------------|-----------------------------------------------------------------------------------------------------------------|
 | Controller | `src/Controllers`        | Приём PSR-7 запроса, извлечение параметров, координация сервисов/репозиториев, формирование `ResponseInterface` |
 | Middleware | `src/Http/Middleware`    | CSRF-проверка и защита `/admin` авторизацией                                                                    |
-| Service    | `src/Services`           | Бизнес-правила, авторизация, иерархия категорий, загрузка обложек                                                |
+| Service    | `src/Services`           | Бизнес-правила, авторизация, иерархия категорий, загрузка обложек и медиатека                                  |
 | Repository | `src/Repositories`       | Запросы к БД через Eloquent, сборка моделей, коллекций и `Page` DTO                                             |
 | Model      | `src/Models`             | Eloquent-модели, отношения, casts, query scopes, вычисляемые аксессоры                                          |
 | View       | `src/Views`, `templates` | Рендеринг Twig-шаблонов в HTML/XML-строку                                                                       |
@@ -37,6 +37,8 @@ graph TD
     S --> CR
     S --> UR[UserRepository]
     S --> CI[CoverImageService]
+    S --> MM[MediaManagerService]
+    MM --> CI
     AR --> M[Eloquent Models]
     CR --> M
     TR --> M
@@ -58,15 +60,17 @@ graph TD
     - настраивает Twig-глобалы (`site`, `nav`, `current_user`, `csrf_token`, `flash`, `rss_url` и др.);
     - регистрирует маршруты и middleware в `league/route`.
 3. `public/index.php` создаёт PSR-7 `ServerRequestInterface` и вызывает `$router->dispatch($request)`.
-4. Глобальный `CsrfMiddleware` проверяет `_token` у `POST`, `PUT`, `PATCH`, `DELETE`.
+4. Глобальный `CsrfMiddleware` проверяет `_token` у `POST`, `PUT`, `PATCH`, `DELETE`; для AJAX допускается заголовок
+   `X-CSRF-Token`.
 5. Для группы `/admin` дополнительно работает `AuthMiddleware`; неавторизованный запрос перенаправляется на
    `/login?redirect=...`.
 6. Контроллер обращается к сервису/репозиторию; при отсутствии сущности выбрасывает
    `League\Route\Http\Exception\NotFoundException`.
 7. Контроллер передаёт данные во `FrontView`, получает строку и оборачивает её в
-   `Laminas\Diactoros\Response` через `responseWrapper()`.
+   `Laminas\Diactoros\Response` через `responseWrapper()`. JSON-эндпоинты (медиатека) используют `json()`.
 8. `public/index.php` обрабатывает `HttpExceptionInterface` (404 — отдельная страница, остальные — `pages/error.html.twig`)
-   и `Throwable` (500 с логированием; в `APP_DEBUG=true` исключение уходит в Whoops).
+   и `Throwable` (500 с логированием; в `APP_DEBUG=true` исключение уходит в Whoops). Для `/admin/media` ошибки
+   возвращаются в JSON.
 9. Ко всем ответам добавляются заголовки `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`.
 10. `SapiEmitter` отправляет ответ клиенту.
 
@@ -96,6 +100,8 @@ graph TD
 | `GET` | `/admin/articles/{id}/edit`       | `Admin\ArticleController::edit`       | Редактирование статьи                                          |
 | `POST`| `/admin/articles/{id}`            | `Admin\ArticleController::update`     | Обновление статьи                                              |
 | `POST`| `/admin/articles/{id}/delete`     | `Admin\ArticleController::destroy`    | Удаление статьи                                                |
+| `GET` | `/admin/media`                    | `Admin\MediaController::index`        | JSON-список файлов медиатеки (`?scope=covers\|editor`)         |
+| `POST`| `/admin/media/upload`             | `Admin\MediaController::upload`       | JSON-загрузка изображения в медиатеку                          |
 | `GET` | `/admin/categories`               | `Admin\CategoryController::index`     | Список категорий                                               |
 | `GET` | `/admin/categories/create`        | `Admin\CategoryController::create`    | Форма новой категории                                          |
 | `POST`| `/admin/categories`               | `Admin\CategoryController::store`     | Создание категории                                             |
