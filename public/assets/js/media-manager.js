@@ -75,6 +75,14 @@
         return scope === 'covers' ? 'обложек' : 'изображений';
     }
 
+    function raiseBackdrop() {
+        var backdrop = document.querySelector('.modal-backdrop');
+
+        if (backdrop) {
+            backdrop.style.zIndex = '1395';
+        }
+    }
+
     function updateChrome() {
         var isCover = state.mode === 'cover';
         var title = modalEl.querySelector('#mediaManagerTitle');
@@ -272,6 +280,7 @@
         updateChrome();
         loadItems();
         modal.show();
+        raiseBackdrop();
 
         return new Promise(function (resolve) {
             state.resolve = resolve;
@@ -388,6 +397,8 @@
             }
         });
     }
+
+    modalEl.addEventListener('shown.bs.modal', raiseBackdrop);
 
     modalEl.addEventListener('hidden.bs.modal', function () {
         var resolve = state.resolve;

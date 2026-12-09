@@ -2291,6 +2291,11 @@ select.form-control-custom {
 }
 
 /* ===== МЕДИАТЕКА ===== */
+#mediaManagerModal {
+    /* Модалка открывается поверх UI TinyMCE (sink имеет z-index 1300). */
+    --bs-modal-zindex: 1400;
+}
+
 .media-toolbar {
     display: flex;
     align-items: center;
