@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Controllers\Admin\ArticleController as AdminArticleController;
 use App\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Controllers\Admin\MediaController as AdminMediaController;
 use App\Controllers\Admin\TagController as AdminTagController;
 use App\Controllers\AuthController;
 use App\Controllers\BlogController;
@@ -27,6 +28,7 @@ use App\Repositories\UserRepository;
 use App\Services\AuthService;
 use App\Services\CategoryService;
 use App\Services\CoverImageService;
+use App\Services\MediaManagerService;
 use App\Views\FrontView;
 use Dotenv\Dotenv;
 use Illuminate\Database\Capsule\Manager as Capsule;
@@ -83,6 +85,12 @@ $container->add(CategoryService::class)
 
 $container->add(CoverImageService::class)
     ->addArgument($basePath);
+
+$container->add(MediaManagerService::class)
+    ->addArguments([
+        $basePath,
+        CoverImageService::class,
+    ]);
 
 $container->addShared(CsrfMiddleware::class)
     ->addArgument(Csrf::class);
@@ -223,7 +231,17 @@ $container->add(AdminArticleController::class)
         CategoryService::class,
         TagRepository::class,
         CoverImageService::class,
+        MediaManagerService::class,
         PaginationPresenter::class,
+    ]);
+
+$container->add(AdminMediaController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        MediaManagerService::class,
+        $siteConfig,
     ]);
 
 $container->add(AdminCategoryController::class)
@@ -271,6 +289,9 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/articles/{id:\d+}/edit', [AdminArticleController::class, 'edit']);
     $group->post('/articles/{id:\d+}', [AdminArticleController::class, 'update']);
     $group->post('/articles/{id:\d+}/delete', [AdminArticleController::class, 'destroy']);
+
+    $group->get('/media', [AdminMediaController::class, 'index']);
+    $group->post('/media/upload', [AdminMediaController::class, 'upload']);
 
     $group->get('/categories', [AdminCategoryController::class, 'index']);
     $group->get('/categories/create', [AdminCategoryController::class, 'create']);

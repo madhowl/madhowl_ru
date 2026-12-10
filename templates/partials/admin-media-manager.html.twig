@@ -1,0 +1,59 @@
+<div class="modal fade" id="mediaManagerModal" tabindex="-1" aria-labelledby="mediaManagerTitle" aria-hidden="true"
+     data-list-url="/admin/media"
+     data-upload-url="/admin/media/upload"
+     data-csrf-token="{{ csrf_token }}">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content modal-custom">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="mediaManagerTitle">Медиатека</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="media-toolbar">
+                    <div class="media-tabs" role="tablist" aria-label="Раздел медиатеки">
+                        <button type="button" class="media-tab" id="mediaTabCovers" data-scope="covers" role="tab" aria-selected="false">
+                            <i class="bi bi-image" aria-hidden="true"></i> Обложки
+                        </button>
+                        <button type="button" class="media-tab" id="mediaTabEditor" data-scope="editor" role="tab" aria-selected="true">
+                            <i class="bi bi-card-image" aria-hidden="true"></i> Изображения статьи
+                        </button>
+                    </div>
+
+                    <div class="media-search">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                        <label class="visually-hidden" for="mediaSearch">Поиск по имени файла</label>
+                        <input type="search" class="input-custom" id="mediaSearch" placeholder="Поиск по имени...">
+                    </div>
+
+                    <label class="btn-custom media-upload-btn" for="mediaUploadInput" tabindex="0">
+                        <i class="bi bi-upload" aria-hidden="true"></i> Загрузить
+                    </label>
+                    <input type="file" id="mediaUploadInput" accept="image/jpeg,image/png,image/webp" hidden>
+                </div>
+
+                <div class="media-dropzone" id="mediaDropzone">
+                    <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+                    <strong>Перетащите изображение сюда</strong>
+                    <span>или нажмите «Загрузить». JPEG, PNG или WebP.</span>
+                    <small id="mediaScopeHint"></small>
+                </div>
+
+                <div class="media-status" id="mediaStatus" role="status" aria-live="polite" hidden></div>
+
+                <div class="media-grid" id="mediaGrid"></div>
+                <div class="media-empty" id="mediaEmpty" hidden>
+                    <i class="bi bi-images" aria-hidden="true"></i>
+                    <p class="mb-1">В этом разделе пока нет изображений.</p>
+                    <span>Загрузите первый файл, чтобы использовать его в статье.</span>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <span class="media-selection" id="mediaSelection">Файл не выбран</span>
+                <button type="button" class="btn-outline-custom" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn-custom" id="mediaSelectBtn" disabled>Выбрать</button>
+            </div>
+        </div>
+    </div>
+</div>

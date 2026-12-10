@@ -240,14 +240,4 @@ final class CategoryController extends AbstractAdminController
 
         return $candidate;
     }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function body(ServerRequestInterface $request): array
-    {
-        $body = $request->getParsedBody();
-
-        return is_array($body) ? $body : [];
-    }
 }

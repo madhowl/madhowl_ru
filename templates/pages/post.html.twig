@@ -15,9 +15,10 @@
                     <header class="post-header mb-4">
                         <div class="post-meta mb-2">
                             <span><i class="bi bi-calendar3"></i> {{ post.date }}</span>
-                            {% if post.category %}
-                                <a href="{{ post.category.url }}"
-                                   class="category-badge {{ post.category.class }}">{{ post.category.name }}</a>
+                            {% set primary_category = post.getAttribute('category') %}
+                            {% if primary_category %}
+                                <a href="{{ primary_category.url }}"
+                                   class="category-badge {{ primary_category.class }}">{{ primary_category.name }}</a>
                             {% endif %}
                             <span><i class="bi bi-clock"></i> ~ {{ post.read_time }} мин.</span>
                             {% if post.author %}

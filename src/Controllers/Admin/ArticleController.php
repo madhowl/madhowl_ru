@@ -14,6 +14,7 @@ use App\Repositories\TagRepository;
 use App\Services\AuthService;
 use App\Services\CategoryService;
 use App\Services\CoverImageService;
+use App\Services\MediaManagerService;
 use App\Views\FrontView;
 use DomainException;
 use Illuminate\Support\Carbon;
@@ -33,6 +34,7 @@ final class ArticleController extends AbstractAdminController
         private readonly CategoryService $categoryService,
         private readonly TagRepository $tagRepository,
         private readonly CoverImageService $coverImageService,
+        private readonly MediaManagerService $mediaManagerService,
         private readonly PaginationPresenter $paginationPresenter,
     ) {
         parent::__construct($authService, $flash, $frontView);
@@ -109,7 +111,7 @@ final class ArticleController extends AbstractAdminController
         $this->fill($article, $form);
 
         try {
-            $cover = $this->coverImageService->store($this->coverFile($request));
+            $cover = $this->resolveCoverPath($request, (string) $form['cover_path']);
 
             if ($cover !== null) {
                 $article->cover_path = $cover;
@@ -144,18 +146,17 @@ final class ArticleController extends AbstractAdminController
         }
 
         $oldCover = (string) ($article->cover_path ?? '');
-        $newCover = null;
         $removeCover = !empty($body['remove_cover']);
 
         $this->fill($article, $form);
 
         try {
-            $newCover = $this->coverImageService->store($this->coverFile($request));
+            $newCover = $removeCover ? null : $this->resolveCoverPath($request, (string) $form['cover_path']);
 
-            if ($newCover !== null) {
-                $article->cover_path = $newCover;
-            } elseif ($removeCover) {
+            if ($removeCover) {
                 $article->cover_path = null;
+            } elseif ($newCover !== null) {
+                $article->cover_path = $newCover;
             }
 
             $this->articleRepository->save($article, $form['category_ids'], $form['tag_ids']);
@@ -163,9 +164,7 @@ final class ArticleController extends AbstractAdminController
             return $this->formView($article, [$exception->getMessage()], $form);
         }
 
-        if ($oldCover !== '' && ($newCover !== null || $removeCover)) {
-            $this->coverImageService->delete($oldCover);
-        }
+        $this->deleteReplacedCover($oldCover, (string) ($article->cover_path ?? ''));
 
         $this->flash->add('success', 'Статья обновлена.');
 
@@ -175,9 +174,9 @@ final class ArticleController extends AbstractAdminController
     public function destroy(ServerRequestInterface $request, array $args): ResponseInterface
     {
         $article = $this->findArticle((int) ($args['id'] ?? 0));
-        $cover = $article->cover_path;
+        $cover = (string) ($article->cover_path ?? '');
         $this->articleRepository->delete($article);
-        $this->coverImageService->delete($cover);
+        $this->deleteReplacedCover($cover, '');
 
         $this->flash->add('success', 'Статья удалена.');
 
@@ -209,6 +208,7 @@ final class ArticleController extends AbstractAdminController
             'slug' => is_string($body['slug'] ?? null) ? trim($body['slug']) : '',
             'excerpt' => is_string($body['excerpt'] ?? null) ? trim($body['excerpt']) : '',
             'content' => is_string($body['content'] ?? null) ? $body['content'] : '',
+            'cover_path' => is_string($body['cover_path'] ?? null) ? trim($body['cover_path']) : '',
             'status' => is_string($body['status'] ?? null) ? $body['status'] : ArticleStatus::Draft->value,
             'published_at' => is_string($body['published_at'] ?? null) ? trim($body['published_at']) : '',
             'category_ids' => is_array($categoryIds) ? array_values(array_map('intval', $categoryIds)) : [],
@@ -289,6 +289,7 @@ final class ArticleController extends AbstractAdminController
             'slug' => (string) $article->slug,
             'excerpt' => (string) ($article->excerpt ?? ''),
             'content' => (string) ($article->content ?? ''),
+            'cover_path' => (string) ($article->cover_path ?? ''),
             'status' => $status instanceof ArticleStatus ? $status->value : (string) $status,
             'published_at' => $article->published_at?->format('Y-m-d\TH:i') ?? '',
             'category_ids' => $article->categories->pluck('id')->map(static fn(mixed $id): int => (int) $id)->all(),
@@ -308,6 +309,7 @@ final class ArticleController extends AbstractAdminController
                 'slug' => '',
                 'excerpt' => '',
                 'content' => '',
+                'cover_path' => '',
                 'status' => ArticleStatus::Draft->value,
                 'published_at' => '',
                 'category_ids' => [],
@@ -372,12 +374,42 @@ final class ArticleController extends AbstractAdminController
     }
 
     /**
-     * @return array<string, mixed>
+     * @throws DomainException
      */
-    private function body(ServerRequestInterface $request): array
+    private function resolveCoverPath(ServerRequestInterface $request, string $selectedPath): ?string
     {
-        $body = $request->getParsedBody();
+        $uploaded = $this->coverImageService->store($this->coverFile($request));
 
-        return is_array($body) ? $body : [];
+        if ($uploaded !== null) {
+            return $uploaded;
+        }
+
+        if ($selectedPath === '') {
+            return null;
+        }
+
+        $normalized = $this->mediaManagerService->normalizeCoverPath($selectedPath);
+
+        if ($normalized === null) {
+            throw new DomainException('Выбранная обложка не найдена в медиатеке.');
+        }
+
+        return $normalized;
+    }
+
+    private function deleteReplacedCover(string $oldCover, string $newCover): void
+    {
+        if ($oldCover === '' || $oldCover === $newCover) {
+            return;
+        }
+
+        // Файлы из медиатеки не удаляем автоматически: их могут использовать другие статьи.
+        if (preg_match('#^images/posts/[a-f0-9]{24}\.jpg$#', $oldCover) !== 1) {
+            return;
+        }
+
+        if ($this->articleRepository->countByCoverPath($oldCover) === 0) {
+            $this->coverImageService->delete($oldCover);
+        }
     }
 }

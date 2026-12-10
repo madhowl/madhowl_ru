@@ -8,4 +8,6 @@
 /storage/*.sqlite-shm
 /storage/cache/
 /storage/sessions/
+/public/uploads/editor/*
+!/public/uploads/editor/.gitkeep
 opencode.json

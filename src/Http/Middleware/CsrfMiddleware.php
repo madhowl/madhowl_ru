@@ -23,7 +23,11 @@ final class CsrfMiddleware implements MiddlewareInterface
             $body = $request->getParsedBody();
             $token = is_array($body) ? ($body['_token'] ?? null) : null;
 
-            if (!$this->csrf->validate(is_string($token) ? $token : null)) {
+            if (!is_string($token) || $token === '') {
+                $token = $request->getHeaderLine('X-CSRF-Token');
+            }
+
+            if (!$this->csrf->validate($token)) {
                 throw new ForbiddenException('Неверный CSRF-токен.');
             }
         }
