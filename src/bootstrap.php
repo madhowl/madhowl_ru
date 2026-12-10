@@ -29,6 +29,7 @@ use App\Services\AuthService;
 use App\Services\CategoryService;
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
+use App\Services\MediaReferenceService;
 use App\Views\FrontView;
 use Dotenv\Dotenv;
 use Illuminate\Database\Capsule\Manager as Capsule;
@@ -91,6 +92,9 @@ $container->add(MediaManagerService::class)
         $basePath,
         CoverImageService::class,
     ]);
+
+$container->add(MediaReferenceService::class)
+    ->addArgument(ArticleRepository::class);
 
 $container->addShared(CsrfMiddleware::class)
     ->addArgument(Csrf::class);
@@ -241,6 +245,7 @@ $container->add(AdminMediaController::class)
         Flash::class,
         FrontView::class,
         MediaManagerService::class,
+        MediaReferenceService::class,
         $siteConfig,
     ]);
 
@@ -291,7 +296,13 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->post('/articles/{id:\d+}/delete', [AdminArticleController::class, 'destroy']);
 
     $group->get('/media', [AdminMediaController::class, 'index']);
+    $group->get('/media/folders', [AdminMediaController::class, 'folders']);
     $group->post('/media/upload', [AdminMediaController::class, 'upload']);
+    $group->post('/media/delete', [AdminMediaController::class, 'deleteFile']);
+    $group->post('/media/folders', [AdminMediaController::class, 'createFolder']);
+    $group->post('/media/folders/delete', [AdminMediaController::class, 'deleteFolder']);
+    $group->post('/media/folders/rename', [AdminMediaController::class, 'renameFolder']);
+    $group->post('/media/folders/move', [AdminMediaController::class, 'moveFolder']);
 
     $group->get('/categories', [AdminCategoryController::class, 'index']);
     $group->get('/categories/create', [AdminCategoryController::class, 'create']);

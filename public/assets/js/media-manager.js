@@ -7,11 +7,19 @@
         return;
     }
 
+    var VIEW_STORAGE_KEY = 'mediaManagerView';
     var modal = bootstrap.Modal.getOrCreateInstance(modalEl);
     var listUrl = modalEl.getAttribute('data-list-url') || '/admin/media';
+    var foldersUrl = modalEl.getAttribute('data-folders-url') || '/admin/media/folders';
     var uploadUrl = modalEl.getAttribute('data-upload-url') || '/admin/media/upload';
+    var deleteUrl = modalEl.getAttribute('data-delete-url') || '/admin/media/delete';
+    var createFolderUrl = modalEl.getAttribute('data-create-folder-url') || '/admin/media/folders';
+    var deleteFolderUrl = modalEl.getAttribute('data-delete-folder-url') || '/admin/media/folders/delete';
+    var renameFolderUrl = modalEl.getAttribute('data-rename-folder-url') || '/admin/media/folders/rename';
+    var moveFolderUrl = modalEl.getAttribute('data-move-folder-url') || '/admin/media/folders/move';
     var csrfToken = modalEl.getAttribute('data-csrf-token') || '';
     var tabs = Array.prototype.slice.call(modalEl.querySelectorAll('.media-tab'));
+    var viewButtons = Array.prototype.slice.call(modalEl.querySelectorAll('.media-view-btn'));
     var searchInput = document.getElementById('mediaSearch');
     var uploadInput = document.getElementById('mediaUploadInput');
     var dropzone = document.getElementById('mediaDropzone');
@@ -21,16 +29,43 @@
     var selection = document.getElementById('mediaSelection');
     var selectBtn = document.getElementById('mediaSelectBtn');
     var scopeHint = document.getElementById('mediaScopeHint');
+    var breadcrumbs = document.getElementById('mediaBreadcrumbs');
+    var newFolderBtn = document.getElementById('mediaNewFolderBtn');
+    var folderForm = document.getElementById('mediaFolderForm');
+    var folderFormTitle = document.getElementById('mediaFolderFormTitle');
+    var folderNameInput = document.getElementById('mediaFolderName');
+    var folderTargetSelect = document.getElementById('mediaFolderTarget');
+    var folderCancelBtn = document.getElementById('mediaFolderCancel');
     var statusTimer = null;
 
     var state = {
         scope: 'editor',
         mode: 'editor',
+        path: '',
         items: [],
+        folders: [],
         selected: null,
         query: '',
-        resolve: null
+        resolve: null,
+        view: readView(),
+        folderForm: null
     };
+
+    function readView() {
+        try {
+            return window.localStorage.getItem(VIEW_STORAGE_KEY) === 'list' ? 'list' : 'tiles';
+        } catch (error) {
+            return 'tiles';
+        }
+    }
+
+    function saveView(view) {
+        try {
+            window.localStorage.setItem(VIEW_STORAGE_KEY, view);
+        } catch (error) {
+            // Приватный режим браузера может запрещать localStorage.
+        }
+    }
 
     function formatSize(bytes) {
         if (bytes >= 1024 * 1024) {
@@ -71,10 +106,6 @@
         }
     }
 
-    function scopeLabel(scope) {
-        return scope === 'covers' ? 'обложек' : 'изображений';
-    }
-
     function raiseBackdrop() {
         var backdrop = document.querySelector('.modal-backdrop');
 
@@ -107,9 +138,29 @@
             tab.setAttribute('aria-selected', active ? 'true' : 'false');
         });
 
+        applyView();
+
         if (uploadInput) {
             uploadInput.value = '';
         }
+    }
+
+    function applyView() {
+        if (grid) {
+            grid.classList.toggle('is-list', state.view === 'list');
+        }
+
+        viewButtons.forEach(function (button) {
+            var active = button.getAttribute('data-view') === state.view;
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+    }
+
+    function setView(view) {
+        state.view = view === 'list' ? 'list' : 'tiles';
+        saveView(state.view);
+        applyView();
     }
 
     function setSelection(item) {
@@ -132,26 +183,138 @@
         }
     }
 
-    function render() {
-        if (!grid || !empty) {
+    function renderBreadcrumbs() {
+        if (!breadcrumbs) {
             return;
         }
 
-        grid.innerHTML = '';
-        var query = state.query.trim().toLowerCase();
-        var items = state.items.filter(function (item) {
+        breadcrumbs.innerHTML = '';
+        var root = document.createElement('button');
+        root.type = 'button';
+        root.className = 'media-crumb';
+        root.textContent = state.scope === 'covers' ? 'Обложки' : 'Изображения';
+        root.addEventListener('click', function () {
+            navigate('');
+        });
+        breadcrumbs.appendChild(root);
+
+        if (state.path === '') {
+            root.classList.add('is-current');
+            root.setAttribute('aria-current', 'page');
+
+            return;
+        }
+
+        var parts = state.path.split('/');
+        var current = '';
+
+        parts.forEach(function (part, index) {
+            current = current === '' ? part : current + '/' + part;
+
+            var separator = document.createElement('span');
+            separator.className = 'media-crumb-separator';
+            separator.setAttribute('aria-hidden', 'true');
+            separator.innerHTML = '<i class="bi bi-chevron-right"></i>';
+            breadcrumbs.appendChild(separator);
+
+            if (index === parts.length - 1) {
+                var label = document.createElement('span');
+                label.className = 'media-crumb is-current';
+                label.setAttribute('aria-current', 'page');
+                label.textContent = part;
+                breadcrumbs.appendChild(label);
+
+                return;
+            }
+
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'media-crumb';
+            button.textContent = part;
+            var targetPath = current;
+            button.addEventListener('click', function () {
+                navigate(targetPath);
+            });
+            breadcrumbs.appendChild(button);
+        });
+    }
+
+    function iconButton(icon, title, className, handler) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'media-icon-btn ' + className;
+        button.title = title;
+        button.setAttribute('aria-label', title);
+        button.innerHTML = '<i class="bi ' + icon + '" aria-hidden="true"></i>';
+        button.addEventListener('click', function (event) {
+            event.stopPropagation();
+            handler();
+        });
+
+        return button;
+    }
+
+    function renderFolders(query) {
+        var visible = state.folders.filter(function (folder) {
+            return query === '' || folder.name.toLowerCase().indexOf(query) !== -1;
+        });
+
+        visible.forEach(function (folder) {
+            var card = document.createElement('div');
+            card.className = 'media-folder';
+            card.setAttribute('data-path', folder.path);
+
+            var main = document.createElement('button');
+            main.type = 'button';
+            main.className = 'media-folder-main';
+            main.title = 'Открыть папку «' + folder.name + '»';
+            main.innerHTML = '<span class="media-folder-icon"><i class="bi bi-folder-fill" aria-hidden="true"></i></span>';
+
+            var body = document.createElement('span');
+            body.className = 'media-folder-body';
+            var name = document.createElement('span');
+            name.className = 'media-folder-name';
+            name.textContent = folder.name;
+            var meta = document.createElement('span');
+            meta.className = 'media-folder-meta';
+            meta.textContent = folder.empty ? 'Пустая папка' : 'Папка';
+            body.appendChild(name);
+            body.appendChild(meta);
+            main.appendChild(body);
+            main.addEventListener('click', function () {
+                navigate(folder.path);
+            });
+            card.appendChild(main);
+
+            var actions = document.createElement('span');
+            actions.className = 'media-folder-actions';
+            actions.appendChild(iconButton('bi-pencil', 'Переименовать', 'is-edit', function () {
+                showFolderForm('rename', folder);
+            }));
+            actions.appendChild(iconButton('bi-arrows-move', 'Переместить', 'is-move', function () {
+                showFolderForm('move', folder);
+            }));
+            actions.appendChild(iconButton('bi-trash', 'Удалить', 'is-danger', function () {
+                removeFolder(folder);
+            }));
+            card.appendChild(actions);
+
+            grid.appendChild(card);
+        });
+
+        return visible.length;
+    }
+
+    function renderFiles(query) {
+        var visible = state.items.filter(function (item) {
             return query === '' || item.name.toLowerCase().indexOf(query) !== -1;
         });
 
-        empty.hidden = items.length !== 0;
-        empty.querySelector('p').textContent = state.items.length === 0
-            ? 'В этом разделе пока нет изображений.'
-            : 'По запросу ничего не найдено.';
-        empty.querySelector('span').textContent = state.items.length === 0
-            ? 'Загрузите первый файл, чтобы использовать его в статье.'
-            : 'Попробуйте изменить поисковый запрос.';
+        visible.forEach(function (item) {
+            var wrapper = document.createElement('div');
+            wrapper.className = 'media-file';
+            wrapper.setAttribute('data-path', item.path);
 
-        items.forEach(function (item) {
             var card = document.createElement('button');
             card.type = 'button';
             card.className = 'media-card';
@@ -187,9 +350,36 @@
                 setSelection(item);
                 choose();
             });
+            wrapper.appendChild(card);
+            wrapper.appendChild(iconButton('bi-trash', 'Удалить файл', 'media-file-delete is-danger', function () {
+                removeFile(item);
+            }));
 
-            grid.appendChild(card);
+            grid.appendChild(wrapper);
         });
+
+        return visible.length;
+    }
+
+    function render() {
+        if (!grid || !empty) {
+            return;
+        }
+
+        grid.innerHTML = '';
+        var query = state.query.trim().toLowerCase();
+        var folderCount = renderFolders(query);
+        var fileCount = renderFiles(query);
+
+        empty.hidden = folderCount + fileCount !== 0;
+        empty.querySelector('p').textContent = state.folders.length + state.items.length === 0
+            ? 'В этой папке пока пусто.'
+            : 'По запросу ничего не найдено.';
+        empty.querySelector('span').textContent = state.folders.length + state.items.length === 0
+            ? 'Загрузите изображение или создайте папку.'
+            : 'Попробуйте изменить поисковый запрос.';
+
+        renderBreadcrumbs();
 
         if (state.selected !== null) {
             var current = state.items.find(function (item) {
@@ -217,31 +407,80 @@
         });
     }
 
+    function requestJson(url, options) {
+        options = options || {};
+        options.headers = options.headers || {};
+        options.headers.Accept = 'application/json';
+        options.credentials = 'same-origin';
+
+        if (options.method && options.method !== 'GET') {
+            options.headers['X-CSRF-Token'] = csrfToken;
+        }
+
+        return fetch(url, options).then(readJson);
+    }
+
+    function postJson(url, payload) {
+        var data = new URLSearchParams();
+        data.append('_token', csrfToken);
+
+        Object.keys(payload).forEach(function (key) {
+            data.append(key, payload[key]);
+        });
+
+        return requestJson(url, {
+            method: 'POST',
+            body: data,
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
+            }
+        });
+    }
+
     function loadItems() {
         setStatus('Загрузка…', 'info');
+        var url = listUrl + '?scope=' + encodeURIComponent(state.scope);
 
-        return fetch(listUrl + '?scope=' + encodeURIComponent(state.scope), {
-            headers: { 'Accept': 'application/json' },
-            credentials: 'same-origin'
-        })
-            .then(readJson)
+        if (state.path !== '') {
+            url += '&path=' + encodeURIComponent(state.path);
+        }
+
+        return requestJson(url)
             .then(function (data) {
                 state.items = Array.isArray(data.items) ? data.items : [];
+                state.folders = Array.isArray(data.folders) ? data.folders : [];
+                state.path = typeof data.path === 'string' ? data.path : '';
                 state.selected = null;
                 setStatus('');
                 render();
             })
             .catch(function (error) {
                 state.items = [];
+                state.folders = [];
                 state.selected = null;
                 render();
                 setStatus(error.message || 'Не удалось загрузить медиатеку.', 'error');
             });
     }
 
+    function navigate(path) {
+        state.path = path || '';
+        closeFolderForm();
+        loadItems();
+    }
+
     function setScope(scope) {
         state.scope = scope === 'covers' ? 'covers' : 'editor';
+        state.path = '';
+        state.query = '';
+
+        if (searchInput) {
+            searchInput.value = '';
+        }
+
+        closeFolderForm();
         updateChrome();
+
         return loadItems();
     }
 
@@ -271,12 +510,14 @@
 
         state.mode = options.mode === 'cover' ? 'cover' : 'editor';
         state.query = '';
+        state.path = '';
 
         if (searchInput) {
             searchInput.value = '';
         }
 
         state.scope = options.scope === 'covers' ? 'covers' : (state.mode === 'cover' ? 'covers' : 'editor');
+        closeFolderForm();
         updateChrome();
         loadItems();
         modal.show();
@@ -311,23 +552,16 @@
         var data = new FormData();
         data.append('scope', state.scope);
         data.append('_token', csrfToken);
+        data.append('path', state.path);
         data.append('file', file);
 
         setStatus('Загрузка файла…', 'info');
 
-        fetch(uploadUrl, {
+        requestJson(uploadUrl, {
             method: 'POST',
-            body: data,
-            headers: {
-                'Accept': 'application/json',
-                'X-CSRF-Token': csrfToken
-            },
-            credentials: 'same-origin'
+            body: data
         })
-            .then(readJson)
             .then(function (response) {
-                setStatus('Файл загружен.', 'success');
-
                 return loadItems().then(function () {
                     var uploaded = state.items.find(function (item) {
                         return item.path === response.item.path;
@@ -336,6 +570,8 @@
                     if (uploaded) {
                         setSelection(uploaded);
                     }
+
+                    setStatus('Файл загружен.', 'success');
                 });
             })
             .catch(function (error) {
@@ -343,9 +579,180 @@
             });
     }
 
+    function removeFile(item) {
+        if (!window.confirm('Удалить файл «' + item.name + '»? Действие необратимо.')) {
+            return;
+        }
+
+        setStatus('Удаление файла…', 'info');
+
+        postJson(deleteUrl, { scope: state.scope, path: item.path })
+            .then(function () {
+                return loadItems().then(function () {
+                    setStatus('Файл удалён.', 'success');
+                });
+            })
+            .catch(function (error) {
+                setStatus(error.message || 'Не удалось удалить файл.', 'error');
+            });
+    }
+
+    function removeFolder(folder) {
+        if (!window.confirm('Удалить папку «' + folder.name + '»? Удалить можно только пустую папку.')) {
+            return;
+        }
+
+        setStatus('Удаление папки…', 'info');
+
+        postJson(deleteFolderUrl, { scope: state.scope, path: folder.path })
+            .then(function () {
+                return loadItems().then(function () {
+                    setStatus('Папка удалена.', 'success');
+                });
+            })
+            .catch(function (error) {
+                setStatus(error.message || 'Не удалось удалить папку.', 'error');
+            });
+    }
+
+    function closeFolderForm() {
+        state.folderForm = null;
+
+        if (folderForm) {
+            folderForm.hidden = true;
+        }
+    }
+
+    function showFolderForm(mode, folder) {
+        if (!folderForm) {
+            return;
+        }
+
+        state.folderForm = {
+            mode: mode,
+            path: folder ? folder.path : ''
+        };
+
+        folderFormTitle.textContent = mode === 'create'
+            ? 'Новая папка'
+            : (mode === 'rename' ? 'Переименовать папку' : 'Переместить папку');
+        folderNameInput.hidden = mode === 'move';
+        folderNameInput.value = mode === 'rename' && folder ? folder.name : '';
+        folderTargetSelect.hidden = mode !== 'move';
+        folderTargetSelect.innerHTML = '';
+        folderForm.hidden = false;
+
+        if (mode === 'move' && folder) {
+            loadMoveTargets(folder);
+        }
+
+        window.setTimeout(function () {
+            if (mode === 'move') {
+                folderTargetSelect.focus();
+            } else {
+                folderNameInput.focus();
+            }
+        }, 0);
+    }
+
+    function loadMoveTargets(folder) {
+        folderTargetSelect.disabled = true;
+        folderTargetSelect.innerHTML = '<option value="">Корень раздела</option>';
+
+        requestJson(foldersUrl + '?scope=' + encodeURIComponent(state.scope))
+            .then(function (data) {
+                var folders = Array.isArray(data.folders) ? data.folders : [];
+                var options = ['<option value="">Корень раздела</option>'];
+
+                folders.forEach(function (candidate) {
+                    if (candidate.path === folder.path || candidate.path.indexOf(folder.path + '/') === 0) {
+                        return;
+                    }
+
+                    var indent = new Array((candidate.depth || 1)).join('— ') + ' ';
+                    options.push('<option value="' + escapeAttribute(candidate.path) + '">' + indent + escapeHtml(candidate.name) + '</option>');
+                });
+
+                folderTargetSelect.innerHTML = options.join('');
+                folderTargetSelect.disabled = false;
+            })
+            .catch(function (error) {
+                folderTargetSelect.disabled = false;
+                setStatus(error.message || 'Не удалось загрузить список папок.', 'error');
+            });
+    }
+
+    function escapeHtml(value) {
+        return String(value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttribute(value) {
+        return escapeHtml(value).replace(/'/g, '&#39;');
+    }
+
+    function submitFolderForm(event) {
+        event.preventDefault();
+
+        if (state.folderForm === null) {
+            return;
+        }
+
+        var mode = state.folderForm.mode;
+        var payload = { scope: state.scope };
+        var url;
+        var successMessage;
+
+        if (mode === 'create') {
+            payload.path = state.path;
+            payload.name = folderNameInput.value;
+            url = createFolderUrl;
+            successMessage = 'Папка создана.';
+        } else if (mode === 'rename') {
+            payload.path = state.folderForm.path;
+            payload.name = folderNameInput.value;
+            url = renameFolderUrl;
+            successMessage = 'Папка переименована.';
+        } else {
+            payload.path = state.folderForm.path;
+            payload.target = folderTargetSelect.value;
+            url = moveFolderUrl;
+            successMessage = 'Папка перемещена.';
+        }
+
+        setStatus('Сохранение…', 'info');
+
+        postJson(url, payload)
+            .then(function (response) {
+                var affected = response && Number(response.affected_articles || 0);
+                closeFolderForm();
+
+                return loadItems().then(function () {
+                    setStatus(
+                        affected > 0
+                            ? successMessage + ' Ссылки обновлены в статьях: ' + affected + '.'
+                            : successMessage,
+                        'success'
+                    );
+                });
+            })
+            .catch(function (error) {
+                setStatus(error.message || 'Не удалось выполнить действие.', 'error');
+            });
+    }
+
     tabs.forEach(function (tab) {
         tab.addEventListener('click', function () {
             setScope(tab.getAttribute('data-scope'));
+        });
+    });
+
+    viewButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            setView(button.getAttribute('data-view'));
         });
     });
 
@@ -360,10 +767,27 @@
         selectBtn.addEventListener('click', choose);
     }
 
+    if (newFolderBtn) {
+        newFolderBtn.addEventListener('click', function () {
+            showFolderForm('create', null);
+        });
+    }
+
+    if (folderCancelBtn) {
+        folderCancelBtn.addEventListener('click', closeFolderForm);
+    }
+
+    if (folderForm) {
+        folderForm.addEventListener('submit', submitFolderForm);
+    }
+
     if (uploadInput) {
         uploadInput.addEventListener('change', function () {
-            if (uploadInput.files && uploadInput.files[0]) {
-                uploadFile(uploadInput.files[0]);
+            var file = uploadInput.files && uploadInput.files[0];
+            uploadInput.value = '';
+
+            if (file) {
+                uploadFile(file);
             }
         });
     }

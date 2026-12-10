@@ -24,23 +24,7 @@ final class MediaManagerServiceTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['public/images/posts', 'public/uploads/editor'] as $directory) {
-            foreach (glob($this->projectDir . '/' . $directory . '/*') ?: [] as $file) {
-                @unlink($file);
-            }
-
-            @rmdir($this->projectDir . '/' . $directory);
-        }
-
-        @rmdir($this->projectDir . '/public/uploads');
-        @rmdir($this->projectDir . '/public/images');
-        @rmdir($this->projectDir . '/public');
-
-        foreach (glob($this->projectDir . '/*') ?: [] as $file) {
-            @unlink($file);
-        }
-
-        @rmdir($this->projectDir);
+        $this->removeDirectory($this->projectDir);
     }
 
     public function testEditorImageIsResizedAndListed(): void
@@ -118,12 +102,168 @@ final class MediaManagerServiceTest extends TestCase
         self::assertSame('ok.png', $items[0]['name']);
     }
 
+    public function testFoldersCanBeCreatedListedAndDeleted(): void
+    {
+        $folder = $this->service->createFolder('editor', '', 'Projects');
+
+        self::assertSame('Projects', $folder['name']);
+        self::assertSame('Projects', $folder['path']);
+        self::assertTrue($folder['empty']);
+        self::assertDirectoryExists($this->projectDir . '/public/uploads/editor/Projects');
+
+        $folders = $this->service->folders('editor');
+
+        self::assertCount(1, $folders);
+        self::assertSame('Projects', $folders[0]['path']);
+        self::assertTrue($folders[0]['empty']);
+
+        $this->service->deleteFolder('editor', 'Projects');
+
+        self::assertDirectoryDoesNotExist($this->projectDir . '/public/uploads/editor/Projects');
+        self::assertSame([], $this->service->folders('editor'));
+    }
+
+    public function testNestedFoldersAndTree(): void
+    {
+        $this->service->createFolder('editor', '', 'a');
+        $this->service->createFolder('editor', 'a', 'b');
+        $this->service->createFolder('editor', 'a/b', 'c');
+
+        $tree = $this->service->folderTree('editor');
+
+        self::assertSame(['a', 'a/b', 'a/b/c'], array_column($tree, 'path'));
+        self::assertSame([1, 2, 3], array_column($tree, 'depth'));
+        self::assertSame(['a/b'], array_column($this->service->folders('editor', 'a'), 'path'));
+        self::assertSame(['a/b/c'], array_column($this->service->folders('editor', 'a/b'), 'path'));
+    }
+
+    public function testFolderNamesAndPathsAreValidated(): void
+    {
+        $this->assertDomainError(fn() => $this->service->createFolder('editor', '', '../escape'));
+        $this->assertDomainError(fn() => $this->service->createFolder('editor', '', 'a/b'));
+        $this->assertDomainError(fn() => $this->service->createFolder('editor', '', 'a\\b'));
+        $this->assertDomainError(fn() => $this->service->createFolder('editor', '', '.hidden'));
+        $this->assertDomainError(fn() => $this->service->createFolder('editor', '', 'a.b'));
+        $this->assertDomainError(fn() => $this->service->createFolder('editor', '', 'a b'));
+        $this->assertDomainError(fn() => $this->service->createFolder('editor', '', ''));
+        $this->assertDomainError(fn() => $this->service->list('editor', '../escape'));
+    }
+
+    public function testFolderNamesAreUniqueIgnoringCase(): void
+    {
+        $this->service->createFolder('editor', '', 'Photos');
+
+        $this->assertDomainError(fn() => $this->service->createFolder('editor', '', 'photos'));
+    }
+
+    public function testFolderDepthIsLimited(): void
+    {
+        $this->service->createFolder('editor', '', 'a');
+        $this->service->createFolder('editor', 'a', 'b');
+        $this->service->createFolder('editor', 'a/b', 'c');
+        $this->service->createFolder('editor', 'a/b/c', 'd');
+        $this->service->createFolder('editor', 'a/b/c/d', 'e');
+
+        $this->assertDomainError(fn() => $this->service->createFolder('editor', 'a/b/c/d/e', 'f'));
+    }
+
+    public function testNonEmptyFolderCannotBeDeleted(): void
+    {
+        $this->service->createFolder('editor', '', 'Projects');
+        $source = $this->image('source.png', 40, 30, 'png');
+        $file = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'source.png', 'image/png');
+        $this->service->upload('editor', $file, 'Projects');
+
+        $this->assertDomainError(fn() => $this->service->deleteFolder('editor', 'Projects'));
+
+        self::assertDirectoryExists($this->projectDir . '/public/uploads/editor/Projects');
+    }
+
+    public function testEditorImageCanBeUploadedIntoFolder(): void
+    {
+        $this->service->createFolder('editor', '', 'Projects');
+        $source = $this->image('source.png', 800, 400, 'png');
+        $file = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'source.png', 'image/png');
+
+        $item = $this->service->upload('editor', $file, 'Projects');
+
+        self::assertStringStartsWith('uploads/editor/Projects/', $item['path']);
+        self::assertSame([], $this->service->list('editor'));
+        self::assertCount(1, $this->service->list('editor', 'Projects'));
+        self::assertFileExists($this->projectDir . '/public/' . $item['path']);
+    }
+
+    public function testCoverCanBeUploadedIntoFolder(): void
+    {
+        $this->service->createFolder('covers', '', 'heroes');
+        $source = $this->image('cover.png', 800, 600, 'png');
+        $file = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'cover.png', 'image/png');
+
+        $item = $this->service->upload('covers', $file, 'heroes');
+
+        self::assertStringStartsWith('images/posts/heroes/', $item['path']);
+        self::assertSame(1360, $item['width']);
+        self::assertSame(480, $item['height']);
+        self::assertSame($item['path'], $this->service->normalizeCoverPath($item['path']));
+        self::assertFileExists($this->projectDir . '/public/' . $item['path']);
+    }
+
+    public function testFileCanBeDeleted(): void
+    {
+        $source = $this->image('source.png', 40, 30, 'png');
+        $file = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'source.png', 'image/png');
+        $item = $this->service->upload('editor', $file);
+
+        $this->service->deleteFile('editor', $item['path']);
+
+        self::assertFileDoesNotExist($this->projectDir . '/public/' . $item['path']);
+        $this->assertDomainError(fn() => $this->service->deleteFile('editor', $item['path']));
+        $this->assertDomainError(fn() => $this->service->deleteFile('editor', 'uploads/editor/../source.png'));
+    }
+
+    public function testFoldersCanBeRenamedAndMoved(): void
+    {
+        $this->service->createFolder('editor', '', 'a');
+        $this->service->createFolder('editor', 'a', 'child');
+        $this->service->createFolder('editor', '', 'b');
+
+        $renamed = $this->service->renameFolder('editor', 'a/child', 'renamed');
+
+        self::assertSame('a/renamed', $renamed['new_folder_path']);
+        self::assertSame('uploads/editor/a/renamed/', $renamed['new_prefix']);
+        self::assertDirectoryDoesNotExist($this->projectDir . '/public/uploads/editor/a/child');
+
+        $moved = $this->service->moveFolder('editor', 'b', 'a');
+
+        self::assertSame('a/b', $moved['new_folder_path']);
+        self::assertSame('uploads/editor/a/b/', $moved['new_prefix']);
+        self::assertDirectoryExists($this->projectDir . '/public/uploads/editor/a/b');
+
+        $this->assertDomainError(fn() => $this->service->moveFolder('editor', 'a', 'a/renamed'));
+        $this->assertDomainError(fn() => $this->service->renameFolder('editor', '', 'root'));
+    }
+
+    public function testFolderCannotBeMovedDeeperThanLimit(): void
+    {
+        $this->service->createFolder('editor', '', 'a');
+        $this->service->createFolder('editor', 'a', 'b');
+        $this->service->createFolder('editor', 'a/b', 'c');
+        $this->service->createFolder('editor', 'a/b/c', 'd');
+        $this->service->createFolder('editor', 'a/b/c/d', 'e');
+
+        $this->service->createFolder('editor', '', 'target');
+
+        $this->assertDomainError(fn() => $this->service->moveFolder('editor', 'a', 'target'));
+    }
+
     public function testCoverPathTraversalIsRejected(): void
     {
         self::assertNull($this->service->normalizeCoverPath('../cover.jpg'));
         self::assertNull($this->service->normalizeCoverPath('images/posts/../cover.jpg'));
         self::assertNull($this->service->normalizeCoverPath('/images/posts/cover.jpg'));
         self::assertNull($this->service->normalizeCoverPath('images/posts/cover.php'));
+        self::assertNull($this->service->normalizeCoverPath('images/posts/heroes/../cover.jpg'));
+        self::assertNull($this->service->normalizeCoverPath('images/posts/heroes/unknown.jpg'));
     }
 
     private function image(string $name, int $width, int $height, string $format): string
@@ -143,5 +283,40 @@ final class MediaManagerServiceTest extends TestCase
         imagedestroy($image);
 
         return $path;
+    }
+
+    private function assertDomainError(callable $callback): void
+    {
+        try {
+            $callback();
+        } catch (DomainException) {
+            self::addToAssertionCount(1);
+
+            return;
+        }
+
+        self::fail('Ожидалось исключение DomainException.');
+    }
+
+    private function removeDirectory(string $directory): void
+    {
+        if (!is_dir($directory)) {
+            return;
+        }
+
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+
+        foreach ($iterator as $entry) {
+            if ($entry->isDir() && !$entry->isLink()) {
+                @rmdir($entry->getPathname());
+            } else {
+                @unlink($entry->getPathname());
+            }
+        }
+
+        @rmdir($directory);
     }
 }

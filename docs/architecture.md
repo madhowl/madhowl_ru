@@ -38,7 +38,9 @@ graph TD
     S --> UR[UserRepository]
     S --> CI[CoverImageService]
     S --> MM[MediaManagerService]
+    S --> MR[MediaReferenceService]
     MM --> CI
+    MR --> AR
     AR --> M[Eloquent Models]
     CR --> M
     TR --> M
@@ -100,8 +102,14 @@ graph TD
 | `GET` | `/admin/articles/{id}/edit`       | `Admin\ArticleController::edit`       | Редактирование статьи                                          |
 | `POST`| `/admin/articles/{id}`            | `Admin\ArticleController::update`     | Обновление статьи                                              |
 | `POST`| `/admin/articles/{id}/delete`     | `Admin\ArticleController::destroy`    | Удаление статьи                                                |
-| `GET` | `/admin/media`                    | `Admin\MediaController::index`        | JSON-список файлов медиатеки (`?scope=covers\|editor`)         |
-| `POST`| `/admin/media/upload`             | `Admin\MediaController::upload`       | JSON-загрузка изображения в медиатеку                          |
+| `GET` | `/admin/media`                    | `Admin\MediaController::index`        | JSON-список файлов и папок (`?scope=covers\|editor&path=`)     |
+| `GET` | `/admin/media/folders`            | `Admin\MediaController::folders`      | JSON-дерево папок для перемещения                              |
+| `POST`| `/admin/media/upload`             | `Admin\MediaController::upload`       | JSON-загрузка изображения в текущую папку                      |
+| `POST`| `/admin/media/delete`             | `Admin\MediaController::deleteFile`   | JSON-удаление файла с проверкой ссылок                         |
+| `POST`| `/admin/media/folders`            | `Admin\MediaController::createFolder` | Создание папки                                                 |
+| `POST`| `/admin/media/folders/delete`     | `Admin\MediaController::deleteFolder` | Удаление пустой папки                                          |
+| `POST`| `/admin/media/folders/rename`     | `Admin\MediaController::renameFolder` | Переименование папки и перезапись ссылок                       |
+| `POST`| `/admin/media/folders/move`       | `Admin\MediaController::moveFolder`   | Перемещение папки и перезапись ссылок                          |
 | `GET` | `/admin/categories`               | `Admin\CategoryController::index`     | Список категорий                                               |
 | `GET` | `/admin/categories/create`        | `Admin\CategoryController::create`    | Форма новой категории                                          |
 | `POST`| `/admin/categories`               | `Admin\CategoryController::store`     | Создание категории                                             |
@@ -140,6 +148,12 @@ $container->add(CategoryService::class)
 
 $container->add(CoverImageService::class)
     ->addArgument($basePath);
+
+$container->add(MediaManagerService::class)
+    ->addArguments([$basePath, CoverImageService::class]);
+
+$container->add(MediaReferenceService::class)
+    ->addArgument(ArticleRepository::class);
 ```
 
 Правила:
@@ -172,7 +186,10 @@ $container->add(CoverImageService::class)
   `findAll()` на время запроса, удаление и инвалидация кэша.
 - `AuthService` — `attempt()`, `login()`, `logout()`, `user()`, `check()`, `isLocked()`; `password_verify()` и
   `password_needs_rehash()`.
-- `CoverImageService` — валидация и перекодирование обложки в JPEG 1360×480, удаление старого файла.
+- `CoverImageService` — валидация и перекодирование обложки в JPEG 1360×480, сохранение в подкаталог, удаление старого файла.
+- `MediaManagerService` — файловые операции медиатеки: список, папки до 5 уровней, загрузка, удаление, переименование
+  и перемещение с проверкой путей и символических ссылок.
+- `MediaReferenceService` — подсчёт использования файла в статьях и перезапись префиксов ссылок при операциях с папками.
 
 ## Каталог `src/Controllers`
 

@@ -404,7 +404,7 @@ final class ArticleController extends AbstractAdminController
         }
 
         // Файлы из медиатеки не удаляем автоматически: их могут использовать другие статьи.
-        if (preg_match('#^images/posts/[a-f0-9]{24}\.jpg$#', $oldCover) !== 1) {
+        if (preg_match('#^images/posts/(?:[A-Za-z0-9][A-Za-z0-9_-]*/)*[a-f0-9]{24}\.jpg$#', $oldCover) !== 1) {
             return;
         }
 

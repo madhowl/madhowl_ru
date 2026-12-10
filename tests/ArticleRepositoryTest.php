@@ -105,6 +105,51 @@ final class ArticleRepositoryTest extends TestCase
         self::assertSame([], $updated->tags->pluck('id')->all());
     }
 
+    public function testMediaPathUsageIsCountedExactly(): void
+    {
+        $cover = $this->article('cover', ArticleStatus::Draft, null);
+        $cover->cover_path = 'images/posts/hero/cover.jpg';
+        $cover->save();
+
+        $content = $this->article('content', ArticleStatus::Draft, null);
+        $content->content = '<img src="/uploads/editor/hero/a.jpg">';
+        $content->save();
+
+        $similar = $this->article('similar', ArticleStatus::Draft, null);
+        $similar->content = '<img src="/uploads/editor/hero/A.JPG">';
+        $similar->save();
+
+        self::assertSame(1, $this->repository->countByMediaPath('images/posts/hero/cover.jpg', true));
+        self::assertSame(0, $this->repository->countByMediaPath('images/posts/hero/cover.jpg', false));
+        self::assertSame(1, $this->repository->countByMediaPath('uploads/editor/hero/a.jpg', false));
+        self::assertSame(1, $this->repository->countByMediaPath('uploads/editor/hero/a.jpg', true));
+    }
+
+    public function testMediaPrefixIsRewrittenInCoverAndContent(): void
+    {
+        $article = $this->article('rewrite', ArticleStatus::Draft, null);
+        $article->cover_path = 'images/posts/old/cover.jpg';
+        $article->content = '<img src="/uploads/editor/old/a.jpg"> <img src="/uploads/editor/older/b.jpg">';
+        $article->save();
+
+        self::assertSame(
+            1,
+            $this->repository->rewriteMediaPrefix('images/posts/old/', 'images/posts/new/', true)
+        );
+        self::assertSame(
+            1,
+            $this->repository->rewriteMediaPrefix('uploads/editor/old/', 'uploads/editor/new/', false)
+        );
+
+        $reloaded = $this->repository->findById($article->id);
+        self::assertNotNull($reloaded);
+        self::assertSame('images/posts/new/cover.jpg', $reloaded->cover_path);
+        self::assertSame(
+            '<img src="/uploads/editor/new/a.jpg"> <img src="/uploads/editor/older/b.jpg">',
+            $reloaded->content
+        );
+    }
+
     private function article(string $slug, ArticleStatus $status, ?Carbon $publishedAt): Article
     {
         return Article::query()->create([
