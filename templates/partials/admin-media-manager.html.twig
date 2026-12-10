@@ -1,6 +1,12 @@
 <div class="modal fade" id="mediaManagerModal" tabindex="-1" aria-labelledby="mediaManagerTitle" aria-hidden="true"
      data-list-url="/admin/media"
+     data-folders-url="/admin/media/folders"
      data-upload-url="/admin/media/upload"
+     data-delete-url="/admin/media/delete"
+     data-create-folder-url="/admin/media/folders"
+     data-delete-folder-url="/admin/media/folders/delete"
+     data-rename-folder-url="/admin/media/folders/rename"
+     data-move-folder-url="/admin/media/folders/move"
      data-csrf-token="{{ csrf_token }}">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content modal-custom">
@@ -22,7 +28,7 @@
 
                     <div class="media-search">
                         <i class="bi bi-search" aria-hidden="true"></i>
-                        <label class="visually-hidden" for="mediaSearch">Поиск по имени файла</label>
+                        <label class="visually-hidden" for="mediaSearch">Поиск по имени</label>
                         <input type="search" class="input-custom" id="mediaSearch" placeholder="Поиск по имени...">
                     </div>
 
@@ -30,7 +36,35 @@
                         <i class="bi bi-upload" aria-hidden="true"></i> Загрузить
                     </label>
                     <input type="file" id="mediaUploadInput" accept="image/jpeg,image/png,image/webp" hidden>
+
+                    <div class="media-view-toggle" role="group" aria-label="Вид медиатеки">
+                        <button type="button" class="media-view-btn" data-view="tiles" title="Плитка" aria-pressed="true">
+                            <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>
+                            <span class="visually-hidden">Плитка</span>
+                        </button>
+                        <button type="button" class="media-view-btn" data-view="list" title="Список" aria-pressed="false">
+                            <i class="bi bi-list-ul" aria-hidden="true"></i>
+                            <span class="visually-hidden">Список</span>
+                        </button>
+                    </div>
                 </div>
+
+                <div class="media-pathbar">
+                    <nav class="media-breadcrumbs" id="mediaBreadcrumbs" aria-label="Текущая папка"></nav>
+                    <button type="button" class="btn-outline-custom media-new-folder-btn" id="mediaNewFolderBtn">
+                        <i class="bi bi-folder-plus" aria-hidden="true"></i> Новая папка
+                    </button>
+                </div>
+
+                <form class="media-folder-form" id="mediaFolderForm" hidden>
+                    <span class="media-folder-form-title" id="mediaFolderFormTitle">Новая папка</span>
+                    <input type="text" class="input-custom" id="mediaFolderName" maxlength="64"
+                           placeholder="Название папки" aria-label="Название папки" autocomplete="off">
+                    <select class="input-custom" id="mediaFolderTarget" aria-label="Куда переместить папку" hidden></select>
+                    <button type="submit" class="btn-custom">Сохранить</button>
+                    <button type="button" class="btn-outline-custom" id="mediaFolderCancel">Отмена</button>
+                    <small>Латиница, цифры, дефис и подчёркивание. До 5 уровней вложенности.</small>
+                </form>
 
                 <div class="media-dropzone" id="mediaDropzone">
                     <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
@@ -44,8 +78,8 @@
                 <div class="media-grid" id="mediaGrid"></div>
                 <div class="media-empty" id="mediaEmpty" hidden>
                     <i class="bi bi-images" aria-hidden="true"></i>
-                    <p class="mb-1">В этом разделе пока нет изображений.</p>
-                    <span>Загрузите первый файл, чтобы использовать его в статье.</span>
+                    <p class="mb-1">В этой папке пока пусто.</p>
+                    <span>Загрузите изображение или создайте папку.</span>
                 </div>
             </div>
 
