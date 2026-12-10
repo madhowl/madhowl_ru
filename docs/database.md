@@ -341,7 +341,7 @@ $category->delete();
 
 | Репозиторий          | Основные методы                                                                                                                      |
 |----------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `ArticleRepository`  | `findById`, `findPublishedBySlug`, `paginatePublished`, `paginatePublishedByCategoryIds`, `countPublished`, `save`, `delete`         |
+| `ArticleRepository`  | `findById`, `findPublishedBySlug`, `paginatePublished`, `paginatePublishedByCategoryIds`, `countPublished`, `countByCoverPath`, `countByMediaPath`, `rewriteMediaPrefix`, `save`, `delete` |
 | `CategoryRepository` | `findById`, `findBySlug`, `findByPath`, `findAll`, `getTree`, `findSubtreeById`, `getAncestors`, `findByArticleId`, `save`, `delete` |
 | `TagRepository`      | `findById`, `findBySlug`, `findAll`, `findByArticleId`, `save`, `delete`                                                             |
 | `UserRepository`     | `findById`, `findByEmail`, `save`, `delete`                                                                                          |

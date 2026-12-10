@@ -162,8 +162,10 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/blog.sqlite php -S localhost:8000 -t publi
 - Неавторизованный `GET /admin` → 302 на `/login?redirect=%2Fadmin`.
 - `POST` без `_token` → 403.
 - Вход, выход, CRUD статей/категорий/тегов и загрузка обложки проверяются с включёнными cookies.
-- `GET /admin/media?scope=covers|editor` — JSON-список; `POST /admin/media/upload` с заголовком `X-CSRF-Token` —
-  загрузка файла. Каталоги `public/images/posts/` и `public/uploads/editor/` должны быть доступны на запись.
+- `GET /admin/media?scope=covers|editor&path=` — JSON-список файлов и папок; `POST /admin/media/upload` с заголовком
+  `X-CSRF-Token` — загрузка файла в текущую папку. Управление папками и удаление файлов используют
+  `POST /admin/media/delete` и `/admin/media/folders*`. Каталоги `public/images/posts/` и `public/uploads/editor/`
+  должны быть доступны на запись.
 - В форме статьи TinyMCE 8 загружается локально из `/assets/vendors/tinymce/` (без CDN); выбор обложки и вставка
   изображений работают через модалку медиатеки.
 
@@ -196,8 +198,8 @@ composer test
 - `ArticleRepositoryTest` — published-фильтр, пагинация, синхронизация связей;
 - `AuthServiceTest` — вход, выход, блокировка после 5 ошибок;
 - `CsrfMiddlewareTest` — проверка токена из формы и заголовка `X-CSRF-Token`;
-- `CoverImageServiceTest` — валидация, перекодирование и удаление обложки;
-- `MediaManagerServiceTest` — списки, загрузка и ресайз изображений медиатеки;
+- `CoverImageServiceTest` — валидация, перекодирование, подкаталоги и удаление обложки;
+- `MediaManagerServiceTest` — списки, папки, загрузка, удаление, переименование и перемещение в медиатеке;
 - `RssFeedTest` — валидность XML и экранирование;
 - `SqliteSchemaTest` — создание и повторное применение схемы SQLite.
 
