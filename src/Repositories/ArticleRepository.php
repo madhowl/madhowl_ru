@@ -57,6 +57,78 @@ final class ArticleRepository
             ->count();
     }
 
+    public function countByMediaPath(string $path, bool $includeCoverPath): int
+    {
+        if ($path === '') {
+            return 0;
+        }
+
+        $query = Article::query();
+
+        if ($includeCoverPath) {
+            $query->where(static function ($query) use ($path): void {
+                $query->where('cover_path', $path)
+                    ->orWhere('content', 'like', '%' . $path . '%');
+            });
+        } else {
+            $query->where('content', 'like', '%' . $path . '%');
+        }
+
+        return $query
+            ->get(['id', 'cover_path', 'content'])
+            ->filter(static function (Article $article) use ($path, $includeCoverPath): bool {
+                return ($includeCoverPath && (string) ($article->cover_path ?? '') === $path)
+                    || str_contains((string) $article->content, $path);
+            })
+            ->count();
+    }
+
+    public function rewriteMediaPrefix(string $oldPrefix, string $newPrefix, bool $includeCoverPath): int
+    {
+        if ($oldPrefix === '' || $oldPrefix === $newPrefix) {
+            return 0;
+        }
+
+        return (int) Article::query()->getConnection()->transaction(
+            function () use ($oldPrefix, $newPrefix, $includeCoverPath): int {
+                /** @var array<int, true> $affected */
+                $affected = [];
+
+                if ($includeCoverPath) {
+                    $articles = $this->findByCoverPathPrefix($oldPrefix);
+
+                    foreach ($articles as $article) {
+                        $coverPath = (string) $article->cover_path;
+
+                        if (!str_starts_with($coverPath, $oldPrefix)) {
+                            continue;
+                        }
+
+                        $article->cover_path = $newPrefix . substr($coverPath, strlen($oldPrefix));
+                        $article->save();
+                        $affected[(int) $article->id] = true;
+                    }
+                }
+
+                $articles = $this->findByContentFragment($oldPrefix);
+
+                foreach ($articles as $article) {
+                    $content = (string) $article->content;
+
+                    if (!str_contains($content, $oldPrefix)) {
+                        continue;
+                    }
+
+                    $article->content = str_replace($oldPrefix, $newPrefix, $content);
+                    $article->save();
+                    $affected[(int) $article->id] = true;
+                }
+
+                return count($affected);
+            }
+        );
+    }
+
     /**
      * @return Collection<int, Article>
      */
@@ -262,5 +334,26 @@ final class ArticleRepository
     public function delete(Article $article): void
     {
         $article->delete();
+    }
+
+    /**
+     * @return Collection<int, Article>
+     */
+    private function findByCoverPathPrefix(string $prefix): Collection
+    {
+        return Article::query()
+            ->whereNotNull('cover_path')
+            ->where('cover_path', 'like', $prefix . '%')
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, Article>
+     */
+    private function findByContentFragment(string $fragment): Collection
+    {
+        return Article::query()
+            ->where('content', 'like', '%' . $fragment . '%')
+            ->get();
     }
 }

@@ -20,11 +20,13 @@ final class CoverImageService
     /**
      * @throws DomainException
      */
-    public function store(?UploadedFileInterface $file): ?string
+    public function store(?UploadedFileInterface $file, string $subdirectory = ''): ?string
     {
         if ($file === null || $file->getError() === UPLOAD_ERR_NO_FILE) {
             return null;
         }
+
+        $subdirectory = $this->normalizeSubdirectory($subdirectory);
 
         if ($file->getError() !== UPLOAD_ERR_OK) {
             throw new DomainException('Не удалось загрузить обложку (код ошибки: ' . $file->getError() . ').');
@@ -103,7 +105,8 @@ final class CoverImageService
             $sourceHeight
         );
 
-        $directory = $this->projectDir . '/public/images/posts';
+        $directory = $this->projectDir . '/public/images/posts'
+            . ($subdirectory !== '' ? '/' . $subdirectory : '');
 
         if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory)) {
             imagedestroy($source);
@@ -123,7 +126,33 @@ final class CoverImageService
             throw new DomainException('Не удалось сохранить обложку.');
         }
 
-        return 'images/posts/' . $filename;
+        return 'images/posts/' . ($subdirectory !== '' ? $subdirectory . '/' : '') . $filename;
+    }
+
+    /**
+     * @throws DomainException
+     */
+    private function normalizeSubdirectory(string $subdirectory): string
+    {
+        $subdirectory = trim($subdirectory);
+
+        if ($subdirectory === '') {
+            return '';
+        }
+
+        if (str_contains($subdirectory, '\\') || str_contains($subdirectory, "\0") || str_starts_with($subdirectory, '/')) {
+            throw new DomainException('Некорректная папка для обложки.');
+        }
+
+        $subdirectory = rtrim($subdirectory, '/');
+
+        foreach (explode('/', $subdirectory) as $segment) {
+            if (preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/', $segment) !== 1) {
+                throw new DomainException('Некорректная папка для обложки.');
+            }
+        }
+
+        return $subdirectory;
     }
 
     public function delete(?string $relativePath): void

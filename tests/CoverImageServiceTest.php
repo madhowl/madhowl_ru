@@ -20,18 +20,21 @@ final class CoverImageServiceTest extends TestCase
 
     protected function tearDown(): void
     {
-        $posts = $this->projectDir . '/public/images/posts';
-
-        foreach (glob($posts . '/*') ?: [] as $file) {
-            @unlink($file);
+        if (!is_dir($this->projectDir)) {
+            return;
         }
 
-        @rmdir($posts);
-        @rmdir($this->projectDir . '/public/images');
-        @rmdir($this->projectDir . '/public');
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->projectDir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
 
-        foreach (glob($this->projectDir . '/*') ?: [] as $file) {
-            @unlink($file);
+        foreach ($iterator as $entry) {
+            if ($entry->isDir() && !$entry->isLink()) {
+                @rmdir($entry->getPathname());
+            } else {
+                @unlink($entry->getPathname());
+            }
         }
 
         @rmdir($this->projectDir);
@@ -68,6 +71,49 @@ final class CoverImageServiceTest extends TestCase
         $service->delete($path);
 
         self::assertFileDoesNotExist($absolute);
+    }
+
+    public function testCoverIsSavedIntoSubdirectory(): void
+    {
+        $source = $this->projectDir . '/source.png';
+        @mkdir($this->projectDir, 0o775, true);
+
+        $image = imagecreatetruecolor(400, 300);
+        self::assertNotFalse($image);
+        imagefill($image, 0, 0, imagecolorallocate($image, 20, 120, 200));
+        imagepng($image, $source);
+        imagedestroy($image);
+
+        $service = new CoverImageService($this->projectDir);
+        $file = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'cover.png', 'image/png');
+
+        $path = $service->store($file, 'heroes/wide');
+
+        self::assertNotNull($path);
+        self::assertStringStartsWith('images/posts/heroes/wide/', $path);
+        self::assertFileExists($this->projectDir . '/public/' . $path);
+
+        $service->delete($path);
+
+        self::assertFileDoesNotExist($this->projectDir . '/public/' . $path);
+    }
+
+    public function testSubdirectoryTraversalIsRejected(): void
+    {
+        $source = $this->projectDir . '/source.png';
+        @mkdir($this->projectDir, 0o775, true);
+
+        $image = imagecreatetruecolor(100, 100);
+        self::assertNotFalse($image);
+        imagepng($image, $source);
+        imagedestroy($image);
+
+        $service = new CoverImageService($this->projectDir);
+        $file = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'cover.png', 'image/png');
+
+        $this->expectException(DomainException::class);
+
+        $service->store($file, '../escape');
     }
 
     public function testNonImageIsRejected(): void
