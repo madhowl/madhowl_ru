@@ -197,7 +197,9 @@ $container->add(MediaReferenceService::class)
 `AbstractFrontController` добавляет данные сайдбара: дерево категорий и список тегов.
 
 - `HomeController` — заглушка и редирект `/dashboard`.
-- `BlogController`, `CategoryController`, `PostController`, `TagController` — публичные страницы.
+- `BlogController`, `CategoryController`, `TagController` — публичные ленты.
+- `PostController` — страница статьи: публикация по slug, хлебные крошки, похожие статьи
+  (`ArticleRepository::findRelatedPublished()` по категориям) и абсолютный URL для шаринга.
 - `AuthController` — вход/выход, безопасный `redirect`, блокировка после 5 неудачных попыток на 15 минут.
 - `RssController` — HTML-страница RSS и XML-лента.
 - `AbstractAdminController` — общий контекст админки (`admin_user`, flash).
@@ -214,8 +216,12 @@ $container->add(MediaReferenceService::class)
     - `error404()`, `errorPage(int $status, string $message)`.
 - Шаблоны публичных страниц — `templates/pages/`.
 - Layouts — `templates/layouts/` (`base`, `auth`, `admin`).
-- Переиспользуемые блоки — `templates/partials/`.
+- Переиспользуемые блоки — `templates/partials/`; карточки похожих статей — `related-posts.html.twig`.
 - RSS-шаблон — `templates/rss/feed.xml.twig`.
+
+Страница `pages/post.html.twig` содержит шапку статьи, полноширинную обложку, оглавление для desktop/mobile,
+контент с классом `article-content`, теги, кнопки «Поделиться» и блок похожих статей. Оглавление, прогресс чтения
+и копирование ссылки реализованы в `public/assets/js/article.js`; без JavaScript статья остаётся полностью читаемой.
 
 Подробнее: [База данных](database.md), [Пагинация](pagination.md), [Авторизация](auth.md), [Админка](admin.md),
 [RSS](rss.md).

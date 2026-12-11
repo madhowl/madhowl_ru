@@ -143,6 +143,29 @@ final class ArticleRepository
     }
 
     /**
+     * @param array<int, int> $categoryIds
+     * @return Collection<int, Article>
+     */
+    public function findRelatedPublished(int $articleId, array $categoryIds, int $limit = 3): Collection
+    {
+        $query = Article::published()->with(['author', 'categories']);
+
+        if ($categoryIds !== []) {
+            $query->whereHas(
+                'categories',
+                static fn($query) => $query->whereIn('categories.id', $categoryIds)
+            );
+        }
+
+        return $query
+            ->whereKeyNot($articleId)
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->limit(max(1, $limit))
+            ->get();
+    }
+
+    /**
      * @return Collection<int, Article>
      */
     public function findLatestForAdmin(int $limit = 5): Collection

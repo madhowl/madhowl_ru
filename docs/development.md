@@ -195,7 +195,7 @@ composer test
 
 - `PageTest` — DTO `Page` и `PaginationPresenter`;
 - `CategoryServiceTest` — дерево, URL, циклы, удаление родителя;
-- `ArticleRepositoryTest` — published-фильтр, пагинация, синхронизация связей;
+- `ArticleRepositoryTest` — published-фильтр, пагинация, похожие статьи по категориям и fallback, синхронизация связей;
 - `AuthServiceTest` — вход, выход, блокировка после 5 ошибок;
 - `CsrfMiddlewareTest` — проверка токена из формы и заголовка `X-CSRF-Token`;
 - `CoverImageServiceTest` — валидация, перекодирование, подкаталоги и удаление обложки;
