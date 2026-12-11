@@ -41,6 +41,14 @@ final class PostController extends AbstractFrontController
 
         $this->categoryService->attachCategoryDataToArticles([$article]);
 
+        $categoryIds = $article->categories
+            ->pluck('id')
+            ->map(static fn($id): int => (int) $id)
+            ->all();
+
+        $relatedPosts = $this->articleRepository->findRelatedPublished((int) $article->id, $categoryIds, 3);
+        $this->categoryService->attachCategoryDataToArticles($relatedPosts);
+
         $breadcrumbs = [
             ['label' => 'Главная', 'url' => '/'],
             ['label' => 'Блог', 'url' => '/blog'],
@@ -60,6 +68,8 @@ final class PostController extends AbstractFrontController
 
         $html = $this->frontView->postPage($this->frontContext([
             'post' => $article,
+            'related_posts' => $relatedPosts,
+            'share_url' => (string) $request->getUri()->withQuery(''),
             'breadcrumbs' => $breadcrumbs,
             'active_nav' => 'blog',
         ]));

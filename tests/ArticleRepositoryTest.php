@@ -84,6 +84,43 @@ final class ArticleRepositoryTest extends TestCase
         self::assertCount(1, $this->repository->findLatestPublished(1));
     }
 
+    public function testRelatedPostsUseSameCategoryAndSkipUnavailableArticles(): void
+    {
+        $current = $this->article('current', ArticleStatus::Published, Carbon::now()->subDays(5));
+        $current->categories()->attach($this->category->id);
+
+        $older = $this->article('older-related', ArticleStatus::Published, Carbon::now()->subDays(3));
+        $older->categories()->attach($this->category->id);
+
+        $newer = $this->article('newer-related', ArticleStatus::Published, Carbon::now()->subDay());
+        $newer->categories()->attach($this->category->id);
+
+        $other = $this->article('other-related', ArticleStatus::Published, Carbon::now());
+        $other->categories()->attach($this->otherCategory->id);
+
+        $draft = $this->article('draft-related', ArticleStatus::Draft, null);
+        $draft->categories()->attach($this->category->id);
+
+        $future = $this->article('future-related', ArticleStatus::Published, Carbon::now()->addDay());
+        $future->categories()->attach($this->category->id);
+
+        $related = $this->repository->findRelatedPublished((int) $current->id, [$this->category->id], 3);
+
+        self::assertSame([$newer->id, $older->id], $related->pluck('id')->all());
+    }
+
+    public function testRelatedPostsFallBackToLatestAndRespectLimit(): void
+    {
+        $current = $this->article('current', ArticleStatus::Published, Carbon::now());
+        $first = $this->article('first', ArticleStatus::Published, Carbon::now()->subDay());
+        $second = $this->article('second', ArticleStatus::Published, Carbon::now()->subDays(2));
+        $this->article('third', ArticleStatus::Published, Carbon::now()->subDays(3));
+
+        $related = $this->repository->findRelatedPublished((int) $current->id, [], 2);
+
+        self::assertSame([$first->id, $second->id], $related->pluck('id')->all());
+    }
+
     public function testSaveSyncsCategoriesAndTags(): void
     {
         $article = $this->article('relations', ArticleStatus::Draft, null);
