@@ -1,0 +1,30 @@
+{% if posts is not empty %}
+    <section class="related-posts" aria-labelledby="relatedPostsTitle">
+        <h2 class="related-posts-title" id="relatedPostsTitle">Читайте также</h2>
+
+        <div class="related-posts-grid">
+            {% for post in posts %}
+                <article class="related-post">
+                    <a class="related-post-cover" href="/post/{{ post.slug }}" tabindex="-1" aria-hidden="true">
+                        <img src="{{ assets_base }}/{{ post.image }}" alt="" loading="lazy">
+                    </a>
+
+                    <div class="related-post-body">
+                        <div class="post-meta related-post-meta">
+                            <span><i class="bi bi-calendar3"></i> {{ post.date }}</span>
+                            {% set primary_category = post.getAttribute('category') %}
+                            {% if primary_category %}
+                                <a href="{{ primary_category.url }}"
+                                   class="category-badge {{ primary_category.class }}">{{ primary_category.name }}</a>
+                            {% endif %}
+                        </div>
+
+                        <h3>
+                            <a href="/post/{{ post.slug }}">{{ post.title }}</a>
+                        </h3>
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+    </section>
+{% endif %}

@@ -4,58 +4,110 @@
 {% block description %}{{ post.excerpt }}{% endblock %}
 
 {% block content %}
+    <div class="reading-progress" aria-hidden="true">
+        <span id="readingProgressBar"></span>
+    </div>
+
     <main class="container my-5">
         {% include 'partials/breadcrumbs.html.twig' with {
             items: breadcrumbs
         } only %}
 
         <div class="row">
-            <div class="col-lg-8">
-                <article class="post-card">
-                    <header class="post-header mb-4">
-                        <div class="post-meta mb-2">
-                            <span><i class="bi bi-calendar3"></i> {{ post.date }}</span>
+            <aside class="col-xl-3 d-none d-xl-block">
+                <div class="article-toc-card" data-article-toc-container hidden>
+                    <p class="article-toc-title">Содержание</p>
+                    <nav class="article-toc" data-article-toc aria-label="Содержание статьи"></nav>
+                </div>
+            </aside>
+
+            <div class="col-lg-8 col-xl-6">
+                <article class="post-card post-article">
+                    <header class="post-header">
+                        <div class="post-kicker">
                             {% set primary_category = post.getAttribute('category') %}
                             {% if primary_category %}
                                 <a href="{{ primary_category.url }}"
                                    class="category-badge {{ primary_category.class }}">{{ primary_category.name }}</a>
                             {% endif %}
-                            <span><i class="bi bi-clock"></i> ~ {{ post.read_time }} мин.</span>
-                            {% if post.author %}
-                                <span><i class="bi bi-person"></i> {{ post.author.name }}</span>
-                            {% endif %}
+                            <span class="post-kicker-meta">
+                                <i class="bi bi-clock"></i> ~ {{ post.read_time }} мин. чтения
+                            </span>
                         </div>
 
                         <h1>{{ post.title }}</h1>
 
                         {% if post.excerpt %}
-                            <p class="lead text-muted">{{ post.excerpt }}</p>
+                            <p class="post-lead">{{ post.excerpt }}</p>
+                        {% endif %}
+
+                        {% if post.author or post.date %}
+                            <div class="post-byline">
+                                {% if post.author %}
+                                    <span><i class="bi bi-person"></i> {{ post.author.name }}</span>
+                                {% endif %}
+                                {% if post.date %}
+                                    <span>
+                                        <i class="bi bi-calendar3"></i>
+                                        <time datetime="{{ post.published_at ? post.published_at|date('Y-m-d') : '' }}">{{ post.date }}</time>
+                                    </span>
+                                {% endif %}
+                            </div>
                         {% endif %}
                     </header>
 
                     {% if post.getAttribute('cover_path') %}
-                        <div class="post-cover">
-                            <img src="{{ assets_base }}/{{ post.image }}" class="img-fluid rounded"
-                                 alt="{{ post.alt }}">
-                        </div>
+                        <figure class="post-cover">
+                            <img src="{{ assets_base }}/{{ post.image }}" alt="{{ post.alt }}">
+                        </figure>
                     {% endif %}
 
-                    <div class="post-body">
+                    <details class="article-toc-mobile d-xl-none" data-article-toc-container hidden>
+                        <summary><i class="bi bi-list-nested"></i> Содержание статьи</summary>
+                        <nav class="article-toc" data-article-toc aria-label="Содержание статьи"></nav>
+                    </details>
+
+                    <div class="post-body article-content">
                         {{ post.content|raw }}
                     </div>
 
-                    {% if post.tags is not empty %}
-                        <footer class="post-tags mt-4 pt-3 border-top">
-                            <span class="me-2 text-muted"><i class="bi bi-tags"></i> Теги:</span>
-                            {% for tag in post.tags %}
-                                <a href="/tags/{{ tag.slug }}" class="tag">{{ tag.name }}</a>
-                            {% endfor %}
-                        </footer>
-                    {% endif %}
+                    <footer class="post-footer">
+                        {% if post.tags is not empty %}
+                            <div class="post-tags">
+                                <span class="post-tags-label"><i class="bi bi-tags"></i> Теги:</span>
+                                {% for tag in post.tags %}
+                                    <a href="/tags/{{ tag.slug }}" class="tag">{{ tag.name }}</a>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+
+                        {% if share_url %}
+                            <div class="post-share">
+                                <span class="post-share-label">Поделиться:</span>
+                                <a href="https://t.me/share/url?url={{ share_url|url_encode }}&text={{ post.title|url_encode }}"
+                                   class="post-share-link" target="_blank" rel="noopener noreferrer"
+                                   aria-label="Поделиться в Telegram">
+                                    <i class="bi bi-telegram"></i>
+                                </a>
+                                <a href="https://vk.com/share.php?url={{ share_url|url_encode }}&title={{ post.title|url_encode }}"
+                                   class="post-share-link" target="_blank" rel="noopener noreferrer"
+                                   aria-label="Поделиться во ВКонтакте">
+                                    <i class="bi bi-chat-square-text"></i>
+                                </a>
+                                <button type="button" class="post-share-link" data-copy-link="{{ share_url }}"
+                                        aria-label="Скопировать ссылку" hidden>
+                                    <i class="bi bi-link-45deg"></i>
+                                </button>
+                                <span class="post-share-status" data-copy-status aria-live="polite"></span>
+                            </div>
+                        {% endif %}
+                    </footer>
                 </article>
+
+                {% include 'partials/related-posts.html.twig' with {posts: related_posts} only %}
             </div>
 
-            <div class="col-lg-4">
+            <div class="col-lg-4 col-xl-3">
                 {% include 'partials/sidebar-categories.html.twig' with {categories: sidebar_categories} only %}
                 {% include 'partials/sidebar-author.html.twig' %}
                 {% include 'partials/sidebar-tags.html.twig' with {tags: tags} only %}
@@ -64,5 +116,6 @@
     </main>
 {% endblock %}
 
-
-
+{% block scripts %}
+    <script src="{{ assets_base }}/assets/js/article.js" defer></script>
+{% endblock %}
