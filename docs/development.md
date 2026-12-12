@@ -141,6 +141,24 @@ echo $article->categories->count();
 - Клик по обложке карточки ведёт на `/post/{slug}`.
 - Футер: кнопка «RSS-лента» ведёт на `/rss.xml`, «Все выпуски» — на `/rss`; формы email-подписки нет.
 
+### Подсветка кода
+
+- `GET /post/{slug}` — 200; в `<head>` подключены `prism-line-numbers.min.css` и `prism-theme.css`, в конце
+  страницы — `prism-bundle.min.js`, `prism-line-numbers.min.js` и `prism-article.js`.
+- У блоков кода есть `.token`, `.line-numbers-rows` и кнопка `.code-copy`; количество номеров строк совпадает
+  с количеством строк кода.
+- Кнопка копирования кладёт в буфер только текст `<code>` (без номеров строк), состояния «Скопировано» /
+  «Не удалось» возвращаются через 2 секунды.
+- Светлая и тёмная темы: фон блока остаётся `#282A36`, рамка идёт от `--border`; на мобильной ширине страница
+  не скроллится горизонтально, длинные строки прокручиваются внутри `<pre>`.
+- Старая разметка `<pre><code class="language-*">` и класс известного языка без префикса (`class="sql"`)
+  подсвечиваются; `language-text` не создаёт токенов и ошибок в консоли.
+- На `/` и `/blog` скрипты Prism и `prism-theme.css` не подключаются.
+- В админке TinyMCE: кнопка «Добавить/Изменить пример кода», полный список языков из `codeSampleLanguages`,
+  подсветка в iframe. `tinymce.get('content').getContent()` возвращает
+  `<pre class="language-*"><code>…</code></pre>`; старый блок после открытия формы нормализуется.
+- Пересборка Prism — по инструкции `public/assets/vendors/prismjs/README.md`.
+
 ### Пагинация
 
 Проверьте сценарии из [pagination.md](pagination.md#проверка):
@@ -182,7 +200,7 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/blog.sqlite php -S localhost:8000 -t publi
 - В форме статьи TinyMCE 8 загружается локально из `/assets/vendors/tinymce/` (без CDN); выбор обложки и вставка
   изображений работают через модалку медиатеки.
 
-Подробнее: [Авторизация](auth.md), [Админка](admin.md), [RSS](rss.md).
+Подробнее: [Авторизация](auth.md), [Админка](admin.md), [RSS](rss.md), [Подсветка кода](code-highlighting.md).
 
 ## Gitflow
 

@@ -235,6 +235,11 @@ $container->add(MediaReferenceService::class)
 Страница `pages/post.html.twig` содержит шапку статьи, полноширинную обложку, оглавление для desktop/mobile,
 контент с классом `article-content`, теги, кнопки «Поделиться» и блок похожих статей. Оглавление, прогресс чтения
 и копирование ссылки реализованы в `public/assets/js/article.js`; без JavaScript статья остаётся полностью читаемой.
+На этой же странице условно подключаются локальный Prism.js, плагин нумерации строк и `prism-article.js`
+(кнопка копирования); тема вынесена в `public/assets/css/prism-theme.css`. На главной и в списках статей эти
+ассеты не загружаются.
+
+Подробнее: [Подсветка кода](code-highlighting.md).
 
 ## SEO и метаданные
 
@@ -243,4 +248,4 @@ $container->add(MediaReferenceService::class)
 нужно задать `APP_URL`, иначе canonical и карта сайта строятся от хоста текущего запроса.
 
 Подробнее: [База данных](database.md), [Пагинация](pagination.md), [Авторизация](auth.md), [Админка](admin.md),
-[RSS](rss.md), [SEO и метаданные](seo.md).
+[RSS](rss.md), [SEO и метаданные](seo.md), [Подсветка кода](code-highlighting.md).
