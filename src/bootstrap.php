@@ -13,6 +13,7 @@ use App\Controllers\CategoryController;
 use App\Controllers\HomeController;
 use App\Controllers\PostController;
 use App\Controllers\RssController;
+use App\Controllers\SitemapController;
 use App\Controllers\TagController;
 use App\Core\Csrf;
 use App\Core\Database;
@@ -30,6 +31,7 @@ use App\Services\CategoryService;
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
 use App\Services\MediaReferenceService;
+use App\Services\SeoService;
 use App\Views\FrontView;
 use Dotenv\Dotenv;
 use Illuminate\Database\Capsule\Manager as Capsule;
@@ -83,6 +85,9 @@ $container->addShared(AuthService::class)
 
 $container->add(CategoryService::class)
     ->addArgument(CategoryRepository::class);
+
+$container->add(SeoService::class)
+    ->addArgument($siteConfig);
 
 $container->add(CoverImageService::class)
     ->addArgument($basePath);
@@ -162,7 +167,13 @@ $container->add(FrontView::class)
     ->addArgument(Environment::class);
 
 $container->add(HomeController::class)
-    ->addArgument(FrontView::class);
+    ->addArguments([
+        ArticleRepository::class,
+        CategoryService::class,
+        TagRepository::class,
+        FrontView::class,
+        SeoService::class,
+    ]);
 
 $container->add(BlogController::class)
     ->addArguments([
@@ -171,6 +182,7 @@ $container->add(BlogController::class)
         CategoryService::class,
         TagRepository::class,
         FrontView::class,
+        SeoService::class,
     ]);
 
 $container->add(CategoryController::class)
@@ -181,6 +193,7 @@ $container->add(CategoryController::class)
         CategoryService::class,
         TagRepository::class,
         FrontView::class,
+        SeoService::class,
     ]);
 
 $container->add(PostController::class)
@@ -189,6 +202,7 @@ $container->add(PostController::class)
         CategoryService::class,
         TagRepository::class,
         FrontView::class,
+        SeoService::class,
     ]);
 
 $container->add(TagController::class)
@@ -198,6 +212,16 @@ $container->add(TagController::class)
         CategoryService::class,
         TagRepository::class,
         FrontView::class,
+        SeoService::class,
+    ]);
+
+$container->add(SitemapController::class)
+    ->addArguments([
+        ArticleRepository::class,
+        CategoryService::class,
+        TagRepository::class,
+        FrontView::class,
+        SeoService::class,
     ]);
 
 $container->add(AuthController::class)
@@ -213,6 +237,7 @@ $container->add(RssController::class)
         CategoryService::class,
         TagRepository::class,
         FrontView::class,
+        SeoService::class,
         $siteConfig,
     ]);
 
@@ -270,9 +295,11 @@ $strategy->setContainer($container);
 $router = new Router();
 $router->setStrategy($strategy);
 
-$router->get('/', [HomeController::class, 'comingSoon']);
+$router->get('/', [HomeController::class, 'index']);
 $router->get('/coming-soon', [HomeController::class, 'comingSoon']);
 $router->get('/blog', [BlogController::class, 'index']);
+$router->get('/sitemap.xml', [SitemapController::class, 'sitemap']);
+$router->get('/robots.txt', [SitemapController::class, 'robots']);
 $router->get('/post/{slug:[a-z0-9\-]+}', [PostController::class, 'show']);
 $router->get('/tags/{slug:[a-z0-9\-]+}', [TagController::class, 'show']);
 $router->get('/tag/{slug:[a-z0-9\-]+}', [TagController::class, 'legacyRedirect']);

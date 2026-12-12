@@ -1,17 +1,40 @@
 <!DOCTYPE html>
 <html lang="ru" data-theme="light">
 <head>
+    {% set meta = page_meta|default(null) %}
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light dark">
-    <meta name="description" content="{% block description %}{{ default_description }}{% endblock %}">
-    <title>{% block title %}{{ site.name }}{% endblock %}</title>
+    <meta name="description" content="{% block description %}{{ meta ? meta.description : default_description }}{% endblock %}">
+    <title>{% block title %}{{ meta ? meta.title : site.name }}{% endblock %}</title>
+    {% block robots %}{% endblock %}
     {% include 'partials/theme-init.html.twig' %}
     <link rel="icon" href="{{ assets_base }}/images/madhowl.png">
     <link rel="alternate" type="application/rss+xml" title="{{ site.name }} — RSS" href="{{ rss_url }}">
     <link href="{{ assets_base }}/assets/vendors/bootstrap5/css/bootstrap.min.css" rel="stylesheet">
     <link href="{{ assets_base }}/assets/vendors/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link href="{{ assets_base }}/assets/css/style.css" rel="stylesheet">
+    {% if meta %}
+        <link rel="canonical" href="{{ meta.canonical }}">
+        <meta property="og:site_name" content="{{ site.name }}">
+        <meta property="og:locale" content="ru_RU">
+        <meta property="og:type" content="{{ meta.type }}">
+        <meta property="og:title" content="{{ meta.title }}">
+        <meta property="og:description" content="{{ meta.description }}">
+        <meta property="og:url" content="{{ meta.canonical }}">
+        <meta property="og:image" content="{{ meta.image }}">
+        <meta property="og:image:alt" content="{{ meta.image_alt }}">
+        <meta property="og:image:width" content="1360">
+        <meta property="og:image:height" content="480">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:title" content="{{ meta.title }}">
+        <meta name="twitter:description" content="{{ meta.description }}">
+        <meta name="twitter:image" content="{{ meta.image }}">
+        {% set json_flags = constant('JSON_UNESCAPED_UNICODE') b-or constant('JSON_UNESCAPED_SLASHES') b-or constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT') %}
+        {% for schema in meta.schemas %}
+            <script type="application/ld+json">{{ schema|json_encode(json_flags)|raw }}</script>
+        {% endfor %}
+    {% endif %}
     {% block styles %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -21,7 +44,7 @@
 
 {% block content %}{% endblock %}
 
-{% include 'partials/footer.html.twig' with {subscribe_anchor: subscribe_anchor|default(false)} only %}
+{% include 'partials/footer.html.twig' only %}
 {% include 'partials/back-to-top.html.twig' %}
 {% include 'partials/scripts.html.twig' %}
 {% block scripts %}{% endblock %}

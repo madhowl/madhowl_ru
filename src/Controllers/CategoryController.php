@@ -10,6 +10,7 @@ use App\Repositories\ArticleRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
+use App\Services\SeoService;
 use App\Views\FrontView;
 use League\Route\Http\Exception\NotFoundException;
 use Psr\Http\Message\ResponseInterface;
@@ -24,8 +25,9 @@ final class CategoryController extends AbstractFrontController
         CategoryService $categoryService,
         TagRepository $tagRepository,
         FrontView $frontView,
+        SeoService $seoService,
     ) {
-        parent::__construct($categoryService, $tagRepository, $frontView);
+        parent::__construct($categoryService, $tagRepository, $frontView, $seoService);
     }
 
     /**
@@ -77,7 +79,20 @@ final class CategoryController extends AbstractFrontController
             query: $this->queryWithoutPage($request),
         );
 
+        $metaTitle = trim((string) ($category->meta_title ?? ''));
+        $metaDescription = trim((string) ($category->meta_description ?? ''));
+
         $html = $this->frontView->categoryPage($this->frontContext([
+            'page_meta' => $this->seoService->forPage(
+                $request,
+                $metaTitle !== ''
+                    ? $metaTitle
+                    : $this->seoService->title('Категория: ' . $category->name),
+                $metaDescription !== '' ? $metaDescription : (string) ($category->description ?? ''),
+                null,
+                'website',
+                $breadcrumbs,
+            ),
             'category' => $category,
             'children' => $children,
             'breadcrumbs' => $breadcrumbs,

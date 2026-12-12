@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
+use App\Services\SeoService;
 use App\Views\FrontView;
 
 abstract class AbstractFrontController extends AbstractController
@@ -14,6 +15,7 @@ abstract class AbstractFrontController extends AbstractController
         protected readonly CategoryService $categoryService,
         protected readonly TagRepository $tagRepository,
         protected readonly FrontView $frontView,
+        protected readonly SeoService $seoService,
     ) {}
 
     /**

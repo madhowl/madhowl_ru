@@ -8,6 +8,7 @@ use App\Core\Pagination\PaginationPresenter;
 use App\Repositories\ArticleRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
+use App\Services\SeoService;
 use App\Views\FrontView;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -20,8 +21,9 @@ final class BlogController extends AbstractFrontController
         CategoryService $categoryService,
         TagRepository $tagRepository,
         FrontView $frontView,
+        SeoService $seoService,
     ) {
-        parent::__construct($categoryService, $tagRepository, $frontView);
+        parent::__construct($categoryService, $tagRepository, $frontView, $seoService);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface
@@ -42,6 +44,14 @@ final class BlogController extends AbstractFrontController
         ];
 
         $html = $this->frontView->blogPage($this->frontContext([
+            'page_meta' => $this->seoService->forPage(
+                $request,
+                $this->seoService->title('Блог'),
+                'Статьи и практические заметки о веб-разработке, PHP, архитектуре и базах данных.',
+                null,
+                'website',
+                $breadcrumbs,
+            ),
             'breadcrumbs' => $breadcrumbs,
             'posts' => $articlesPage->items,
             'pagination' => $pagination,

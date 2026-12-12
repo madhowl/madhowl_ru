@@ -1,7 +1,7 @@
 {% extends 'layouts/base.html.twig' %}
 
-{% block title %}{{ tag.meta_title ?: 'MADHOWL — Тег: ' ~ tag.name }}{% endblock %}
-{% block description %}{{ tag.meta_description ?: tag.description }}{% endblock %}
+{% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
+{% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
 
 {% block content %}
     <main class="container my-5">

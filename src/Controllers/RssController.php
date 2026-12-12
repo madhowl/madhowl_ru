@@ -8,9 +8,11 @@ use App\Models\Article;
 use App\Repositories\ArticleRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
+use App\Services\SeoService;
 use App\Views\FrontView;
 use Laminas\Diactoros\Response;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
 
 final class RssController extends AbstractFrontController
 {
@@ -22,14 +24,15 @@ final class RssController extends AbstractFrontController
         CategoryService $categoryService,
         TagRepository $tagRepository,
         FrontView $frontView,
+        SeoService $seoService,
         private readonly array $siteConfig,
     ) {
-        parent::__construct($categoryService, $tagRepository, $frontView);
+        parent::__construct($categoryService, $tagRepository, $frontView, $seoService);
     }
 
-    public function show(): ResponseInterface
+    public function show(ServerRequestInterface $request): ResponseInterface
     {
-        $siteUrl = rtrim((string) ($this->siteConfig['url'] ?? ''), '/');
+        $siteUrl = rtrim($this->seoService->baseUrl($request), '/');
         $items = $this->feedItems($siteUrl, true);
 
         $xml = $this->frontView->render('rss/feed.xml.twig', [
@@ -48,14 +51,19 @@ final class RssController extends AbstractFrontController
             ->withHeader('Cache-Control', 'public, max-age=300');
     }
 
-    public function page(): ResponseInterface
+    public function page(ServerRequestInterface $request): ResponseInterface
     {
-        $siteUrl = rtrim((string) ($this->siteConfig['url'] ?? ''), '/');
+        $siteUrl = rtrim($this->seoService->baseUrl($request), '/');
         $items = $this->feedItems($siteUrl, false);
 
         return $this->responseWrapper($this->frontView->render(
             'pages/rss.html.twig',
             $this->frontContext([
+                'page_meta' => $this->seoService->forPage(
+                    $request,
+                    $this->seoService->title('RSS'),
+                    'Последние материалы блога MADHOWL в RSS-ленте.',
+                ),
                 'active_nav' => 'rss',
                 'feed' => $items,
                 'feed_url' => '/rss.xml',

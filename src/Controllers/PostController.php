@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Repositories\ArticleRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
+use App\Services\SeoService;
 use App\Views\FrontView;
 use League\Route\Http\Exception\NotFoundException;
 use Psr\Http\Message\ResponseInterface;
@@ -19,8 +20,9 @@ final class PostController extends AbstractFrontController
         CategoryService $categoryService,
         TagRepository $tagRepository,
         FrontView $frontView,
+        SeoService $seoService,
     ) {
-        parent::__construct($categoryService, $tagRepository, $frontView);
+        parent::__construct($categoryService, $tagRepository, $frontView, $seoService);
     }
 
     /**
@@ -67,6 +69,7 @@ final class PostController extends AbstractFrontController
         $breadcrumbs[] = ['label' => $article->title];
 
         $html = $this->frontView->postPage($this->frontContext([
+            'page_meta' => $this->seoService->forArticle($request, $article, $breadcrumbs),
             'post' => $article,
             'related_posts' => $relatedPosts,
             'share_url' => (string) $request->getUri()->withQuery(''),
