@@ -135,11 +135,24 @@ final class ArticleRepository
     public function findLatestPublished(int $limit = 20): Collection
     {
         return Article::published()
-            ->with('author')
+            ->with(['author', 'categories'])
             ->orderByDesc('published_at')
             ->orderByDesc('id')
             ->limit(max(1, $limit))
             ->get();
+    }
+
+    /**
+     * Опубликованные статьи для карты сайта: только поля, нужные для URL и lastmod.
+     *
+     * @return Collection<int, Article>
+     */
+    public function findPublishedForSitemap(): Collection
+    {
+        return Article::published()
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->get(['id', 'slug', 'published_at', 'updated_at']);
     }
 
     /**

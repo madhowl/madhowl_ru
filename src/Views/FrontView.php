@@ -31,6 +31,22 @@ class FrontView
     /**
      * @param array<string, mixed> $context
      */
+    public function homePage(array $context): string
+    {
+        return $this->twig->render('pages/home.html.twig', $context);
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    public function sitemap(array $context): string
+    {
+        return $this->twig->render('sitemap.xml.twig', $context);
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
     public function blogPage(array $context): string
     {
         return $this->twig->render('pages/blog.html.twig', $context);

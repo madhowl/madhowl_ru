@@ -104,6 +104,24 @@ final class CategoryService
     }
 
     /**
+     * Возвращает плоский список категорий с URL в порядке обхода дерева.
+     *
+     * @return array<int, Category>
+     */
+    public function getFlatTreeWithUrls(): array
+    {
+        $flat = [];
+        $this->flattenTree($this->getTreeWithUrls(), $flat);
+
+        return $flat;
+    }
+
+    public function countAll(): int
+    {
+        return $this->allCategories()->count();
+    }
+
+    /**
      * Возвращает плоский список категорий для select-полей админки.
      *
      * @return array<int, array{id: int, name: string, slug: string, sort_order: int, depth: int}>
@@ -168,6 +186,21 @@ final class CategoryService
         }
 
         return $ids;
+    }
+
+    /**
+     * @param iterable<int, Category> $categories
+     * @param array<int, Category> $flat
+     */
+    private function flattenTree(iterable $categories, array &$flat): void
+    {
+        foreach ($categories as $category) {
+            $flat[] = $category;
+
+            if ($category->relationLoaded('children')) {
+                $this->flattenTree($category->children, $flat);
+            }
+        }
     }
 
     /**
