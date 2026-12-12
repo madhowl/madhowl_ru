@@ -7,20 +7,13 @@
 
     <!-- Bootstrap 5 -->
     <link
-            href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+            href="{{ assets_base }}/assets/vendors/bootstrap5/css/bootstrap.min.css"
             rel="stylesheet"
     />
     <!-- Bootstrap Icons -->
     <link
             rel="stylesheet"
-            href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css"
-    />
-    <!-- Google Font -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-            href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;800&display=swap"
-            rel="stylesheet"
+            href="{{ assets_base }}/assets/vendors/bootstrap-icons/bootstrap-icons.css"
     />
 
     <style>
@@ -34,7 +27,7 @@
         * { box-sizing: border-box; }
 
         body {
-            font-family: 'Poppins', sans-serif;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
             min-height: 100vh;
             margin: 0;
             color: #fff;
@@ -268,7 +261,7 @@
                     </div>
 
                     <!-- Форма подписки -->
-                    <form class="newsletter-form" onsubmit="handleSubscribe(event)">
+                    <form class="newsletter-form" id="newsletterForm">
                         <div class="input-group">
                             <input
                                     type="email"
@@ -301,9 +294,9 @@
 </div>
 
 <!-- Bootstrap JS -->
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{{ assets_base }}/assets/vendors/bootstrap5/bootstrap.bundle.min.js"></script>
 
-<script>
+<script nonce="{{ csp_nonce }}">
     // Установите дату запуска (30 дней от сегодня — измените на вашу реальную дату)
     const launchDate = new Date("2026-12-12T00:00:00").getTime();
 
@@ -345,6 +338,11 @@
         const email = input.value;
         alert("Спасибо! Мы уведомим " + email + " о запуске 🚀");
         input.value = "";
+    }
+
+    const newsletterForm = document.getElementById("newsletterForm");
+    if (newsletterForm) {
+        newsletterForm.addEventListener("submit", handleSubscribe);
     }
 </script>
 </body>

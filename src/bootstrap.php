@@ -19,6 +19,7 @@ use App\Core\Csrf;
 use App\Core\Database;
 use App\Core\Flash;
 use App\Core\Pagination\PaginationPresenter;
+use App\Core\SecurityHeaders;
 use App\Core\Session;
 use App\Http\Middleware\AuthMiddleware;
 use App\Http\Middleware\CsrfMiddleware;
@@ -55,6 +56,7 @@ $dotenv->load();
 $siteConfig = require $basePath . '/config/site.php';
 
 $container = new Container();
+$container->addShared(SecurityHeaders::class, new SecurityHeaders());
 
 $capsule = Database::boot($basePath);
 
@@ -158,6 +160,7 @@ $container->addShared(Environment::class, function () use ($container, $basePath
     $twig->addGlobal('admin_nav', $siteConfig['admin_nav']);
     $twig->addGlobal('rss_url', $siteConfig['rss_path']);
     $twig->addGlobal('csrf_token', $csrf->token());
+    $twig->addGlobal('csp_nonce', $container->get(SecurityHeaders::class)->nonce());
     $twig->addGlobal('flash', $container->get(Flash::class));
     $twig->addGlobal('current_user', $user === null ? null : [
         'name' => $user->name,

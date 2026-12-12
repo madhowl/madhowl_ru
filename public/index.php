@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Core\RequestContext;
+use App\Core\SecurityHeaders;
 use Laminas\Diactoros\Response;
 use Laminas\Diactoros\ServerRequestFactory;
 use Laminas\HttpHandlerRunner\Emitter\SapiEmitter;
@@ -77,9 +79,11 @@ try {
     }
 }
 
-$response = $response
-    ->withHeader('X-Content-Type-Options', 'nosniff')
-    ->withHeader('X-Frame-Options', 'SAMEORIGIN')
-    ->withHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+$securityHeaders = $container->get(SecurityHeaders::class);
+$hstsMaxAge = (int) ($_ENV['HSTS_MAX_AGE'] ?? $_SERVER['HSTS_MAX_AGE'] ?? 0);
+
+foreach ($securityHeaders->headers(RequestContext::isHttps(), $hstsMaxAge) as $name => $value) {
+    $response = $response->withHeader($name, $value);
+}
 
 (new SapiEmitter())->emit($response);

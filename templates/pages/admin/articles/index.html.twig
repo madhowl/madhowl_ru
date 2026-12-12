@@ -69,7 +69,7 @@
                                 {% if post.status == 'published' %}
                                     <a href="{{ post.view_url }}" class="icon-btn" title="Открыть" aria-label="Открыть «{{ post.title }}»"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
                                 {% endif %}
-                                <form action="/admin/articles/{{ post.id }}/delete" method="post" class="d-inline m-0" onsubmit="return confirm('Удалить статью «{{ post.title|e('js') }}»?');">
+                                <form action="/admin/articles/{{ post.id }}/delete" method="post" class="d-inline m-0" data-confirm="Удалить статью «{{ post.title }}»?">
                                     <input type="hidden" name="_token" value="{{ csrf_token }}">
                                     <button type="submit" class="icon-btn danger" title="Удалить" aria-label="Удалить «{{ post.title }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
                                 </form>
