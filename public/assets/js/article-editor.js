@@ -10,8 +10,93 @@
 
     var modalEl = document.getElementById('mediaManagerModal');
     var baseUrl = form.getAttribute('data-tinymce-base') || '/assets/vendors/tinymce';
+    var assetsBase = form.getAttribute('data-assets-base') || '';
+    var hasPrism = typeof window.Prism !== 'undefined' && typeof window.Prism.languages === 'object';
     var uploadUrl = modalEl ? modalEl.getAttribute('data-upload-url') : '/admin/media/upload';
     var csrfToken = modalEl ? modalEl.getAttribute('data-csrf-token') : '';
+
+    var codeSampleLanguages = [
+        {text: 'HTML/XML', value: 'markup'},
+        {text: 'CSS', value: 'css'},
+        {text: 'JavaScript', value: 'javascript'},
+        {text: 'TypeScript', value: 'typescript'},
+        {text: 'JSX', value: 'jsx'},
+        {text: 'TSX', value: 'tsx'},
+        {text: 'PHP', value: 'php'},
+        {text: 'SQL', value: 'sql'},
+        {text: 'Bash/Shell', value: 'bash'},
+        {text: 'JSON', value: 'json'},
+        {text: 'YAML', value: 'yaml'},
+        {text: 'Markdown', value: 'markdown'},
+        {text: 'NGINX', value: 'nginx'},
+        {text: 'Dockerfile', value: 'docker'},
+        {text: 'Git', value: 'git'},
+        {text: 'INI', value: 'ini'},
+        {text: 'HTTP', value: 'http'},
+        {text: 'Diff', value: 'diff'},
+        {text: 'Plain text', value: 'text'}
+    ];
+
+    // Статьи хранят class="language-*" либо на <pre>, либо на <code>.
+    // codesample распознаёт только <pre class="language-*">, поэтому
+    // переносим класс на <pre> до инициализации редактора.
+    function normalizeCodeSamples(html) {
+        var template = document.createElement('template');
+        template.innerHTML = html;
+
+        Array.prototype.forEach.call(
+            template.content.querySelectorAll('pre > code[class]'),
+            function (code) {
+                var pre = code.parentElement;
+
+                if (!pre) {
+                    return;
+                }
+
+                var languageClass = null;
+
+                Array.prototype.some.call(code.classList, function (className) {
+                    if (/^language-/.test(className)) {
+                        languageClass = className;
+                        return true;
+                    }
+
+                    return false;
+                });
+
+                if (languageClass === null && hasPrism) {
+                    Array.prototype.some.call(code.classList, function (className) {
+                        if (typeof window.Prism.languages[className] === 'object') {
+                            languageClass = 'language-' + className;
+                            code.classList.add(languageClass);
+                            code.classList.remove(className);
+                            return true;
+                        }
+
+                        return false;
+                    });
+                }
+
+                if (!languageClass) {
+                    return;
+                }
+
+                if (!pre.classList.contains(languageClass)) {
+                    pre.classList.add(languageClass);
+                }
+
+                code.classList.remove(languageClass);
+
+                if (!code.className.trim()) {
+                    code.removeAttribute('class');
+                }
+            }
+        );
+
+        return template.innerHTML;
+    }
+
+    textarea.value = normalizeCodeSamples(textarea.value);
 
     function uploadImage(blobInfo) {
         return new Promise(function (resolve, reject) {
@@ -69,8 +154,10 @@
         menubar: false,
         promotion: false,
         branding: false,
-        plugins: 'lists link image table code fullscreen preview autoresize wordcount',
-        toolbar: 'undo redo | blocks | bold italic underline strikethrough | bullist numlist outdent indent | link image table | code fullscreen preview',
+        plugins: 'lists link image table codesample code fullscreen preview autoresize wordcount',
+        toolbar: 'undo redo | blocks | bold italic underline strikethrough | bullist numlist outdent indent | link image table | codesample code fullscreen preview',
+        codesample_global_prismjs: true,
+        codesample_languages: codeSampleLanguages,
         image_title: true,
         image_caption: true,
         image_advtab: true,
@@ -81,6 +168,7 @@
         remove_script_host: false,
         convert_urls: false,
         content_style: 'body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 16px; line-height: 1.7; } img { max-width: 100%; height: auto; }',
+        content_css: ['default', assetsBase + '/assets/css/prism-theme.css'],
         file_picker_callback: function (callback, value, meta) {
             if (meta.filetype !== 'image' || !window.ArticleMedia) {
                 return;
