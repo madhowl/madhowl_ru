@@ -21,7 +21,8 @@ public/assets/js/prism-article.js
 
 - Версия Prism — **1.30.0**, лицензия MIT.
 - В сборку входят языки: `markup` (HTML/XML), `css`, `clike`, `javascript`, `typescript`, `jsx`, `tsx`,
-  `php`, `sql`, `bash`, `json`, `yaml`, `markdown`, `nginx`, `docker`, `git`, `ini`, `http`, `diff`.
+  `php`, `sql`, `c`, `cpp` (C++), `csharp` (C#), `python`, `bash`, `json`, `yaml`, `markdown`, `nginx`,
+  `docker`, `git`, `ini`, `http`, `diff`.
 - `prism-bundle.min.js` — один файл, собранный из `components/` в порядке зависимостей. Команда пересборки
   и порядок компонентов описаны в `public/assets/vendors/prismjs/README.md`.
 
