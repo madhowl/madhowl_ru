@@ -29,6 +29,7 @@ use App\Repositories\UserRepository;
 use App\Security\RedirectValidator;
 use App\Services\AuthService;
 use App\Services\CategoryService;
+use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
 use App\Services\MediaReferenceService;
@@ -87,6 +88,8 @@ $container->addShared(AuthService::class)
 
 $container->add(CategoryService::class)
     ->addArgument(CategoryRepository::class);
+
+$container->add(ContentSanitizer::class);
 
 $container->add(SeoService::class)
     ->addArgument($siteConfig);
@@ -265,6 +268,7 @@ $container->add(AdminArticleController::class)
         CoverImageService::class,
         MediaManagerService::class,
         PaginationPresenter::class,
+        ContentSanitizer::class,
     ]);
 
 $container->add(AdminMediaController::class)
