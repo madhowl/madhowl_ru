@@ -3,6 +3,11 @@
 {% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
 {% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
 
+{% block styles %}
+    <link href="{{ assets_base }}/assets/vendors/prismjs/plugins/line-numbers/prism-line-numbers.min.css" rel="stylesheet">
+    <link href="{{ assets_base }}/assets/css/prism-theme.css" rel="stylesheet">
+{% endblock %}
+
 {% block content %}
     <div class="reading-progress" aria-hidden="true">
         <span id="readingProgressBar"></span>
@@ -117,5 +122,8 @@
 {% endblock %}
 
 {% block scripts %}
+    <script src="{{ assets_base }}/assets/vendors/prismjs/prism-bundle.min.js" defer></script>
+    <script src="{{ assets_base }}/assets/vendors/prismjs/plugins/line-numbers/prism-line-numbers.min.js" defer></script>
+    <script src="{{ assets_base }}/assets/js/prism-article.js" defer></script>
     <script src="{{ assets_base }}/assets/js/article.js" defer></script>
 {% endblock %}
