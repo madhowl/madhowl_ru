@@ -128,6 +128,19 @@ echo $article->categories->count();
   рендер хлебных крошек, списка подкатегорий, пагинации и дерева в сайдбаре (`partials/sidebar-categories.html.twig`).
 - Запрос несуществующего пути `/categories/php/unknown` — возврат страницы `404` (`front/pages/page-404.html.twig`).
 
+### Главная, SEO и карта сайта
+
+- `GET /` — 200: hero, статистика, свежие статьи, рубрики, блок автора и теги; пункт «Главная» активен.
+- `GET /coming-soon` — 200, прежняя заглушка сохранена.
+- В `<head>` главной, блога, категории, тега и статьи есть `canonical`, `og:*`, `twitter:*` и
+  `application/ld+json`; у статьи присутствует схема `Article`, у лент — `BreadcrumbList`.
+- `GET /blog?page=2` — canonical содержит `?page=2`.
+- `GET /sitemap.xml` — валидный XML; включает `/`, `/blog`, `/rss`, опубликованные статьи, категории и теги,
+  но не содержит черновиков.
+- `GET /robots.txt` — закрывает `/admin`, `/login`, `/coming-soon` и содержит абсолютный `Sitemap:`.
+- Клик по обложке карточки ведёт на `/post/{slug}`.
+- Футер: кнопка «RSS-лента» ведёт на `/rss.xml`, «Все выпуски» — на `/rss`; формы email-подписки нет.
+
 ### Пагинация
 
 Проверьте сценарии из [pagination.md](pagination.md#проверка):

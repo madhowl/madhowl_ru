@@ -1,12 +1,15 @@
 # MVC Project 2026
 
 Блог на собственном MVC-слое на PHP 8.3+: Eloquent, League Route, League Container, Twig, Laminas Diactoros.
-Главная страница пока работает в режиме `coming soon`; блог, категории, теги, RSS и админка доступны.
+Главная страница показывает свежие статьи, рубрики, автора и теги; блог, категории, теги, RSS и админка
+доступны.
 
 ## Возможности
 
+- главная страница с подборкой свежих материалов и деревом рубрик;
 - публичные страницы блога, постов, категорий и тегов;
 - RSS: HTML-страница `/rss` и лента `/rss.xml`;
+- SEO: canonical, Open Graph/Twitter, JSON-LD, `/sitemap.xml`, `/robots.txt`;
 - закрытая авторизация без регистрации, CSRF и ограничение попыток входа;
 - админка `/admin`: дашборд, статьи, категории, теги, загрузка обложек;
 - MySQL 8 и SQLite как полноценные варианты БД;
@@ -27,7 +30,7 @@ php bin/create-user.php --email=admin@example.com --password='secret123'
 php -S localhost:8000 -t public public/router.php
 ```
 
-Откройте `http://localhost:8000/blog` и `http://localhost:8000/login`.
+Откройте `http://localhost:8000/`, `http://localhost:8000/blog` и `http://localhost:8000/login`.
 
 Для MySQL укажите в `.env` параметры подключения (они уже есть в `.env.example`), выполните
 `php bin/db-init.php --driver=mysql` и импортируйте сид через `mysql < sql/seed_....sql`.
@@ -50,4 +53,5 @@ composer check
 - [Авторизация](docs/auth.md);
 - [Админка](docs/admin.md);
 - [RSS](docs/rss.md);
+- [SEO и метаданные](docs/seo.md);
 - [Разработка и gitflow](docs/development.md).

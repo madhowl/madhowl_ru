@@ -27,6 +27,7 @@
 - [Авторизация](auth.md) — вход, сессии, CSRF, ограничение попыток.
 - [Админка](admin.md) — дашборд, статьи, категории, теги, обложки.
 - [RSS](rss.md) — HTML-страница и XML-лента.
+- [SEO и метаданные](seo.md) — canonical, Open Graph, JSON-LD, sitemap и robots.
 - [Разработка](development.md) — установка, команды, проверки, gitflow.
 
 ## Быстрый старт
