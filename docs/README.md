@@ -28,6 +28,7 @@
 - [Админка](admin.md) — дашборд, статьи, категории, теги, обложки.
 - [RSS](rss.md) — HTML-страница и XML-лента.
 - [SEO и метаданные](seo.md) — canonical, Open Graph, JSON-LD, sitemap и robots.
+- [Подсветка кода](code-highlighting.md) — локальный Prism, номера строк, копирование и код-блоки TinyMCE.
 - [Разработка](development.md) — установка, команды, проверки, gitflow.
 
 ## Быстрый старт
