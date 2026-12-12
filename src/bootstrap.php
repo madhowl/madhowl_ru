@@ -26,6 +26,7 @@ use App\Repositories\ArticleRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
+use App\Security\RedirectValidator;
 use App\Services\AuthService;
 use App\Services\CategoryService;
 use App\Services\CoverImageService;
@@ -76,6 +77,7 @@ $container->add(CategoryRepository::class);
 $container->add(TagRepository::class);
 $container->add(UserRepository::class);
 $container->add(PaginationPresenter::class);
+$container->add(RedirectValidator::class);
 
 $container->addShared(AuthService::class)
     ->addArguments([
@@ -229,6 +231,7 @@ $container->add(AuthController::class)
         AuthService::class,
         Flash::class,
         FrontView::class,
+        RedirectValidator::class,
     ]);
 
 $container->add(RssController::class)

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Flash;
+use App\Security\RedirectValidator;
 use App\Services\AuthService;
 use App\Views\FrontView;
 use Psr\Http\Message\ResponseInterface;
@@ -16,6 +17,7 @@ final class AuthController extends AbstractController
         private readonly AuthService $authService,
         private readonly Flash $flash,
         private readonly FrontView $frontView,
+        private readonly RedirectValidator $redirectValidator,
     ) {}
 
     public function showLogin(ServerRequestInterface $request): ResponseInterface
@@ -75,10 +77,6 @@ final class AuthController extends AbstractController
 
     private function safeRedirect(mixed $redirect): string
     {
-        if (!is_string($redirect) || !str_starts_with($redirect, '/') || str_starts_with($redirect, '//')) {
-            return '/admin';
-        }
-
-        return $redirect;
+        return $this->redirectValidator->validate($redirect);
     }
 }
