@@ -1,8 +1,20 @@
-<article class="post-card">
-    <img src="{{ assets_base }}/{{ post.image }}" class="post-image" alt="{{ post.alt }}" loading="lazy">
+{% set featured = featured|default(false) %}
+{% set compact = compact|default(false) %}
+<article class="post-card{% if featured %} post-card--featured{% endif %}{% if compact %} post-card--compact{% endif %}">
+    <a href="/post/{{ post.slug }}" class="post-image-link" tabindex="-1" aria-hidden="true">
+        <img src="{{ assets_base }}/{{ post.image }}" class="post-image" alt="{{ post.alt }}"
+             {% if featured %}loading="eager" fetchpriority="high"{% else %}loading="lazy"{% endif %}>
+    </a>
     <div class="post-body">
         <div class="post-meta">
-            <span><i class="bi bi-calendar3"></i> {{ post.date }}</span>
+            <span>
+                <i class="bi bi-calendar3"></i>
+                {% if post.published_at %}
+                    <time datetime="{{ post.published_at|date('Y-m-d') }}">{{ post.date }}</time>
+                {% else %}
+                    {{ post.date }}
+                {% endif %}
+            </span>
             {% set primary_category = post.getAttribute('category') %}
             {% if primary_category %}
                 <a href="{{ primary_category.url }}"

@@ -2,14 +2,12 @@
     <div class="container">
         <i class="bi bi-send-fill" style="font-size: 3rem;"></i>
         <h4 class="footer-title mt-3">ОСТАВАЙТЕСЬ В КУРСЕ</h4>
-        <p class="mb-4">Хочу скоро запустить рассылку по email, если хочешь оставить свою почту.</p>
-        <div class="row justify-content-center"{% if subscribe_anchor|default(false) %} id="subscribe"{% endif %}>
-            <div class="col-md-6 col-lg-5">
-                <div class="input-group">
-                    <input type="email" class="form-control form-control-custom" placeholder="Твой Email *" aria-label="Твой Email">
-                    <button class="btn btn-subscribe" type="button">ПОДПИСАТЬСЯ</button>
-                </div>
-            </div>
+        <p class="footer-note">
+            Новые статьи выходят в блоге. Подпишитесь на RSS-ленту — без email, спама и лишних писем.
+        </p>
+        <div class="footer-cta">
+            <a href="/rss.xml" class="btn btn-subscribe"><i class="bi bi-rss" aria-hidden="true"></i> RSS-ЛЕНТА</a>
+            <a href="/rss" class="btn btn-outline-custom">Все выпуски</a>
         </div>
 
         <nav class="footer-links mt-4" aria-label="Ссылки в футере">

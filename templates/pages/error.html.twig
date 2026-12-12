@@ -2,6 +2,7 @@
 
 {% block title %}{{ site.name }} — Ошибка {{ status }}{% endblock %}
 {% block description %}{{ message }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
 
 {% block content %}
 <main class="container my-5">

@@ -8,6 +8,7 @@ use App\Core\Pagination\PaginationPresenter;
 use App\Repositories\ArticleRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
+use App\Services\SeoService;
 use App\Views\FrontView;
 use League\Route\Http\Exception\NotFoundException;
 use Psr\Http\Message\ResponseInterface;
@@ -21,8 +22,9 @@ final class TagController extends AbstractFrontController
         CategoryService $categoryService,
         TagRepository $tagRepository,
         FrontView $frontView,
+        SeoService $seoService,
     ) {
-        parent::__construct($categoryService, $tagRepository, $frontView);
+        parent::__construct($categoryService, $tagRepository, $frontView, $seoService);
     }
 
     /**
@@ -57,7 +59,18 @@ final class TagController extends AbstractFrontController
             ['label' => 'Тег: ' . $tag->name],
         ];
 
+        $metaTitle = trim((string) ($tag->meta_title ?? ''));
+        $metaDescription = trim((string) ($tag->meta_description ?? ''));
+
         $html = $this->frontView->tagPage($this->frontContext([
+            'page_meta' => $this->seoService->forPage(
+                $request,
+                $metaTitle !== '' ? $metaTitle : $this->seoService->title('Тег: ' . $tag->name),
+                $metaDescription !== '' ? $metaDescription : (string) ($tag->description ?? ''),
+                null,
+                'website',
+                $breadcrumbs,
+            ),
             'tag' => $tag,
             'breadcrumbs' => $breadcrumbs,
             'posts' => $articlesPage->items,

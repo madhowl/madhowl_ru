@@ -1,7 +1,7 @@
 {% extends 'layouts/base.html.twig' %}
 
-{% block title %}MADHOWL — {{ post.title }}{% endblock %}
-{% block description %}{{ post.excerpt }}{% endblock %}
+{% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
+{% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
 
 {% block content %}
     <div class="reading-progress" aria-hidden="true">

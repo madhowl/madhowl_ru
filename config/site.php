@@ -16,9 +16,10 @@ return [
     ],
     'socials' => [],
     'footer_links' => [
+        ['label' => 'Главная', 'url' => '/'],
         ['label' => 'Блог', 'url' => '/blog'],
         ['label' => 'RSS', 'url' => '/rss'],
-        ['label' => 'Скоро открытие', 'url' => '/coming-soon'],
+        ['label' => 'RSS XML', 'url' => '/rss.xml'],
     ],
     'admin_nav' => [
         ['key' => 'dashboard', 'label' => 'Дашборд', 'url' => '/admin', 'icon' => 'bi-speedometer2'],

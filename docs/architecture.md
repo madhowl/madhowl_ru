@@ -30,6 +30,7 @@ graph TD
     R --> MW[Auth / Csrf middleware]
     MW --> C[Controller]
     C --> S[Services]
+    S --> SEO[SeoService]
     C --> AR[ArticleRepository]
     C --> CR[CategoryRepository]
     C --> TR[TagRepository]
@@ -82,9 +83,11 @@ graph TD
 
 | Метод | Шаблон URI                        | Контроллер и метод                    | Назначение                                                     |
 |-------|-----------------------------------|---------------------------------------|----------------------------------------------------------------|
-| `GET` | `/`                               | `HomeController::comingSoon`          | Временная заглушка главной страницы                            |
+| `GET` | `/`                               | `HomeController::index`               | Главная: hero, свежие статьи, рубрики, автор и теги            |
 | `GET` | `/coming-soon`                    | `HomeController::comingSoon`          | Страница-заглушка                                              |
 | `GET` | `/blog`                           | `BlogController::index`               | Список опубликованных статей с пагинацией                      |
+| `GET` | `/sitemap.xml`                    | `SitemapController::sitemap`          | XML-карта сайта: страницы, статьи, категории, теги             |
+| `GET` | `/robots.txt`                     | `SitemapController::robots`           | Правила обхода и ссылка на карту сайта                         |
 | `GET` | `/post/{slug}`                    | `PostController::show`                | Детальная страница статьи                                      |
 | `GET` | `/tags/{slug}`                    | `TagController::show`                 | Статьи по тегу                                                 |
 | `GET` | `/tag/{slug}`                     | `TagController::legacyRedirect`       | 301-редирект на `/tags/{slug}`                                 |
@@ -123,8 +126,8 @@ graph TD
 | `POST`| `/admin/tags/{id}`                | `Admin\TagController::update`         | Обновление тега                                                |
 | `POST`| `/admin/tags/{id}/delete`         | `Admin\TagController::destroy`        | Удаление тега                                                  |
 
-> Статичные маршруты (`/`, `/coming-soon`, `/blog`, `/rss`, `/admin/articles/create`) регистрируются выше маршрутов с
-> регулярными выражениями.
+> Статичные маршруты (`/`, `/coming-soon`, `/blog`, `/sitemap.xml`, `/robots.txt`, `/rss`,
+> `/admin/articles/create`) регистрируются выше маршрутов с регулярными выражениями.
 
 ## Контейнер зависимостей
 
@@ -182,8 +185,11 @@ $container->add(MediaReferenceService::class)
 
 ## Каталог `src/Services`
 
-- `CategoryService` — иерархия категорий: проверка циклов, пути/URL, дерево, плоский список для select, кэш
-  `findAll()` на время запроса, удаление и инвалидация кэша.
+- `CategoryService` — иерархия категорий: проверка циклов, пути/URL, дерево, плоский список для select,
+  плоский список с URL для карты сайта, общее количество категорий, кэш `findAll()` на время запроса,
+  удаление и инвалидация кэша.
+- `SeoService` — canonical и абсолютные URL, Open Graph/Twitter-метаданные, JSON-LD (`WebSite`,
+  `BreadcrumbList`, `Article`) и адреса изображений с учётом `assets_base`/CDN.
 - `AuthService` — `attempt()`, `login()`, `logout()`, `user()`, `check()`, `isLocked()`; `password_verify()` и
   `password_needs_rehash()`.
 - `CoverImageService` — валидация и перекодирование обложки в JPEG 1360×480, сохранение в подкаталог, удаление старого файла.
@@ -196,10 +202,14 @@ $container->add(MediaReferenceService::class)
 Контроллеры объявляются `final` и наследуются от `AbstractController` или `AbstractFrontController`.
 `AbstractFrontController` добавляет данные сайдбара: дерево категорий и список тегов.
 
-- `HomeController` — заглушка и редирект `/dashboard`.
-- `BlogController`, `CategoryController`, `TagController` — публичные ленты.
+- `HomeController` — главная страница (свежие статьи, рубрики, теги, статистика), заглушка
+  `/coming-soon` и редирект `/dashboard`.
+- `BlogController`, `CategoryController`, `TagController` — публичные ленты, пагинация и `page_meta`
+  для SEO.
 - `PostController` — страница статьи: публикация по slug, хлебные крошки, похожие статьи
-  (`ArticleRepository::findRelatedPublished()` по категориям) и абсолютный URL для шаринга.
+  (`ArticleRepository::findRelatedPublished()` по категориям), абсолютный URL для шаринга и схема
+  `Article`.
+- `SitemapController` — XML-карта сайта и `robots.txt`.
 - `AuthController` — вход/выход, безопасный `redirect`, блокировка после 5 неудачных попыток на 15 минут.
 - `RssController` — HTML-страница RSS и XML-лента.
 - `AbstractAdminController` — общий контекст админки (`admin_user`, flash).
@@ -212,16 +222,25 @@ $container->add(MediaReferenceService::class)
 
 - `FrontView` — тонкая обёртка над `Twig\Environment`, возвращающая строку:
     - `render(string $template, array $context = [])` — универсальный рендер;
-    - `comingSoon()`, `blogPage()`, `categoryPage()`, `tagPage()`, `postPage()`;
+    - `homePage()`, `comingSoon()`, `blogPage()`, `categoryPage()`, `tagPage()`, `postPage()`, `sitemap()`;
     - `error404()`, `errorPage(int $status, string $message)`.
 - Шаблоны публичных страниц — `templates/pages/`.
 - Layouts — `templates/layouts/` (`base`, `auth`, `admin`).
 - Переиспользуемые блоки — `templates/partials/`; карточки похожих статей — `related-posts.html.twig`.
-- RSS-шаблон — `templates/rss/feed.xml.twig`.
+- RSS-шаблон — `templates/rss/feed.xml.twig`, карта сайта — `templates/sitemap.xml.twig`.
+
+Главная `pages/home.html.twig` состоит из hero-блока со статистикой, свежих материалов (первая статья —
+крупная карточка, остальные — компактная сетка), рубрик с вложенными категориями, блока об авторе и тегов.
 
 Страница `pages/post.html.twig` содержит шапку статьи, полноширинную обложку, оглавление для desktop/mobile,
 контент с классом `article-content`, теги, кнопки «Поделиться» и блок похожих статей. Оглавление, прогресс чтения
 и копирование ссылки реализованы в `public/assets/js/article.js`; без JavaScript статья остаётся полностью читаемой.
 
+## SEO и метаданные
+
+`SeoService` формирует `page_meta`: canonical, Open Graph/Twitter, JSON-LD и абсолютные URL изображений.
+Базовый layout выводит эти теги, а `SitemapController` отдаёт `/sitemap.xml` и `/robots.txt`. В production
+нужно задать `APP_URL`, иначе canonical и карта сайта строятся от хоста текущего запроса.
+
 Подробнее: [База данных](database.md), [Пагинация](pagination.md), [Авторизация](auth.md), [Админка](admin.md),
-[RSS](rss.md).
+[RSS](rss.md), [SEO и метаданные](seo.md).

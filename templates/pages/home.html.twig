@@ -1,0 +1,122 @@
+{% extends 'layouts/base.html.twig' %}
+
+{% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
+{% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
+
+{% block content %}
+    <main class="container my-5">
+        <section class="home-hero">
+            <div class="home-hero-copy">
+                <p class="home-hero-kicker"><i class="bi bi-terminal" aria-hidden="true"></i> {{ site.name }} · блог о веб-разработке</p>
+                <h1>Понятно о PHP, архитектуре и базах данных</h1>
+                <p class="home-hero-lead">{{ site.description }}</p>
+                <div class="home-hero-actions">
+                    <a href="/blog" class="btn-details">Читать блог</a>
+                    <a href="/rss" class="btn-outline-custom"><i class="bi bi-rss" aria-hidden="true"></i> RSS-лента</a>
+                </div>
+            </div>
+            <div class="home-hero-side" aria-label="Коротко о блоге">
+                <div class="home-stat">
+                    <span class="home-stat-value">{{ stats.posts }}</span>
+                    <span class="home-stat-label">статей</span>
+                </div>
+                <div class="home-stat">
+                    <span class="home-stat-value">{{ stats.categories }}</span>
+                    <span class="home-stat-label">рубрик</span>
+                </div>
+                <div class="home-stat">
+                    <span class="home-stat-value">{{ stats.tags }}</span>
+                    <span class="home-stat-label">тегов</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="home-section" aria-labelledby="home-latest-title">
+            <div class="home-section-head">
+                <h2 class="home-section-title" id="home-latest-title">Свежие материалы</h2>
+                <a href="/blog" class="home-section-link">Все статьи <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+            </div>
+
+            {% if featured_post %}
+                {% include 'partials/post-card.html.twig' with {post: featured_post, featured: true} only %}
+            {% endif %}
+
+            {% if posts is not empty %}
+                <div class="home-posts-grid">
+                    {% for post in posts %}
+                        {% include 'partials/post-card.html.twig' with {post: post, compact: true} only %}
+                    {% endfor %}
+                </div>
+            {% elseif featured_post is null %}
+                <p class="text-muted">Опубликованных статей пока нет.</p>
+            {% endif %}
+        </section>
+
+        {% if categories is not empty %}
+            <section class="home-section" aria-labelledby="home-categories-title">
+                <div class="home-section-head">
+                    <h2 class="home-section-title" id="home-categories-title">Рубрики</h2>
+                    <a href="/blog" class="home-section-link">Смотреть статьи <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                </div>
+
+                <div class="home-categories-grid">
+                    {% for category in categories %}
+                        <article class="home-category-card">
+                            <a href="{{ category.url }}" class="home-category-title">
+                                <span>{{ category.name }}</span>
+                                {% if category.count|default(0) > 0 %}
+                                    <span class="category-count">{{ category.count }}</span>
+                                {% endif %}
+                            </a>
+                            {% if category.description %}
+                                <p class="home-category-desc">{{ category.description }}</p>
+                            {% endif %}
+                            {% if category.children is not empty %}
+                                <div class="home-category-children">
+                                    {% for child in category.children %}
+                                        <a href="{{ child.url }}">{{ child.name }}</a>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+
+        <section class="home-section" aria-labelledby="home-about-title">
+            <div class="row g-4">
+                <div class="col-lg-7">
+                    <div class="home-about">
+                        <img src="{{ assets_base }}/images/madhowl.png" class="author-avatar" alt="Михаил Побежимов, автор блога MADHOWL">
+                        <div>
+                            <h2 id="home-about-title">Об авторе</h2>
+                            <p>
+                                Меня зовут Михаил, в сети — MadHowl. Пишу о PHP, архитектуре,
+                                базах данных и безопасности так, чтобы было понятно с первого раза.
+                            </p>
+                            <div class="home-hero-actions">
+                                <a href="/blog" class="btn-details">Статьи</a>
+                                <a href="/rss" class="btn-outline-custom"><i class="bi bi-rss" aria-hidden="true"></i> Подписаться</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-5">
+                    <div class="sidebar-card h-100 mb-0">
+                        <h5 class="sidebar-title">ТЕГИ</h5>
+                        {% if tags is not empty %}
+                            <div class="home-tags-list">
+                                {% for tag in tags %}
+                                    <a href="/tags/{{ tag.slug }}" class="tag">{{ tag.name }}</a>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <p class="text-muted-custom small mb-0">Теги появятся вместе с первыми статьями.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+{% endblock %}

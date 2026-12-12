@@ -61,6 +61,13 @@ final class CategoryServiceTest extends TestCase
         $options = $this->service->getFlatOptions();
         self::assertSame(['PHP', 'Laravel', 'Eloquent'], array_column($options, 'name'));
         self::assertSame([0, 1, 2], array_column($options, 'depth'));
+
+        $flat = $this->service->getFlatTreeWithUrls();
+        self::assertSame(
+            ['PHP', 'Laravel', 'Eloquent'],
+            array_map(static fn(Category $category): string => (string) $category->name, $flat),
+        );
+        self::assertSame(3, $this->service->countAll());
     }
 
     public function testCycleIsRejected(): void

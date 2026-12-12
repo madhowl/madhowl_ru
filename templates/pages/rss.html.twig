@@ -1,7 +1,7 @@
 {% extends 'layouts/base.html.twig' %}
 
-{% block title %}MADHOWL — RSS{% endblock %}
-{% block description %}Последние материалы блога MADHOWL в RSS-ленте.{% endblock %}
+{% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
+{% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
 
 {% block content %}
 <main class="container my-5">
