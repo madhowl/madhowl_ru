@@ -2,7 +2,7 @@
 
 ## Требования
 
-- PHP 8.3+ с расширениями `pdo`, `pdo_mysql` (и/или `pdo_sqlite`), `gd`, `fileinfo`, `session`.
+- PHP 8.3+ с расширениями `pdo`, `pdo_mysql` (и/или `pdo_sqlite`), `gd`, `fileinfo`, `dom`, `session`.
 - Composer 2.
 - MySQL 8 (основная БД) или SQLite (локальная разработка и тесты).
 
@@ -28,6 +28,24 @@ DB_USERNAME=admin
 DB_PASSWORD=admin
 ```
 
+Для локальной разработки этого достаточно. Боевые значения безопасности:
+
+```dotenv
+APP_DEBUG=false
+APP_URL=https://example.com
+
+# auto — Secure при HTTPS; 1/0 — принудительно
+SESSION_SECURE=auto
+# 1 — только за доверенным reverse proxy
+TRUST_PROXY=0
+# HSTS в секундах; 0 — не отправлять
+HSTS_MAX_AGE=31536000
+# CDN/отдельный домен для статики, необязательно
+ASSETS_BASE=
+```
+
+`HSTS_MAX_AGE` включайте только после стабильной работы HTTPS. Полный чек-лист — в [security.md](security.md).
+
 Для SQLite замените блок БД:
 
 ```dotenv
@@ -44,7 +62,7 @@ DB_DATABASE=/storage/database.sqlite
 php bin/db-init.php --driver=sqlite --database=/storage/database.sqlite --fresh \
     --seed=sql/seed_blog_data_deepseek.sql
 
-php bin/create-user.php --email=admin@example.com --password='secret123'
+php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 ```
 
 ### MySQL
@@ -53,10 +71,12 @@ php bin/create-user.php --email=admin@example.com --password='secret123'
 php bin/db-init.php --driver=mysql
 mysql -u admin -p blog-2026 < sql/seed_blog_data_deepseek.sql
 
-php bin/create-user.php --email=admin@example.com --password='secret123'
+php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 ```
 
-Или задайте `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` в `.env` и запустите `bin/create-user.php` без аргументов.
+Пароль проверяется `App\Security\PasswordPolicy`: 12+ символов, буква и цифра, без частей email/имени и
+распространённых сочетаний. `ADMIN_PASSWORD` в `.env` лучше не хранить: передавайте `--password` или используйте
+переменную окружения только на время команды.
 
 ## Запуск
 
@@ -65,7 +85,17 @@ php -S localhost:8000 -t public public/router.php
 ```
 
 `public/router.php` отдаёт существующие статические файлы и передаёт остальные запросы в `public/index.php`.
-Для Apache используется `public/.htaccess`.
+
+Для Apache поддерживаются два варианта:
+
+1. **docroot = `public/`** — используется `public/.htaccess`; это рекомендуемая схема.
+2. **docroot = корень проекта** — используется корневой `.htaccess`: он направляет запросы в `public/index.php`,
+   отдаёт статику из `public/` и запрещает доступ к `src`, `storage`, `.env`, `composer.*`, `bin`, `tests`,
+   `vendor` и другим служебным файлам.
+
+Каталоги `public/uploads/` и `public/images/` содержат собственные `.htaccess` с запретом исполнения PHP.
+`bin/create-user.php` и `bin/db-init.php` работают только в CLI и отвечают 404 при запуске через веб-сервер.
+На боевом хостинге выставьте `chmod 600 .env`.
 
 ## Команды
 
@@ -81,7 +111,9 @@ php -S localhost:8000 -t public public/router.php
 | Все проверки                 | `composer check`                                                          |
 | Инициализация SQLite         | `php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --fresh` |
 | Демо-данные                  | `php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --seed=sql/seed_blog_data_deepseek.sql` |
-| Первый администратор         | `php bin/create-user.php --email=admin@example.com --password='secret123'` |
+| Первый администратор         | `php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'` |
+| Аудит HTML статей            | `php bin/sanitize-content.php --dry-run`                                  |
+| Очистка HTML статей          | `php bin/sanitize-content.php --apply`                                    |
 | Пересборка автозагрузки      | `composer dump-autoload`                                                  |
 
 ## Соглашения по коду
@@ -137,7 +169,7 @@ echo $article->categories->count();
 - `GET /blog?page=2` — canonical содержит `?page=2`.
 - `GET /sitemap.xml` — валидный XML; включает `/`, `/blog`, `/rss`, опубликованные статьи, категории и теги,
   но не содержит черновиков.
-- `GET /robots.txt` — закрывает `/admin`, `/login`, `/coming-soon` и содержит абсолютный `Sitemap:`.
+- `GET /robots.txt` — закрывает `/admin`, `/login`, `/coming-soon`, `/install` и содержит абсолютный `Sitemap:`.
 - Клик по обложке карточки ведёт на `/post/{slug}`.
 - Футер: кнопка «RSS-лента» ведёт на `/rss.xml`, «Все выпуски» — на `/rss`; формы email-подписки нет.
 
@@ -189,7 +221,12 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/blog.sqlite php -S localhost:8000 -t publi
 ### Авторизация и админка
 
 - `GET /login` — форма; неверный пароль даёт 422 без раскрытия причины.
-- 5 неудачных попыток блокируют вход на 15 минут в рамках сессии.
+- 5 неудачных попыток блокируют вход на 15 минут; блокировка переживает сброс cookie (файловый throttling),
+  `POST /login` отвечает 429 с `Retry-After`. После успешного входа счётчик `email + IP` очищается.
+- `GET /robots.txt` закрывает `/admin`, `/login`, `/coming-soon`, `/install`.
+- Ответы содержат CSP с nonce, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
+  `Permissions-Policy`; при HTTPS и `HSTS_MAX_AGE>0` — `Strict-Transport-Security`.
+- HTML статьи очищается при сохранении: `<script>` и inline-обработчики не должны попадать в БД.
 - Неавторизованный `GET /admin` → 302 на `/login?redirect=%2Fadmin`.
 - `POST` без `_token` → 403.
 - Вход, выход, CRUD статей/категорий/тегов и загрузка обложки проверяются с включёнными cookies.
@@ -200,7 +237,8 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/blog.sqlite php -S localhost:8000 -t publi
 - В форме статьи TinyMCE 8 загружается локально из `/assets/vendors/tinymce/` (без CDN); выбор обложки и вставка
   изображений работают через модалку медиатеки.
 
-Подробнее: [Авторизация](auth.md), [Админка](admin.md), [RSS](rss.md), [Подсветка кода](code-highlighting.md).
+Подробнее: [Авторизация](auth.md), [Админка](admin.md), [RSS](rss.md), [Подсветка кода](code-highlighting.md),
+[Безопасность](security.md).
 
 ## Gitflow
 

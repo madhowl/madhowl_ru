@@ -20,7 +20,8 @@ Controller ──▶ Service ──▶ Repository ──▶ Eloquent Model ─�
 | Repository | `src/Repositories`       | Запросы к БД через Eloquent, сборка моделей, коллекций и `Page` DTO                                             |
 | Model      | `src/Models`             | Eloquent-модели, отношения, casts, query scopes, вычисляемые аксессоры                                          |
 | View       | `src/Views`, `templates` | Рендеринг Twig-шаблонов в HTML/XML-строку                                                                       |
-| Core       | `src/Core`               | Инфраструктура: БД, схема, сессия, CSRF, flash-сообщения, пагинация                                             |
+| Core       | `src/Core`               | Инфраструктура: БД, схема, сессия, CSRF, flash-сообщения, заголовки безопасности, throttling, пагинация |
+| Security   | `src/Security`           | Политики безопасности: безопасные редиректы и требования к паролям                                        |
 
 ## Схема зависимостей
 
@@ -40,6 +41,8 @@ graph TD
     S --> CI[CoverImageService]
     S --> MM[MediaManagerService]
     S --> MR[MediaReferenceService]
+    S --> CS[ContentSanitizer]
+    S --> LT[LoginThrottle]
     MM --> CI
     MR --> AR
     AR --> M[Eloquent Models]
@@ -74,7 +77,8 @@ graph TD
 8. `public/index.php` обрабатывает `HttpExceptionInterface` (404 — отдельная страница, остальные — `pages/error.html.twig`)
    и `Throwable` (500 с логированием; в `APP_DEBUG=true` исключение уходит в Whoops). Для `/admin/media` ошибки
    возвращаются в JSON.
-9. Ко всем ответам добавляются заголовки `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`.
+9. Ко всем ответам добавляются заголовки `Content-Security-Policy` (с nonce), `X-Content-Type-Options`,
+   `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` и, при HTTPS, `Strict-Transport-Security`.
 10. `SapiEmitter` отправляет ответ клиенту.
 
 ## Таблица маршрутов
@@ -144,7 +148,12 @@ $container->addShared(Csrf::class, new Csrf($session));
 $container->addShared(Flash::class, new Flash($session));
 
 $container->addShared(AuthService::class)
-    ->addArguments([Session::class, UserRepository::class]);
+    ->addArguments([Session::class, UserRepository::class, LoginThrottle::class]);
+
+$container->add(LoginThrottle::class)
+    ->addArgument($basePath . '/storage/cache/throttle');
+
+$container->add(ContentSanitizer::class);
 
 $container->add(CategoryService::class)
     ->addArgument(CategoryRepository::class);
@@ -170,7 +179,11 @@ $container->add(MediaReferenceService::class)
 
 - `Database.php` — инициализация Eloquent Capsule для MySQL и SQLite, разрешение пути SQLite и pragmas.
 - `Schema.php` — переносимая схема таблиц для MySQL/SQLite через `Illuminate\Database\Schema\Blueprint`.
-- `Session.php` — старт сессии, cookie `HttpOnly`, `SameSite=Lax`, `Secure` при HTTPS, регенерация и уничтожение.
+- `Session.php` — старт сессии, cookie `HttpOnly`, `SameSite=Lax`, `Secure` при HTTPS или по `SESSION_SECURE`,
+  регенерация и уничтожение.
+- `RequestContext.php` — единое определение HTTPS и IP клиента, доверие `X-Forwarded-*` только при `TRUST_PROXY=1`.
+- `SecurityHeaders.php` — nonce для CSP и набор заголовков безопасности, HSTS при HTTPS.
+- `LoginThrottle.php` — файловые счётчики неудачных входов (email+IP и IP) с блокировкой и `Retry-After`.
 - `Csrf.php` — токен в сессии и сравнение через `hash_equals()`.
 - `Flash.php` — одноразовые сообщения для шаблонов.
 - `Pagination/Page.php` — неизменяемый DTO результата выборки.
@@ -190,9 +203,11 @@ $container->add(MediaReferenceService::class)
   удаление и инвалидация кэша.
 - `SeoService` — canonical и абсолютные URL, Open Graph/Twitter-метаданные, JSON-LD (`WebSite`,
   `BreadcrumbList`, `Article`) и адреса изображений с учётом `assets_base`/CDN.
-- `AuthService` — `attempt()`, `login()`, `logout()`, `user()`, `check()`, `isLocked()`; `password_verify()` и
-  `password_needs_rehash()`.
-- `CoverImageService` — валидация и перекодирование обложки в JPEG 1360×480, сохранение в подкаталог, удаление старого файла.
+- `AuthService` — `attempt()`, `login()`, `logout()`, `user()`, `check()`, `isLocked()`, `retryAfter()`;
+  `password_verify()`, `password_needs_rehash()` и интеграция с `LoginThrottle`.
+- `ContentSanitizer` — allowlist-очистка HTML статьи перед сохранением (`symfony/html-sanitizer`).
+- `CoverImageService` — валидация размера/пикселей и перекодирование обложки в JPEG 1360×480, сохранение в
+  подкаталог, удаление старого файла.
 - `MediaManagerService` — файловые операции медиатеки: список, папки до 5 уровней, загрузка, удаление, переименование
   и перемещение с проверкой путей и символических ссылок.
 - `MediaReferenceService` — подсчёт использования файла в статьях и перезапись префиксов ссылок при операциях с папками.
@@ -210,13 +225,21 @@ $container->add(MediaReferenceService::class)
   (`ArticleRepository::findRelatedPublished()` по категориям), абсолютный URL для шаринга и схема
   `Article`.
 - `SitemapController` — XML-карта сайта и `robots.txt`.
-- `AuthController` — вход/выход, безопасный `redirect`, блокировка после 5 неудачных попыток на 15 минут.
+- `AuthController` — вход/выход, безопасный `redirect` (`RedirectValidator`), блокировка после 5 неудачных попыток,
+  ответ `429` с `Retry-After`.
 - `RssController` — HTML-страница RSS и XML-лента.
 - `AbstractAdminController` — общий контекст админки (`admin_user`, flash).
 - `Admin\DashboardController` — реальные счётчики, последние статьи, черновики, график публикаций за 14 дней.
 - `Admin\ArticleController` — CRUD статей, поиск/фильтры, категории/теги, загрузка обложки.
 - `Admin\CategoryController` — CRUD категорий, защита от циклов.
 - `Admin\TagController` — CRUD тегов.
+
+## Каталог `src/Security`
+
+- `RedirectValidator` — допускает только локальные пути для `?redirect=`, отсекает абсолютные и
+  protocol-relative URL, `\` и управляющие символы.
+- `PasswordPolicy` — минимальная длина 12 символов, буква и цифра, запрет распространённых паролей, частей email
+  и имени.
 
 ## Каталог `src/Views` и `templates`
 
@@ -248,4 +271,4 @@ $container->add(MediaReferenceService::class)
 нужно задать `APP_URL`, иначе canonical и карта сайта строятся от хоста текущего запроса.
 
 Подробнее: [База данных](database.md), [Пагинация](pagination.md), [Авторизация](auth.md), [Админка](admin.md),
-[RSS](rss.md), [SEO и метаданные](seo.md), [Подсветка кода](code-highlighting.md).
+[RSS](rss.md), [SEO и метаданные](seo.md), [Подсветка кода](code-highlighting.md), [Безопасность](security.md).

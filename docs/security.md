@@ -1,0 +1,128 @@
+# Безопасность
+
+На этой странице собраны механизмы защиты, которые работают в приложении, и настройки, которые нужно проверить
+при развёртывании.
+
+## HTTP-заголовки
+
+`App\Core\SecurityHeaders` формирует nonce и набор заголовков, а `public/index.php` добавляет их ко всем ответам,
+включая ошибки 404/403/500.
+
+| Заголовок | Значение |
+|---|---|
+| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' 'nonce-…'`; `style-src 'self' 'unsafe-inline'`; `img-src 'self' data: blob:`; `frame-ancestors 'self'`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'` |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `SAMEORIGIN` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` |
+| `Strict-Transport-Security` | `max-age=<HSTS_MAX_AGE>` только при HTTPS и положительном значении |
+
+Особенности CSP:
+
+- inline-скрипты допускаются только с nonce текущего запроса; шаблоны получают его как `csp_nonce`;
+- inline-обработчики (`onclick`, `onsubmit`) запрещены — вместо них используются `addEventListener`
+  (`public/assets/js/confirm-actions.js` и обработчики в `public/assets/js/article-editor.js`);
+- `style-src 'unsafe-inline'` остаётся обязательным для TinyMCE, поэтому строгий CSP без inline-стилей невозможен;
+- `unsafe-eval` не выдаётся.
+
+`HSTS_MAX_AGE` задаётся в секундах. По умолчанию `0` — заголовок не отправляется. Включайте HSTS только после
+того, как сайт стабильно работает по HTTPS: значение `31536000` подходит для боевого домена.
+
+## Экранирование и санитизация HTML
+
+- Twig работает с `autoescape` (HTML), поэтому обычные поля экранируются автоматически.
+- HTML статьи — доверенный ввод только для авторизованного администратора, но перед сохранением он очищается
+  `App\Services\ContentSanitizer` на базе `symfony/html-sanitizer`.
+- Разрешены заголовки, абзацы, списки, таблицы, ссылки, изображения, `figure`/`figcaption`, `pre`/`code`
+  и другие безопасные элементы. Удаляются `script`, `style`, `iframe`, `object`, `embed`, `form`, inline-обработчики
+  и `javascript:`-ссылки.
+- Санитизация выполняется в `Admin\ArticleController::fill()` при создании и обновлении статьи. Изображения
+  медиатеки и внешние `https`-ссылки сохраняются.
+- Старый контент можно проверить и очистить командой:
+
+```bash
+php bin/sanitize-content.php --dry-run   # только отчёт
+php bin/sanitize-content.php --apply     # перезаписать статьи
+```
+
+Команда обновляет `content` только у статей, где санитайзер изменил разметку. Перед `--apply` сделайте резервную
+копию БД.
+
+## Безопасные редиректы
+
+Параметр `redirect` на странице входа принимается только как локальный путь: один ведущий `/`, без `//`, `\`,
+управляющих символов и абсолютных URL. Проверка вынесена в `App\Security\RedirectValidator` и покрыта тестами.
+Внешние и protocol-relative адреса отбрасываются, пользователь попадает на `/admin`.
+
+## Ограничение попыток входа
+
+`App\Core\LoginThrottle` хранит счётчики в файлах `storage/cache/throttle/` (flock, без БД) и учитывает два ключа:
+
+- `email + IP` — 5 неудачных попыток за 15 минут;
+- `IP` — 25 неудачных попыток за 15 минут (защита от перебора по разным email).
+
+Дополнительно `AuthService` ведёт счётчик в сессии. При блокировке:
+
+- `POST /login` возвращает `429` и заголовок `Retry-After` в секундах;
+- сообщение показывает, через сколько минут можно повторить попытку;
+- успешный вход очищает счётчик `email + IP`;
+- старые попытки игнорируются, а файл счётчика очищается при следующей неудачной попытке; отдельная cron-задача
+  не нужна.
+
+Каталог `storage/cache/throttle/` должен быть доступен веб-серверу на запись. Пароль и email в счётчиках
+хранятся только в виде хеша ключа.
+
+## Пароли и сессии
+
+- Пароли хранятся в `users.password_hash`, проверяются `password_verify()` и перехешируются при необходимости.
+- `App\Security\PasswordPolicy` требует не менее 12 символов, хотя бы одну букву и одну цифру, запрещает
+  распространённые пароли, управляющие символы, часть email и имя администратора. Политика применяется в
+  `bin/create-user.php` и будет применяться установщиком.
+- Cookie сессии: `HttpOnly`, `SameSite=Lax`, `Secure` при HTTPS.
+- `SESSION_SECURE=auto` (по умолчанию) определяет HTTPS через `RequestContext`; `1`/`0` принудительно включают или
+  отключают `Secure`.
+- `TRUST_PROXY=1` нужен только за доверенным reverse proxy (например, балансировщиком): тогда учитываются
+  `X-Forwarded-Proto` и `X-Forwarded-For`. На shared-хостинге без прокси оставьте `0`, иначе клиент сможет подделать
+  IP и обойти throttling.
+- После входа и выхода выполняется `session_regenerate_id(true)`, CSRF-токен обязателен для всех небезопасных
+  методов.
+
+## Загрузка файлов
+
+- Принимаются только JPEG, PNG и WebP; MIME проверяется через `finfo`, размеры — через `getimagesizefromstring()`.
+- Обложка: до 2 МБ, максимум 12 000 px по стороне и 40 млн пикселей, затем перекодирование GD в JPEG 1360×480.
+- Изображения статьи: до 5 МБ, максимум 12 000 px по стороне и 40 млн пикселей, уменьшение до 1920 px.
+- Имена файлов генерируются сервером, обход каталогов и символические ссылки запрещены.
+- В `public/uploads/` и `public/images/` лежат `.htaccess`, которые отключают листинг и исполнение PHP/PHAR.
+  Это дополнение к проверкам приложения, а не замена им.
+
+## Веб-сервер и файлы проекта
+
+Поддерживаются два варианта docroot:
+
+1. **docroot = `public/`** (рекомендуется). Используется `public/.htaccess`; корневой `.htaccess` не участвует.
+2. **docroot = корень проекта**. Работает корневой `.htaccess`: он направляет запросы в `public/index.php`,
+   отдаёт статику из `public/` и закрывает `src`, `config`, `storage`, `sql`, `bin`, `docs`, `tests`, `vendor`,
+   `.env`, `composer.*` и другие служебные файлы.
+
+Дополнительно:
+
+- `bin/db-init.php` и `bin/create-user.php` отказываются работать через веб-сервер (`PHP_SAPI !== 'cli'`);
+- `make_covers.php` удалён из репозитория;
+- `.env` не должен попадать в git и в публичный каталог; права — `600`;
+- `APP_DEBUG=false` на боевом сайте, иначе Whoops покажет стектрейс и переменные окружения;
+- `robots.txt` закрывает `/admin`, `/login`, `/coming-soon` и `/install`.
+
+## Чек-лист развёртывания
+
+1. `APP_DEBUG=false`, `APP_URL` с `https://`.
+2. `TRUST_PROXY=0`, если нет доверенного прокси.
+3. `SESSION_SECURE=auto` (или `1` при HTTPS).
+4. `HSTS_MAX_AGE=31536000` после проверки HTTPS.
+5. `chmod 600 .env`; каталоги `storage/cache/`, `storage/logs/`, `public/images/posts/`,
+   `public/uploads/editor/` доступны на запись.
+6. Веб-сервер отдаёт статику напрямую и не исполняет файлы из `public/uploads/`.
+7. Проверить `curl -I https://example.com/`: CSP, `X-Content-Type-Options`, `Referrer-Policy`,
+   `Permissions-Policy` и (при HTTPS) HSTS.
+8. Создать администратора с паролем по политике: `php bin/create-user.php --email=…`.
+9. Прогнать `composer check` и `php bin/sanitize-content.php --dry-run` на копии боевой БД.

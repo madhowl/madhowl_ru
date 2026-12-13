@@ -12,7 +12,8 @@
 - подсветка кода на странице статьи: локальный Prism.js, нумерация строк, копирование и вставка
   код-блоков через TinyMCE;
 - SEO: canonical, Open Graph/Twitter, JSON-LD, `/sitemap.xml`, `/robots.txt`;
-- закрытая авторизация без регистрации, CSRF и ограничение попыток входа;
+- закрытая авторизация без регистрации, CSRF, throttling попыток входа и сильная парольная политика;
+- CSP с nonce, HSTS, санитизация HTML статей и защита каталогов загрузок;
 - админка `/admin`: дашборд, статьи, категории, теги, загрузка обложек;
 - MySQL 8 и SQLite как полноценные варианты БД;
 - PHPUnit-тесты и PHPStan.
@@ -28,7 +29,7 @@ cp .env.example .env
 
 php bin/db-init.php --driver=sqlite --database=/storage/database.sqlite --fresh \
     --seed=sql/seed_blog_data_deepseek.sql
-php bin/create-user.php --email=admin@example.com --password='secret123'
+php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 php -S localhost:8000 -t public public/router.php
 ```
 
@@ -53,6 +54,7 @@ composer check
 - [База данных](docs/database.md);
 - [Пагинация](docs/pagination.md);
 - [Авторизация](docs/auth.md);
+- [Безопасность](docs/security.md);
 - [Админка](docs/admin.md);
 - [RSS](docs/rss.md);
 - [SEO и метаданные](docs/seo.md);
