@@ -21,6 +21,8 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a' --na
 - не входит в список распространённых паролей;
 - не содержит локальную часть email и имя администратора.
 
+Та же политика применяется в веб-мастере `/install` и CLI-установщике.
+
 ## Компоненты
 
 - `App\Core\Session` — запуск сессии, cookie `HttpOnly`, `SameSite=Lax`, `Secure` при HTTPS (или принудительно через

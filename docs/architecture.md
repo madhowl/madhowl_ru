@@ -22,6 +22,7 @@ Controller ──▶ Service ──▶ Repository ──▶ Eloquent Model ─�
 | View       | `src/Views`, `templates` | Рендеринг Twig-шаблонов в HTML/XML-строку                                                                       |
 | Core       | `src/Core`               | Инфраструктура: БД, схема, сессия, CSRF, flash-сообщения, заголовки безопасности, throttling, пагинация |
 | Security   | `src/Security`           | Политики безопасности: безопасные редиректы и требования к паролям                                        |
+| Install    | `src/Install`            | Мастер установки: окружение, `.env`, БД, администратор, демо-контент, lock-файл                            |
 
 ## Схема зависимостей
 
@@ -57,7 +58,8 @@ graph TD
 
 ## Поток запроса
 
-1. Точка входа (`public/index.php`) подключает `src/bootstrap.php`.
+1. Точка входа (`public/index.php`) проверяет путь `/install` и до подключения `src/bootstrap.php` передаёт
+   управление `install/install.php`. Поэтому мастер работает на сайте без `.env` и без таблиц.
 2. `src/bootstrap.php`:
     - загружает `.env` и `config/site.php`;
     - создаёт `league/container` и инициализирует Capsule через `Database::boot()`;
@@ -132,6 +134,21 @@ graph TD
 
 > Статичные маршруты (`/`, `/coming-soon`, `/blog`, `/sitemap.xml`, `/robots.txt`, `/rss`,
 > `/admin/articles/create`) регистрируются выше маршрутов с регулярными выражениями.
+
+Маршрута `/install` в таблице нет: `public/index.php` перехватывает его до сборки контейнера и подключает
+`install/install.php`. Прямой доступ к файлам `install/` закрыт отдельным `.htaccess`.
+
+## Установщик
+
+- `RequirementsChecker` — PHP, расширения, `vendor/autoload.php` и права на каталоги.
+- `InstallSession` — отдельная сессия `mvc_install`, CSRF-токен и состояние мастера.
+- `KeyFile` — чтение `storage/install.key` и сравнение через `hash_equals()`.
+- `DatabaseConfig` — валидация параметров MySQL/SQLite и преобразование в overrides для `Database::boot()`.
+- `EnvWriter` — атомарная запись `.env`, резервная копия старого файла, права `600`.
+- `DemoContent` — 3 категории, 3 тега и демонстрационная статья через Eloquent и `ContentSanitizer`.
+- `Installer` — проверка БД, схема, администратор, lock-файл `storage/installed.lock`.
+
+Подробнее: [Установка](installation.md).
 
 ## Контейнер зависимостей
 
@@ -240,6 +257,12 @@ $container->add(MediaReferenceService::class)
   protocol-relative URL, `\` и управляющие символы.
 - `PasswordPolicy` — минимальная длина 12 символов, буква и цифра, запрет распространённых паролей, частей email
   и имени.
+
+## Каталог `src/Install`
+
+- `Installer` — оркестратор установки и lock-файл.
+- `RequirementsChecker`, `DatabaseConfig`, `EnvWriter`, `KeyFile`, `InstallSession`, `DemoContent`.
+- `InstallException` — ожидаемая ошибка с сообщением для пользователя.
 
 ## Каталог `src/Views` и `templates`
 
