@@ -10,6 +10,7 @@ if (PHP_SAPI !== 'cli') {
 use App\Core\Database;
 use App\Models\User;
 use App\Repositories\UserRepository;
+use App\Security\PasswordPolicy;
 use Dotenv\Dotenv;
 
 require __DIR__ . '/../vendor/autoload.php';
@@ -30,8 +31,10 @@ if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
     exit(1);
 }
 
-if (strlen($password) < 8) {
-    fwrite(STDERR, "Пароль должен быть не короче 8 символов (--password или ADMIN_PASSWORD).\n");
+$passwordErrors = (new PasswordPolicy())->validate($password, $email, $name);
+
+if ($passwordErrors !== []) {
+    fwrite(STDERR, implode("\n", $passwordErrors) . "\n");
     exit(1);
 }
 
