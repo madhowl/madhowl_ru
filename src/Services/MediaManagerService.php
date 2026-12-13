@@ -28,6 +28,8 @@ final class MediaManagerService
 
     private const int MAX_EDITOR_BYTES = 5 * 1024 * 1024;
     private const int MAX_EDITOR_DIMENSION = 1920;
+    private const int MAX_SOURCE_DIMENSION = 12_000;
+    private const int MAX_SOURCE_PIXELS = 40_000_000;
     private const int MAX_FOLDER_DEPTH = 5;
     private const string FOLDER_NAME_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/';
     private const string FILE_NAME_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9._-]*$/';
@@ -410,14 +412,23 @@ final class MediaManagerService
             throw new DomainException('Поддерживаются изображения JPEG, PNG и WebP.');
         }
 
+        $sourceWidth = (int) $imageInfo[0];
+        $sourceHeight = (int) $imageInfo[1];
+
+        if (
+            $sourceWidth > self::MAX_SOURCE_DIMENSION
+            || $sourceHeight > self::MAX_SOURCE_DIMENSION
+            || $sourceWidth * $sourceHeight > self::MAX_SOURCE_PIXELS
+        ) {
+            throw new DomainException('Изображение слишком большое по размерам.');
+        }
+
         $source = @imagecreatefromstring($contents);
 
         if ($source === false) {
             throw new DomainException('Поддерживаются изображения JPEG, PNG и WebP.');
         }
 
-        $sourceWidth = (int) $imageInfo[0];
-        $sourceHeight = (int) $imageInfo[1];
         $scale = min(1.0, self::MAX_EDITOR_DIMENSION / max($sourceWidth, $sourceHeight));
         $targetWidth = max(1, (int) round($sourceWidth * $scale));
         $targetHeight = max(1, (int) round($sourceHeight * $scale));

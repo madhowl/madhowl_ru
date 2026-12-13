@@ -32,7 +32,7 @@
         <meta name="twitter:image" content="{{ meta.image }}">
         {% set json_flags = constant('JSON_UNESCAPED_UNICODE') b-or constant('JSON_UNESCAPED_SLASHES') b-or constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT') %}
         {% for schema in meta.schemas %}
-            <script type="application/ld+json">{{ schema|json_encode(json_flags)|raw }}</script>
+            <script type="application/ld+json" nonce="{{ csp_nonce }}">{{ schema|json_encode(json_flags)|raw }}</script>
         {% endfor %}
     {% endif %}
     {% block styles %}{% endblock %}

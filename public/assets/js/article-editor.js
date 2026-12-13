@@ -163,7 +163,7 @@
         codesample_languages: codeSampleLanguages,
         image_title: true,
         image_caption: true,
-        image_advtab: true,
+        image_advtab: false,
         file_picker_types: 'image',
         paste_data_images: true,
         automatic_uploads: true,

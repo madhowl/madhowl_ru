@@ -13,6 +13,7 @@ use App\Repositories\ArticleRepository;
 use App\Repositories\TagRepository;
 use App\Services\AuthService;
 use App\Services\CategoryService;
+use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
 use App\Views\FrontView;
@@ -36,6 +37,7 @@ final class ArticleController extends AbstractAdminController
         private readonly CoverImageService $coverImageService,
         private readonly MediaManagerService $mediaManagerService,
         private readonly PaginationPresenter $paginationPresenter,
+        private readonly ContentSanitizer $contentSanitizer,
     ) {
         parent::__construct($authService, $flash, $frontView);
     }
@@ -265,7 +267,7 @@ final class ArticleController extends AbstractAdminController
         $article->title = (string) $form['title'];
         $article->slug = (string) $form['slug'];
         $article->excerpt = (string) $form['excerpt'] !== '' ? (string) $form['excerpt'] : null;
-        $article->content = (string) $form['content'];
+        $article->content = $this->contentSanitizer->sanitize((string) $form['content']);
         $article->status = $status;
 
         if ($publishedAt !== '') {

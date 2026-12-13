@@ -67,11 +67,12 @@ mysql -u admin -p blog-2026 < sql/seed_blog_data_deepseek.sql
 Первый администратор создаётся командой:
 
 ```bash
-php bin/create-user.php --email=admin@example.com --password='secret123'
-# или через ADMIN_NAME / ADMIN_EMAIL / ADMIN_PASSWORD в .env
+php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
+# или задайте ADMIN_NAME / ADMIN_EMAIL, пароль передайте флагом --password
 ```
 
-Команда создаёт пользователя или обновляет существующего с тем же email.
+Команда создаёт пользователя или обновляет существующего с тем же email. Пароль проверяется
+`App\Security\PasswordPolicy` (12+ символов, буква и цифра); подробности — в [auth.md](auth.md).
 
 ## Схема
 

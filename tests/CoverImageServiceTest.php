@@ -98,6 +98,25 @@ final class CoverImageServiceTest extends TestCase
         self::assertFileDoesNotExist($this->projectDir . '/public/' . $path);
     }
 
+    public function testTooLargeImageIsRejected(): void
+    {
+        $source = $this->projectDir . '/huge.png';
+        @mkdir($this->projectDir, 0o775, true);
+
+        $image = imagecreatetruecolor(12_001, 1);
+        self::assertNotFalse($image);
+        imagepng($image, $source);
+        imagedestroy($image);
+
+        $service = new CoverImageService($this->projectDir);
+        $file = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'huge.png', 'image/png');
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('Изображение слишком большое по размерам.');
+
+        $service->store($file);
+    }
+
     public function testSubdirectoryTraversalIsRejected(): void
     {
         $source = $this->projectDir . '/source.png';

@@ -56,6 +56,17 @@
         applyTheme(next);
     };
 
+    document.addEventListener('click', function (e) {
+        var toggle = e.target.closest('.theme-toggle');
+
+        if (!toggle) {
+            return;
+        }
+
+        e.preventDefault();
+        window.toggleTheme();
+    });
+
     // Начальная тема: берём из localStorage, иначе системную
     applyTheme(document.documentElement.getAttribute('data-theme') || getPreferredTheme());
 

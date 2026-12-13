@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Flash;
+use App\Security\RedirectValidator;
 use App\Services\AuthService;
 use App\Views\FrontView;
 use Psr\Http\Message\ResponseInterface;
@@ -16,6 +17,7 @@ final class AuthController extends AbstractController
         private readonly AuthService $authService,
         private readonly Flash $flash,
         private readonly FrontView $frontView,
+        private readonly RedirectValidator $redirectValidator,
     ) {}
 
     public function showLogin(ServerRequestInterface $request): ResponseInterface
@@ -47,22 +49,33 @@ final class AuthController extends AbstractController
         $redirect = $this->safeRedirect($body['redirect'] ?? $request->getQueryParams()['redirect'] ?? null);
 
         $errors = [];
+        $status = 422;
+        $retryAfter = 0;
 
         if ($email === '' || $password === '') {
             $errors[] = 'Заполните email и пароль.';
-        } elseif ($this->authService->isLocked()) {
-            $errors[] = 'Слишком много попыток входа. Попробуйте снова через 15 минут.';
+        } elseif ($this->authService->isLocked($email)) {
+            $status = 429;
+            $retryAfter = $this->authService->retryAfter($email);
+            $minutes = max(1, (int) ceil($retryAfter / 60));
+            $errors[] = "Слишком много попыток входа. Повторите через {$minutes} мин.";
         } elseif (!$this->authService->attempt($email, $password)) {
             $errors[] = 'Неверный email или пароль.';
         } else {
             return $this->redirect($redirect);
         }
 
-        return $this->responseWrapper($this->frontView->render('pages/login.html.twig', [
+        $response = $this->responseWrapper($this->frontView->render('pages/login.html.twig', [
             'errors' => $errors,
             'email' => $email,
             'redirect' => $redirect,
-        ]), 422);
+        ]), $status);
+
+        if ($status === 429 && $retryAfter > 0) {
+            $response = $response->withHeader('Retry-After', (string) $retryAfter);
+        }
+
+        return $response;
     }
 
     public function logout(): ResponseInterface
@@ -75,10 +88,6 @@ final class AuthController extends AbstractController
 
     private function safeRedirect(mixed $redirect): string
     {
-        if (!is_string($redirect) || !str_starts_with($redirect, '/') || str_starts_with($redirect, '//')) {
-            return '/admin';
-        }
-
-        return $redirect;
+        return $this->redirectValidator->validate($redirect);
     }
 }

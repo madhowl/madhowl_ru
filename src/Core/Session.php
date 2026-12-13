@@ -16,8 +16,7 @@ final class Session
             return;
         }
 
-        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443);
+        $secure = $this->resolveSecureCookie();
 
         ini_set('session.use_strict_mode', '1');
         ini_set('session.use_only_cookies', '1');
@@ -76,5 +75,17 @@ final class Session
 
         session_destroy();
         $this->started = false;
+    }
+
+    private function resolveSecureCookie(): bool
+    {
+        $mode = $_ENV['SESSION_SECURE'] ?? $_SERVER['SESSION_SECURE'] ?? 'auto';
+        $mode = is_string($mode) ? strtolower(trim($mode)) : 'auto';
+
+        return match ($mode) {
+            '1', 'true', 'yes', 'on' => true,
+            '0', 'false', 'no', 'off' => false,
+            default => RequestContext::isHttps(),
+        };
     }
 }

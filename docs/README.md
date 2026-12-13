@@ -25,6 +25,7 @@
 - [База данных и модели](database.md) — Eloquent, Capsule, схема, SQLite, модели, отношения.
 - [Пагинация](pagination.md) — DTO `Page`, presenter, интеграция с Twig.
 - [Авторизация](auth.md) — вход, сессии, CSRF, ограничение попыток.
+- [Безопасность](security.md) — CSP/HSTS, санитизация HTML, throttling, загрузки и чек-лист развёртывания.
 - [Админка](admin.md) — дашборд, статьи, категории, теги, обложки.
 - [RSS](rss.md) — HTML-страница и XML-лента.
 - [SEO и метаданные](seo.md) — canonical, Open Graph, JSON-LD, sitemap и robots.
@@ -42,7 +43,7 @@ cp .env.example .env
 
 php bin/db-init.php --driver=sqlite --database=/storage/database.sqlite --fresh \
     --seed=sql/seed_blog_data_deepseek.sql
-php bin/create-user.php --email=admin@example.com --password='secret123'
+php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 php -S localhost:8000 -t public public/router.php
 ```
 
@@ -83,15 +84,19 @@ src/
 │   ├── Database.php           # инициализация Eloquent Capsule
 │   ├── Schema.php             # переносимая схема MySQL/SQLite
 │   ├── Session.php            # сессия
+│   ├── RequestContext.php     # HTTPS/IP клиента
+│   ├── SecurityHeaders.php    # CSP, HSTS и hardening-заголовки
+│   ├── LoginThrottle.php      # счётчики неудачных входов
 │   ├── Csrf.php               # CSRF-токены
 │   ├── Flash.php              # flash-сообщения
 │   └── Pagination/            # DTO Page и PaginationPresenter
+├── Security/                  # RedirectValidator, PasswordPolicy
 ├── Http/Middleware/           # AuthMiddleware, CsrfMiddleware
 ├── Models/                    # Eloquent-модели
 ├── Repositories/              # доступ к данным
 ├── Services/                  # бизнес-логика
 └── Views/                     # обёртки над Twig
-bin/                           # db-init.php, create-user.php
+bin/                           # db-init.php, create-user.php, sanitize-content.php
 config/                        # site.php
 templates/                     # Twig-шаблоны
 sql/                           # схема и сиды

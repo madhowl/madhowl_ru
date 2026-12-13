@@ -12,6 +12,8 @@ final class CoverImageService
     private const int WIDTH = 1360;
     private const int HEIGHT = 480;
     private const int MAX_BYTES = 2 * 1024 * 1024;
+    private const int MAX_DIMENSION = 12_000;
+    private const int MAX_PIXELS = 40_000_000;
 
     public function __construct(
         private readonly string $projectDir,
@@ -63,14 +65,22 @@ final class CoverImageService
             throw new DomainException('Поддерживаются изображения JPEG, PNG и WebP.');
         }
 
+        $sourceWidth = (int) $imageInfo[0];
+        $sourceHeight = (int) $imageInfo[1];
+
+        if (
+            $sourceWidth > self::MAX_DIMENSION
+            || $sourceHeight > self::MAX_DIMENSION
+            || $sourceWidth * $sourceHeight > self::MAX_PIXELS
+        ) {
+            throw new DomainException('Изображение слишком большое по размерам.');
+        }
+
         $source = @imagecreatefromstring($contents);
 
         if ($source === false) {
             throw new DomainException('Поддерживаются изображения JPEG, PNG и WebP.');
         }
-
-        $sourceWidth = $imageInfo[0];
-        $sourceHeight = $imageInfo[1];
 
         $target = imagecreatetruecolor(self::WIDTH, self::HEIGHT);
 

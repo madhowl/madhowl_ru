@@ -1,0 +1,10 @@
+Options -Indexes
+
+# В каталоге загрузок не должно исполняться ничего, кроме файлов,
+# которые отдаёт веб-сервер как статику.
+<FilesMatch "\.(php|phtml|php[0-9]|phar|pl|py|cgi|sh)$">
+    Require all denied
+</FilesMatch>
+
+RemoveHandler .php .phtml .phar
+RemoveType .php .phtml .phar

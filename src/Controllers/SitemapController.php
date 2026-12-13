@@ -73,6 +73,7 @@ final class SitemapController extends AbstractController
             'Disallow: /admin',
             'Disallow: /login',
             'Disallow: /coming-soon',
+            'Disallow: /install',
             '',
             'Sitemap: ' . $this->seoService->absoluteUrl($request, '/sitemap.xml'),
         ];

@@ -32,7 +32,7 @@
                         <td class="text-end">
                             <div class="row-actions">
                                 <a href="/admin/categories/{{ category.id }}/edit" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ category.name }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
-                                <form action="/admin/categories/{{ category.id }}/delete" method="post" class="d-inline m-0" onsubmit="return confirm('Удалить категорию «{{ category.name|e('js') }}»?');">
+                                <form action="/admin/categories/{{ category.id }}/delete" method="post" class="d-inline m-0" data-confirm="Удалить категорию «{{ category.name }}»?">
                                     <input type="hidden" name="_token" value="{{ csrf_token }}">
                                     <button type="submit" class="icon-btn danger" title="Удалить" aria-label="Удалить «{{ category.name }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
                                 </form>

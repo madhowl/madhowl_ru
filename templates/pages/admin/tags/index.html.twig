@@ -32,7 +32,7 @@
                         <td class="text-end">
                             <div class="row-actions">
                                 <a href="/admin/tags/{{ tag.id }}/edit" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ tag.name }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
-                                <form action="/admin/tags/{{ tag.id }}/delete" method="post" class="d-inline m-0" onsubmit="return confirm('Удалить тег «{{ tag.name|e('js') }}»?');">
+                                <form action="/admin/tags/{{ tag.id }}/delete" method="post" class="d-inline m-0" data-confirm="Удалить тег «{{ tag.name }}»?">
                                     <input type="hidden" name="_token" value="{{ csrf_token }}">
                                     <button type="submit" class="icon-btn danger" title="Удалить" aria-label="Удалить «{{ tag.name }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
                                 </form>
