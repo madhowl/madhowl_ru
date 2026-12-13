@@ -22,6 +22,7 @@
 ## Карта документации
 
 - [Архитектура](architecture.md) — слои приложения, DI, поток запроса, маршруты.
+- [Установка](installation.md) — веб-мастер `/install` и CLI для shared-хостинга, демо-контент.
 - [База данных и модели](database.md) — Eloquent, Capsule, схема, SQLite, модели, отношения.
 - [Пагинация](pagination.md) — DTO `Page`, presenter, интеграция с Twig.
 - [Авторизация](auth.md) — вход, сессии, CSRF, ограничение попыток.
@@ -33,6 +34,8 @@
 - [Разработка](development.md) — установка, команды, проверки, gitflow.
 
 ## Быстрый старт
+
+Для локальной разработки:
 
 ```bash
 composer install
@@ -46,6 +49,8 @@ php bin/db-init.php --driver=sqlite --database=/storage/database.sqlite --fresh 
 php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 php -S localhost:8000 -t public public/router.php
 ```
+
+Для установки на хостинг с Beget используйте `install/install.php` или `/install` — см. [installation.md](installation.md).
 
 Минимальный `.env`:
 
@@ -91,12 +96,14 @@ src/
 │   ├── Flash.php              # flash-сообщения
 │   └── Pagination/            # DTO Page и PaginationPresenter
 ├── Security/                  # RedirectValidator, PasswordPolicy
+├── Install/                   # мастер установки: схемы, .env, демо-контент
 ├── Http/Middleware/           # AuthMiddleware, CsrfMiddleware
 ├── Models/                    # Eloquent-модели
 ├── Repositories/              # доступ к данным
 ├── Services/                  # бизнес-логика
 └── Views/                     # обёртки над Twig
-bin/                           # db-init.php, create-user.php, sanitize-content.php
+bin/                           # db-init.php, create-user.php, install-key.php, sanitize-content.php
+install/                       # веб-мастер /install и CLI-сценарий
 config/                        # site.php
 templates/                     # Twig-шаблоны
 sql/                           # схема и сиды

@@ -12,6 +12,14 @@ use Whoops\Handler\PrettyPageHandler;
 use Whoops\Run;
 
 /** @var \League\Route\Router $router */
+$requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+
+if (is_string($requestPath) && ($requestPath === '/install' || str_starts_with($requestPath, '/install/'))) {
+    define('INSTALL_VIA_ROUTER', true);
+    require __DIR__ . '/../install/install.php';
+    exit;
+}
+
 $router = require __DIR__ . '/../src/bootstrap.php';
 
 $debug = ($_ENV['APP_DEBUG'] ?? $_SERVER['APP_DEBUG'] ?? 'false') === 'true';

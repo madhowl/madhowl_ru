@@ -96,6 +96,17 @@ php bin/sanitize-content.php --apply     # перезаписать статьи
 - В `public/uploads/` и `public/images/` лежат `.htaccess`, которые отключают листинг и исполнение PHP/PHAR.
   Это дополнение к проверкам приложения, а не замена им.
 
+## Установщик
+
+- Веб-мастер доступен только по HTTPS (исключение — `localhost`/`127.0.0.1`).
+- Вход защищён ключом `storage/install.key`: файл создаётся вручную или командой `php bin/install-key.php`,
+  веб-установщик не создаёт его сам. Сравнение — `hash_equals()`.
+- Установщик использует отдельную сессию `mvc_install` с CSRF-токеном и собственным cookie.
+- `install/.htaccess` запрещает прямой доступ к файлам каталога; вход только через `/install`.
+- После успешной установки создаётся `storage/installed.lock`, а ключ удаляется. Повторный запуск мастера
+  блокируется, пока lock-файл существует.
+- После установки удалите каталог `install/` с сервера.
+
 ## Веб-сервер и файлы проекта
 
 Поддерживаются два варианта docroot:
@@ -115,14 +126,15 @@ php bin/sanitize-content.php --apply     # перезаписать статьи
 
 ## Чек-лист развёртывания
 
-1. `APP_DEBUG=false`, `APP_URL` с `https://`.
-2. `TRUST_PROXY=0`, если нет доверенного прокси.
-3. `SESSION_SECURE=auto` (или `1` при HTTPS).
-4. `HSTS_MAX_AGE=31536000` после проверки HTTPS.
-5. `chmod 600 .env`; каталоги `storage/cache/`, `storage/logs/`, `public/images/posts/`,
+1. Пройти мастер `/install` или `php install/install.php`, затем удалить каталог `install/`.
+2. `APP_DEBUG=false`, `APP_URL` с `https://`.
+3. `TRUST_PROXY=0`, если нет доверенного прокси.
+4. `SESSION_SECURE=auto` (или `1` при HTTPS).
+5. `HSTS_MAX_AGE=31536000` после проверки HTTPS.
+6. `chmod 600 .env`; каталоги `storage/cache/`, `storage/logs/`, `public/images/posts/`,
    `public/uploads/editor/` доступны на запись.
-6. Веб-сервер отдаёт статику напрямую и не исполняет файлы из `public/uploads/`.
-7. Проверить `curl -I https://example.com/`: CSP, `X-Content-Type-Options`, `Referrer-Policy`,
+7. Веб-сервер отдаёт статику напрямую и не исполняет файлы из `public/uploads/`.
+8. Проверить `curl -I https://example.com/`: CSP, `X-Content-Type-Options`, `Referrer-Policy`,
    `Permissions-Policy` и (при HTTPS) HSTS.
-8. Создать администратора с паролем по политике: `php bin/create-user.php --email=…`.
-9. Прогнать `composer check` и `php bin/sanitize-content.php --dry-run` на копии боевой БД.
+9. Создать администратора с паролем по политике: `php bin/create-user.php --email=…`.
+10. Прогнать `composer check` и `php bin/sanitize-content.php --dry-run` на копии боевой БД.

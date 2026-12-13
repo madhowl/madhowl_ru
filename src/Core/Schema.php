@@ -18,6 +18,14 @@ final class Schema
         'users',
     ];
 
+    /**
+     * @return list<string>
+     */
+    public static function tables(): array
+    {
+        return self::TABLES;
+    }
+
     public static function create(Capsule $capsule, bool $fresh = false): void
     {
         $schema = $capsule->getConnection()->getSchemaBuilder();

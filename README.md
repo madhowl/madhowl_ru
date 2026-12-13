@@ -15,6 +15,7 @@
 - закрытая авторизация без регистрации, CSRF, throttling попыток входа и сильная парольная политика;
 - CSP с nonce, HSTS, санитизация HTML статей и защита каталогов загрузок;
 - админка `/admin`: дашборд, статьи, категории, теги, загрузка обложек;
+- пошаговый установщик для shared-хостинга: `/install`, CLI, демо-контент;
 - MySQL 8 и SQLite как полноценные варианты БД;
 - PHPUnit-тесты и PHPStan.
 
@@ -35,6 +36,9 @@ php -S localhost:8000 -t public public/router.php
 
 Откройте `http://localhost:8000/`, `http://localhost:8000/blog` и `http://localhost:8000/login`.
 
+Для установки на shared-хостинг (Beget) подготовьте `storage/install.key` командой `php bin/install-key.php`
+и откройте `/install` либо запустите `php install/install.php` — см. [docs/installation.md](docs/installation.md).
+
 Для MySQL укажите в `.env` параметры подключения (они уже есть в `.env.example`), выполните
 `php bin/db-init.php --driver=mysql` и импортируйте сид через `mysql < sql/seed_....sql`.
 
@@ -51,6 +55,7 @@ composer check
 Полная документация — в каталоге [`docs/`](docs/README.md):
 
 - [Архитектура](docs/architecture.md);
+- [Установка](docs/installation.md);
 - [База данных](docs/database.md);
 - [Пагинация](docs/pagination.md);
 - [Авторизация](docs/auth.md);

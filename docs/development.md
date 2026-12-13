@@ -8,6 +8,9 @@
 
 ## Установка
 
+Для локальной разработки удобнее команды ниже. Для shared-хостинга есть пошаговый мастер — см.
+[installation.md](installation.md).
+
 ```bash
 composer install
 cp .env.example .env
@@ -103,7 +106,7 @@ php -S localhost:8000 -t public public/router.php
 |------------------------------|---------------------------------------------------------------------------|
 | Установка зависимостей       | `composer install`                                                        |
 | Проверка `composer.json`     | `composer validate --no-check-publish`                                    |
-| Синтаксис PHP                | `find src public bin config tests -name '*.php' -exec php -l {} \;`       |
+| Синтаксис PHP                | `find src public bin install config tests -name '*.php' -exec php -l {} \;` |
 | Стиль кода                   | `composer cs` или `vendor/bin/php-cs-fixer fix`                           |
 | Проверка стиля без изменений | `composer cs:check` или `vendor/bin/php-cs-fixer fix --dry-run --diff`    |
 | Тесты                        | `composer test` или `vendor/bin/phpunit`                                  |
@@ -112,6 +115,8 @@ php -S localhost:8000 -t public public/router.php
 | Инициализация SQLite         | `php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --fresh` |
 | Демо-данные                  | `php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --seed=sql/seed_blog_data_deepseek.sql` |
 | Первый администратор         | `php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'` |
+| Ключ установщика             | `php bin/install-key.php`                                                 |
+| Мастер установки             | `php install/install.php`                                                 |
 | Аудит HTML статей            | `php bin/sanitize-content.php --dry-run`                                  |
 | Очистка HTML статей          | `php bin/sanitize-content.php --apply`                                    |
 | Пересборка автозагрузки      | `composer dump-autoload`                                                  |
@@ -237,8 +242,8 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/blog.sqlite php -S localhost:8000 -t publi
 - В форме статьи TinyMCE 8 загружается локально из `/assets/vendors/tinymce/` (без CDN); выбор обложки и вставка
   изображений работают через модалку медиатеки.
 
-Подробнее: [Авторизация](auth.md), [Админка](admin.md), [RSS](rss.md), [Подсветка кода](code-highlighting.md),
-[Безопасность](security.md).
+Подробнее: [Установка](installation.md), [Авторизация](auth.md), [Админка](admin.md), [RSS](rss.md),
+[Подсветка кода](code-highlighting.md), [Безопасность](security.md).
 
 ## Gitflow
 

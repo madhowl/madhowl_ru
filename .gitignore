@@ -1,13 +1,17 @@
 /vendor/
 .idea/
 .env
+/.env.backup-*
 .php-cs-fixer.cache
 .phpunit.cache/
 /storage/*.sqlite
 /storage/*.sqlite-wal
 /storage/*.sqlite-shm
 /storage/cache/
+/storage/logs/
 /storage/sessions/
+/storage/install.key
+/storage/installed.lock
 /public/uploads/editor/*
 !/public/uploads/editor/.gitkeep
 opencode.json
