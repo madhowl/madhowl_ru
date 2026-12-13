@@ -1,0 +1,31 @@
+# Корневой .htaccess для варианта «docroot = корень проекта».
+# Если веб-корень указывает на public/, этот файл не используется.
+
+Options -Indexes
+DirectoryIndex public/index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Проверка домена и продление сертификата Let's Encrypt.
+    RewriteRule ^\.well-known/ - [L]
+
+    # Установщик доступен только через фронт-контроллер.
+    RewriteRule ^install/?$ public/index.php [QSA,L]
+
+    # Внутренняя отдача статики из public/.
+    RewriteRule ^(assets|images|uploads)/(.*)$ public/$1/$2 [L]
+
+    # Остальные запросы — в приложение.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ public/index.php [QSA,L]
+</IfModule>
+
+# Служебные файлы: секреты, зависимости, скрипты разработки.
+<FilesMatch "^(\.env.*|\.git.*|\.gitignore|\.php-cs-fixer.*|composer\.(json|lock|phar)|phpunit\.xml|phpstan\.neon|opencode\.json|make_covers\.php|todo\.md|AGENTS\.md|.*\.(sqlite|sqlite3|db))$">
+    Require all denied
+</FilesMatch>
+
+# Каталоги, которые не должны открываться напрямую.
+RedirectMatch 404 ^/(src|config|storage|sql|bin|docs|tests|vendor|\.git|\.idea)(/|$)
