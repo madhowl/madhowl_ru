@@ -63,24 +63,18 @@ final class ArticleRepository
             return 0;
         }
 
-        $query = Article::query();
+        $query = Article::query()->getConnection()->table('articles');
 
         if ($includeCoverPath) {
             $query->where(static function ($query) use ($path): void {
                 $query->where('cover_path', $path)
-                    ->orWhere('content', 'like', '%' . $path . '%');
+                    ->orWhereRaw('INSTR(content, ?) > 0', [$path]);
             });
         } else {
-            $query->where('content', 'like', '%' . $path . '%');
+            $query->whereRaw('INSTR(content, ?) > 0', [$path]);
         }
 
-        return $query
-            ->get(['id', 'cover_path', 'content'])
-            ->filter(static function (Article $article) use ($path, $includeCoverPath): bool {
-                return ($includeCoverPath && (string) ($article->cover_path ?? '') === $path)
-                    || str_contains((string) $article->content, $path);
-            })
-            ->count();
+        return (int) $query->count();
     }
 
     public function rewriteMediaPrefix(string $oldPrefix, string $newPrefix, bool $includeCoverPath): int
@@ -95,7 +89,9 @@ final class ArticleRepository
                 $affected = [];
 
                 if ($includeCoverPath) {
-                    $articles = $this->findByCoverPathPrefix($oldPrefix);
+                    $articles = Article::query()
+                        ->where('cover_path', 'like', $oldPrefix . '%')
+                        ->get();
 
                     foreach ($articles as $article) {
                         $coverPath = (string) $article->cover_path;
@@ -110,7 +106,9 @@ final class ArticleRepository
                     }
                 }
 
-                $articles = $this->findByContentFragment($oldPrefix);
+                $articles = Article::query()
+                    ->where('content', 'like', '%' . $oldPrefix . '%')
+                    ->get();
 
                 foreach ($articles as $article) {
                     $content = (string) $article->content;
@@ -370,26 +368,5 @@ final class ArticleRepository
     public function delete(Article $article): void
     {
         $article->delete();
-    }
-
-    /**
-     * @return Collection<int, Article>
-     */
-    private function findByCoverPathPrefix(string $prefix): Collection
-    {
-        return Article::query()
-            ->whereNotNull('cover_path')
-            ->where('cover_path', 'like', $prefix . '%')
-            ->get();
-    }
-
-    /**
-     * @return Collection<int, Article>
-     */
-    private function findByContentFragment(string $fragment): Collection
-    {
-        return Article::query()
-            ->where('content', 'like', '%' . $fragment . '%')
-            ->get();
     }
 }
