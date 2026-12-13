@@ -18,6 +18,7 @@ use App\Controllers\TagController;
 use App\Core\Csrf;
 use App\Core\Database;
 use App\Core\Flash;
+use App\Core\LoginThrottle;
 use App\Core\Pagination\PaginationPresenter;
 use App\Core\SecurityHeaders;
 use App\Core\Session;
@@ -86,7 +87,11 @@ $container->addShared(AuthService::class)
     ->addArguments([
         Session::class,
         UserRepository::class,
+        LoginThrottle::class,
     ]);
+
+$container->add(LoginThrottle::class)
+    ->addArgument($basePath . '/storage/cache/throttle');
 
 $container->add(CategoryService::class)
     ->addArgument(CategoryRepository::class);

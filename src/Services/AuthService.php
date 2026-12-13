@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Core\LoginThrottle;
+use App\Core\RequestContext;
 use App\Core\Session;
 use App\Models\User;
 use App\Repositories\UserRepository;
@@ -21,6 +23,7 @@ final class AuthService
     public function __construct(
         private readonly Session $session,
         private readonly UserRepository $userRepository,
+        private readonly LoginThrottle $loginThrottle,
     ) {}
 
     public function user(): ?User
@@ -54,14 +57,18 @@ final class AuthService
 
     public function attempt(string $email, string $password): bool
     {
-        if ($this->isLocked()) {
+        $email = strtolower(trim($email));
+        $ip = RequestContext::clientIp();
+
+        if ($this->isLocked($email)) {
             return false;
         }
 
-        $user = $this->userRepository->findByEmail(strtolower(trim($email)));
+        $user = $this->userRepository->findByEmail($email);
 
         if ($user === null || !password_verify($password, $user->password_hash)) {
             $this->recordFailure();
+            $this->loginThrottle->recordFailure($email, $ip);
 
             return false;
         }
@@ -71,6 +78,7 @@ final class AuthService
             $this->userRepository->save($user);
         }
 
+        $this->loginThrottle->clear($email, $ip);
         $this->login($user);
 
         return true;
@@ -94,12 +102,38 @@ final class AuthService
         $this->resolved = true;
     }
 
-    public function isLocked(): bool
+    public function isLocked(?string $email = null): bool
+    {
+        $attempts = $this->recentSessionAttempts();
+
+        if (count($attempts) >= self::MAX_ATTEMPTS) {
+            return true;
+        }
+
+        return $this->loginThrottle->isBlocked((string) $email, RequestContext::clientIp());
+    }
+
+    public function retryAfter(?string $email = null): int
+    {
+        $retryAfter = 0;
+        $attempts = $this->recentSessionAttempts();
+
+        if (count($attempts) >= self::MAX_ATTEMPTS) {
+            $retryAfter = max(1, $attempts[0] + self::LOCK_SECONDS - time());
+        }
+
+        return max($retryAfter, $this->loginThrottle->retryAfter((string) $email, RequestContext::clientIp()));
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function recentSessionAttempts(): array
     {
         $attempts = $this->session->get(self::ATTEMPTS_KEY, []);
 
-        if (!is_array($attempts) || $attempts === []) {
-            return false;
+        if (!is_array($attempts)) {
+            return [];
         }
 
         $attempts = array_values(array_filter(
@@ -110,7 +144,7 @@ final class AuthService
 
         $this->session->put(self::ATTEMPTS_KEY, $attempts);
 
-        return count($attempts) >= self::MAX_ATTEMPTS;
+        return $attempts;
     }
 
     private function recordFailure(): void
