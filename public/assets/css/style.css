@@ -1261,16 +1261,12 @@ a.category-badge:hover {
 
 /* ===== СОДЕРЖАНИЕ СТАТЬИ ===== */
 .article-toc-card {
-    position: sticky;
-    top: 6.5rem;
-    max-height: calc(100vh - 8rem);
-    overflow-y: auto;
-    padding: 1.25rem;
+    padding: 1.5rem;
+    margin-bottom: 2rem;
     border: 2px solid var(--border);
     border-radius: var(--radius);
     background-color: var(--bg-surface);
     box-shadow: 4px 4px 0 var(--shadow);
-    scrollbar-width: thin;
 }
 
 .article-toc-title {
