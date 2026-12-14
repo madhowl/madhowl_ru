@@ -13,6 +13,7 @@ use App\Controllers\CategoryController;
 use App\Controllers\HomeController;
 use App\Controllers\PostController;
 use App\Controllers\RssController;
+use App\Controllers\SearchController;
 use App\Controllers\SitemapController;
 use App\Controllers\TagController;
 use App\Core\Csrf;
@@ -35,6 +36,7 @@ use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
 use App\Services\MediaReferenceService;
+use App\Services\SearchService;
 use App\Services\SeoService;
 use App\Views\FrontView;
 use Dotenv\Dotenv;
@@ -97,6 +99,8 @@ $container->add(CategoryService::class)
     ->addArgument(CategoryRepository::class);
 
 $container->add(ContentSanitizer::class);
+
+$container->add(SearchService::class);
 
 $container->add(SeoService::class)
     ->addArgument($siteConfig);
@@ -192,6 +196,17 @@ $container->add(BlogController::class)
     ->addArguments([
         ArticleRepository::class,
         PaginationPresenter::class,
+        CategoryService::class,
+        TagRepository::class,
+        FrontView::class,
+        SeoService::class,
+    ]);
+
+$container->add(SearchController::class)
+    ->addArguments([
+        ArticleRepository::class,
+        PaginationPresenter::class,
+        SearchService::class,
         CategoryService::class,
         TagRepository::class,
         FrontView::class,
@@ -313,6 +328,7 @@ $router->setStrategy($strategy);
 $router->get('/', [HomeController::class, 'index']);
 $router->get('/coming-soon', [HomeController::class, 'comingSoon']);
 $router->get('/blog', [BlogController::class, 'index']);
+$router->get('/search', [SearchController::class, 'index']);
 $router->get('/sitemap.xml', [SitemapController::class, 'sitemap']);
 $router->get('/robots.txt', [SitemapController::class, 'robots']);
 $router->get('/post/{slug:[a-z0-9\-]+}', [PostController::class, 'show']);

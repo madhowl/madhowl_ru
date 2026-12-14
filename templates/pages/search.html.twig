@@ -1,0 +1,71 @@
+{% extends 'layouts/base.html.twig' %}
+
+{% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
+{% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, follow">{% endblock %}
+
+{% block content %}
+    <main class="container my-5">
+        {% include 'partials/breadcrumbs.html.twig' with {
+            items: breadcrumbs
+        } only %}
+
+        <div class="page-header">
+            <h1>Поиск</h1>
+            <p>Ищем по заголовкам, описаниям и тексту опубликованных статей.</p>
+        </div>
+
+        <div class="row">
+            <div class="col-lg-8">
+                <form class="search-form" action="/search" method="get" role="search">
+                    <label class="visually-hidden" for="search-page-input">Поисковый запрос</label>
+                    <input id="search-page-input" class="form-control-custom" type="search" name="q"
+                           value="{{ search_query }}" placeholder="Например: Eloquent"
+                           minlength="{{ min_length }}" maxlength="100" autocomplete="off" autofocus>
+                    <button class="btn-search" type="submit">
+                        <i class="bi bi-search"></i> Найти
+                    </button>
+                </form>
+
+                {% if is_search %}
+                    <p class="search-summary">
+                        {% if total > 0 %}
+                            Найдено статей: <strong>{{ total }}</strong>
+                            {% if search_query is not empty %}по запросу «{{ search_query }}»{% endif %}
+                        {% else %}
+                            По запросу «{{ search_query }}» ничего не найдено.
+                        {% endif %}
+                    </p>
+
+                    {% for result in results %}
+                        {% include 'partials/search-result.html.twig' with {
+                            post: result.post,
+                            snippet: result.snippet
+                        } only %}
+                    {% else %}
+                        <div class="search-empty">
+                            <p>Попробуйте другой запрос или загляните в <a href="/blog">блог</a>.</p>
+                            <p class="text-muted">Поиск не учитывает черновики и статьи с будущей датой публикации.</p>
+                        </div>
+                    {% endfor %}
+
+                    {% include 'partials/pagination.html.twig' with {pagination: pagination} only %}
+                {% elseif search_query is not empty %}
+                    <p class="search-summary text-muted">
+                        Введите минимум {{ min_length }} символа, чтобы начать поиск.
+                    </p>
+                {% else %}
+                    <p class="search-summary text-muted">
+                        Введите запрос — например, название технологии или тему статьи.
+                    </p>
+                {% endif %}
+            </div>
+
+            <div class="col-lg-4">
+                {% include 'partials/sidebar-categories.html.twig' with {categories: sidebar_categories} only %}
+                {% include 'partials/sidebar-author.html.twig' %}
+                {% include 'partials/sidebar-tags.html.twig' with {tags: tags} only %}
+            </div>
+        </div>
+    </main>
+{% endblock %}

@@ -34,6 +34,12 @@
             </ul>
 
             <div class="d-flex align-items-center gap-3">
+                <form class="nav-search" action="/search" method="get" role="search">
+                    <label class="visually-hidden" for="nav-search-input">Поиск по сайту</label>
+                    <input id="nav-search-input" type="search" name="q" value="{{ search_query }}"
+                           placeholder="Поиск" minlength="2" maxlength="100" autocomplete="off">
+                    <button type="submit" aria-label="Найти"><i class="bi bi-search"></i></button>
+                </form>
                 {% for social in socials %}
                     <a href="{{ social.url }}" class="nav-social" aria-label="{{ social.label }}"><i
                                 class="bi {{ social.icon }}"></i></a>
