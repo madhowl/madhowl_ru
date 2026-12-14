@@ -187,6 +187,67 @@ final class ArticleRepositoryTest extends TestCase
         );
     }
 
+    public function testSearchMatchesTitleExcerptAndContentOnlyForPublished(): void
+    {
+        $titleMatch = $this->article('title-only', ArticleStatus::Published, Carbon::now()->subDays(3));
+        $titleMatch->title = 'Search basics';
+        $titleMatch->save();
+
+        $excerptMatch = $this->article('excerpt-only', ArticleStatus::Published, Carbon::now()->subDay());
+        $excerptMatch->title = 'Other article';
+        $excerptMatch->excerpt = 'How to search quickly';
+        $excerptMatch->save();
+
+        $contentMatch = $this->article('content-only', ArticleStatus::Published, Carbon::now()->subDays(2));
+        $contentMatch->title = 'Third article';
+        $contentMatch->content = '<p>Full search inside the text</p>';
+        $contentMatch->save();
+
+        $draft = $this->article('search-draft', ArticleStatus::Draft, null);
+        $draft->title = 'Search draft';
+        $draft->save();
+
+        $future = $this->article('search-future', ArticleStatus::Published, Carbon::now()->addDay());
+        $future->title = 'Search future';
+        $future->save();
+
+        $page = $this->repository->paginatePublishedBySearch('search');
+
+        self::assertSame(3, $page->total);
+        self::assertSame(
+            [$titleMatch->id, $excerptMatch->id, $contentMatch->id],
+            $page->items->pluck('id')->all()
+        );
+    }
+
+    public function testSearchIgnoresLikeWildcardsAndRequiresText(): void
+    {
+        $article = $this->article('wildcard', ArticleStatus::Published, Carbon::now()->subDay());
+        $article->title = 'Search wildcard';
+        $article->save();
+
+        foreach (['%', '_', '\\', '   ', ''] as $term) {
+            self::assertSame(0, $this->repository->paginatePublishedBySearch($term)->total, $term);
+        }
+    }
+
+    public function testSearchPaginatesResults(): void
+    {
+        for ($i = 1; $i <= 3; $i++) {
+            $article = $this->article('paged-' . $i, ArticleStatus::Published, Carbon::now()->subDays($i));
+            $article->title = 'Search page ' . $i;
+            $article->save();
+        }
+
+        $first = $this->repository->paginatePublishedBySearch('search', 1, 2);
+        $second = $this->repository->paginatePublishedBySearch('search', 2, 2);
+
+        self::assertSame(3, $first->total);
+        self::assertSame(2, $first->lastPage());
+        self::assertCount(2, $first->items);
+        self::assertCount(1, $second->items);
+    }
+
     private function article(string $slug, ArticleStatus $status, ?Carbon $publishedAt): Article
     {
         return Article::query()->create([

@@ -347,6 +347,45 @@ final class ArticleRepository
     }
 
     /**
+     * Ищет опубликованные статьи по заголовку, описанию и тексту.
+     *
+     * Символы LIKE (% и _) и обратный слэш вырезаются из запроса,
+     * чтобы пользователь не мог подменить шаблон поиска.
+     */
+    public function paginatePublishedBySearch(string $term, int $page = 1, int $perPage = 10): Page
+    {
+        $perPage = max(1, $perPage);
+        $term = $this->normalizeSearchTerm($term);
+
+        if ($term === '') {
+            return new Page(new Collection(), 0, $perPage, 1);
+        }
+
+        $like = '%' . $term . '%';
+
+        $baseQuery = Article::published()
+            ->where(static function ($query) use ($like): void {
+                $query->where('title', 'like', $like)
+                    ->orWhere('excerpt', 'like', $like)
+                    ->orWhere('content', 'like', $like);
+            });
+
+        $total = (clone $baseQuery)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, $page), $lastPage);
+
+        $items = $baseQuery
+            ->with(['author', 'categories'])
+            ->orderByRaw('CASE WHEN title LIKE ? THEN 0 ELSE 1 END', [$like])
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->forPage($page, $perPage)
+            ->get();
+
+        return new Page($items, $total, $perPage, $page);
+    }
+
+    /**
      * @param array<int, int>|null $categoryIds
      * @param array<int, int>|null $tagIds
      */
@@ -368,5 +407,13 @@ final class ArticleRepository
     public function delete(Article $article): void
     {
         $article->delete();
+    }
+
+    private function normalizeSearchTerm(string $term): string
+    {
+        $term = (string) preg_replace('/[%_\\\\]+/u', ' ', $term);
+        $term = (string) preg_replace('/\s+/u', ' ', $term);
+
+        return trim($term);
     }
 }

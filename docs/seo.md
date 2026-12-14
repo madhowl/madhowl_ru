@@ -31,6 +31,9 @@ Open Graph/Twitter-теги и JSON-LD, а шаблон `templates/layouts/base.
 Страницы без `page_meta` (404 и ошибки) выводят базовое описание сайта и закрываются
 `<meta name="robots" content="noindex">`.
 
+Страница поиска `/search` получает `page_meta`, но дополнительно переопределяет блок `robots`
+в `base.html.twig` на `noindex, follow`; в `sitemap.xml` она не входит.
+
 ## Canonical и абсолютные URL
 
 `SeoService::canonical()` строит адрес так:

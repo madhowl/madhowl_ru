@@ -39,7 +39,7 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
 
-{% include 'partials/nav.html.twig' with {active_nav: active_nav|default('')} only %}
+{% include 'partials/nav.html.twig' with {active_nav: active_nav|default(''), search_query: search_query|default('')} only %}
 {% include 'partials/flash.html.twig' %}
 
 {% block content %}{% endblock %}
