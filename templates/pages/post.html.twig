@@ -102,6 +102,11 @@
                     </footer>
                 </article>
 
+                {% include 'partials/post-navigation.html.twig' with {
+                    previous_post: previous_post,
+                    next_post: next_post
+                } only %}
+
                 {% include 'partials/related-posts.html.twig' with {posts: related_posts} only %}
             </div>
 

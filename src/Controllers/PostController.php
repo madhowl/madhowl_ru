@@ -51,6 +51,9 @@ final class PostController extends AbstractFrontController
         $relatedPosts = $this->articleRepository->findRelatedPublished((int) $article->id, $categoryIds, 3);
         $this->categoryService->attachCategoryDataToArticles($relatedPosts);
 
+        $previousPost = $this->articleRepository->findPreviousPublished($article);
+        $nextPost = $this->articleRepository->findNextPublished($article);
+
         $breadcrumbs = [
             ['label' => 'Главная', 'url' => '/'],
             ['label' => 'Блог', 'url' => '/blog'],
@@ -72,6 +75,8 @@ final class PostController extends AbstractFrontController
             'page_meta' => $this->seoService->forArticle($request, $article, $breadcrumbs),
             'post' => $article,
             'related_posts' => $relatedPosts,
+            'previous_post' => $previousPost,
+            'next_post' => $nextPost,
             'share_url' => (string) $request->getUri()->withQuery(''),
             'breadcrumbs' => $breadcrumbs,
             'active_nav' => 'blog',
