@@ -244,8 +244,8 @@ $container->add(MediaReferenceService::class)
 - `SearchController` — поиск по опубликованным статьям, форма, сниппеты и `noindex` на странице
   результатов.
 - `PostController` — страница статьи: публикация по slug, хлебные крошки, похожие статьи
-  (`ArticleRepository::findRelatedPublished()` по категориям), абсолютный URL для шаринга и схема
-  `Article`.
+  (`ArticleRepository::findRelatedPublished()` по категориям), ссылки на предыдущую и следующую статьи
+  (`findPreviousPublished()`/`findNextPublished()`), абсолютный URL для шаринга и схема `Article`.
 - `SitemapController` — XML-карта сайта и `robots.txt`.
 - `AuthController` — вход/выход, безопасный `redirect` (`RedirectValidator`), блокировка после 5 неудачных попыток,
   ответ `429` с `Retry-After`.

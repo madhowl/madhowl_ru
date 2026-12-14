@@ -342,7 +342,7 @@ $category->delete();
 
 | Репозиторий          | Основные методы                                                                                                                      |
 |----------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `ArticleRepository`  | `findById`, `findPublishedBySlug`, `findLatestPublished`, `findRelatedPublished`, `paginatePublished`, `paginatePublishedByCategoryIds`, `countPublished`, `countByCoverPath`, `countByMediaPath`, `rewriteMediaPrefix`, `save`, `delete` |
+| `ArticleRepository`  | `findById`, `findPublishedBySlug`, `findLatestPublished`, `findRelatedPublished`, `findPreviousPublished`, `findNextPublished`, `paginatePublished`, `paginatePublishedByCategoryIds`, `countPublished`, `countByCoverPath`, `countByMediaPath`, `rewriteMediaPrefix`, `save`, `delete` |
 | `CategoryRepository` | `findById`, `findBySlug`, `findByPath`, `findAll`, `getTree`, `findSubtreeById`, `getAncestors`, `findByArticleId`, `save`, `delete` |
 | `TagRepository`      | `findById`, `findBySlug`, `findAll`, `findByArticleId`, `save`, `delete`                                                             |
 | `UserRepository`     | `findById`, `findByEmail`, `save`, `delete`                                                                                          |
@@ -350,6 +350,10 @@ $category->delete();
 `ArticleRepository::findRelatedPublished(int $articleId, array $categoryIds, int $limit = 3)` выбирает только
 опубликованные статьи (`published()`), исключает текущую и сортирует по `published_at`/`id`. Если у статьи есть
 категории, выборка ограничивается ими; без категорий возвращаются последние опубликованные материалы.
+
+`ArticleRepository::findPreviousPublished()` и `findNextPublished()` возвращают соседей статьи в публичной ленте:
+предыдущая — более старая, следующая — более новая. Учитываются только опубликованные статьи; при совпадении
+`published_at` порядок определяется по `id`, а статьи с `published_at = NULL` считаются самыми старыми.
 
 Репозитории не содержат SQL вручную — только Eloquent-запросы. Подробнее о постраничной
 выборке: [Пагинация](pagination.md).
