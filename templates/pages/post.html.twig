@@ -19,14 +19,7 @@
         } only %}
 
         <div class="row">
-            <aside class="col-xl-3 d-none d-xl-block">
-                <div class="article-toc-card" data-article-toc-container hidden>
-                    <p class="article-toc-title">Содержание</p>
-                    <nav class="article-toc" data-article-toc aria-label="Содержание статьи"></nav>
-                </div>
-            </aside>
-
-            <div class="col-lg-8 col-xl-6">
+            <div class="col-lg-8">
                 <article class="post-card post-article">
                     <header class="post-header">
                         <div class="post-kicker">
@@ -67,7 +60,7 @@
                         </figure>
                     {% endif %}
 
-                    <details class="article-toc-mobile d-xl-none" data-article-toc-container hidden>
+                    <details class="article-toc-mobile d-lg-none" data-article-toc-container hidden>
                         <summary><i class="bi bi-list-nested"></i> Содержание статьи</summary>
                         <nav class="article-toc" data-article-toc aria-label="Содержание статьи"></nav>
                     </details>
@@ -112,7 +105,12 @@
                 {% include 'partials/related-posts.html.twig' with {posts: related_posts} only %}
             </div>
 
-            <div class="col-lg-4 col-xl-3">
+            <div class="col-lg-4">
+                <div class="article-toc-card" data-article-toc-container hidden>
+                    <p class="article-toc-title">Содержание</p>
+                    <nav class="article-toc" data-article-toc aria-label="Содержание статьи"></nav>
+                </div>
+
                 {% include 'partials/sidebar-categories.html.twig' with {categories: sidebar_categories} only %}
                 {% include 'partials/sidebar-author.html.twig' %}
                 {% include 'partials/sidebar-tags.html.twig' with {tags: tags} only %}
