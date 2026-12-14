@@ -248,6 +248,48 @@ final class ArticleRepositoryTest extends TestCase
         self::assertCount(1, $second->items);
     }
 
+    public function testAdjacentPublishedArticlesSkipDraftsArchivedAndFuture(): void
+    {
+        $older = $this->article('older', ArticleStatus::Published, Carbon::now()->subDays(3));
+        $current = $this->article('current', ArticleStatus::Published, Carbon::now()->subDays(2));
+        $newer = $this->article('newer', ArticleStatus::Published, Carbon::now()->subDay());
+
+        $this->article('draft-neighbour', ArticleStatus::Draft, Carbon::now()->subHours(6));
+        $this->article('archived-neighbour', ArticleStatus::Archived, Carbon::now()->subHours(5));
+        $this->article('future-neighbour', ArticleStatus::Published, Carbon::now()->addDay());
+
+        self::assertSame($older->id, $this->repository->findPreviousPublished($current)?->id);
+        self::assertSame($newer->id, $this->repository->findNextPublished($current)?->id);
+        self::assertNull($this->repository->findPreviousPublished($older));
+        self::assertNull($this->repository->findNextPublished($newer));
+    }
+
+    public function testAdjacentArticlesUseIdWhenPublishedAtIsEqual(): void
+    {
+        $publishedAt = Carbon::now()->subDay()->startOfMinute();
+        $first = $this->article('same-time-1', ArticleStatus::Published, $publishedAt);
+        $second = $this->article('same-time-2', ArticleStatus::Published, $publishedAt);
+        $third = $this->article('same-time-3', ArticleStatus::Published, $publishedAt);
+
+        self::assertSame($third->id, $this->repository->findNextPublished($second)?->id);
+        self::assertSame($first->id, $this->repository->findPreviousPublished($second)?->id);
+        self::assertNull($this->repository->findNextPublished($third));
+        self::assertNull($this->repository->findPreviousPublished($first));
+    }
+
+    public function testAdjacentArticlesTreatMissingPublishedAtAsOldest(): void
+    {
+        $dated = $this->article('dated', ArticleStatus::Published, Carbon::now()->subDay());
+        $nullOlder = $this->article('null-older', ArticleStatus::Published, null);
+        $nullNewer = $this->article('null-newer', ArticleStatus::Published, null);
+
+        self::assertSame($nullNewer->id, $this->repository->findPreviousPublished($dated)?->id);
+        self::assertSame($dated->id, $this->repository->findNextPublished($nullNewer)?->id);
+        self::assertSame($nullOlder->id, $this->repository->findPreviousPublished($nullNewer)?->id);
+        self::assertSame($nullNewer->id, $this->repository->findNextPublished($nullOlder)?->id);
+        self::assertNull($this->repository->findPreviousPublished($nullOlder));
+    }
+
     private function article(string $slug, ArticleStatus $status, ?Carbon $publishedAt): Article
     {
         return Article::query()->create([

@@ -177,6 +177,77 @@ final class ArticleRepository
     }
 
     /**
+     * Предыдущая в ленте статья — более старая, чем указанная.
+     *
+     * Статьи без `published_at` считаются самыми старыми и идут после датированных;
+     * внутри одной даты порядок определяется по `id`.
+     */
+    public function findPreviousPublished(Article $article): ?Article
+    {
+        $query = Article::published();
+
+        if ($article->published_at === null) {
+            return $query
+                ->where('published_at', null)
+                ->where('id', '<', (int) $article->id)
+                ->latest('id')
+                ->first();
+        }
+
+        return $query
+            ->where(static function ($query) use ($article): void {
+                $query->where('published_at', null)
+                    ->orWhere('published_at', '<', $article->published_at)
+                    ->orWhere(static function ($query) use ($article): void {
+                        $query->where('published_at', '=', $article->published_at)
+                            ->where('id', '<', (int) $article->id);
+                    });
+            })
+            ->latest('published_at')
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * Следующая в ленте статья — более новая, чем указанная.
+     */
+    public function findNextPublished(Article $article): ?Article
+    {
+        $query = Article::published();
+
+        if ($article->published_at === null) {
+            $next = $query
+                ->where('published_at', null)
+                ->where('id', '>', (int) $article->id)
+                ->oldest('id')
+                ->first();
+
+            if ($next !== null) {
+                return $next;
+            }
+
+            return Article::published()
+                ->where('published_at', '!=', null)
+                ->oldest('published_at')
+                ->oldest('id')
+                ->first();
+        }
+
+        return $query
+            ->where('published_at', '!=', null)
+            ->where(static function ($query) use ($article): void {
+                $query->where('published_at', '>', $article->published_at)
+                    ->orWhere(static function ($query) use ($article): void {
+                        $query->where('published_at', '=', $article->published_at)
+                            ->where('id', '>', (int) $article->id);
+                    });
+            })
+            ->oldest('published_at')
+            ->oldest('id')
+            ->first();
+    }
+
+    /**
      * @return Collection<int, Article>
      */
     public function findLatestForAdmin(int $limit = 5): Collection
