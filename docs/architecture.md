@@ -92,6 +92,7 @@ graph TD
 | `GET` | `/`                               | `HomeController::index`               | Главная: hero, свежие статьи, рубрики, автор и теги            |
 | `GET` | `/coming-soon`                    | `HomeController::comingSoon`          | Страница-заглушка                                              |
 | `GET` | `/blog`                           | `BlogController::index`               | Список опубликованных статей с пагинацией                      |
+| `GET` | `/search`                         | `SearchController::index`             | Поиск по опубликованным статьям (`title`, `excerpt`, `content`) |
 | `GET` | `/sitemap.xml`                    | `SitemapController::sitemap`          | XML-карта сайта: страницы, статьи, категории, теги             |
 | `GET` | `/robots.txt`                     | `SitemapController::robots`           | Правила обхода и ссылка на карту сайта                         |
 | `GET` | `/post/{slug}`                    | `PostController::show`                | Детальная страница статьи                                      |
@@ -228,6 +229,8 @@ $container->add(MediaReferenceService::class)
 - `MediaManagerService` — файловые операции медиатеки: список, папки до 5 уровней, загрузка, удаление, переименование
   и перемещение с проверкой путей и символических ссылок.
 - `MediaReferenceService` — подсчёт использования файла в статьях и перезапись префиксов ссылок при операциях с папками.
+- `SearchService` — сниппет результата поиска: `before`/`match`/`after`, подсветка без `|raw`,
+  обрезка по границе слова.
 
 ## Каталог `src/Controllers`
 
@@ -238,6 +241,8 @@ $container->add(MediaReferenceService::class)
   `/coming-soon` и редирект `/dashboard`.
 - `BlogController`, `CategoryController`, `TagController` — публичные ленты, пагинация и `page_meta`
   для SEO.
+- `SearchController` — поиск по опубликованным статьям, форма, сниппеты и `noindex` на странице
+  результатов.
 - `PostController` — страница статьи: публикация по slug, хлебные крошки, похожие статьи
   (`ArticleRepository::findRelatedPublished()` по категориям), абсолютный URL для шаринга и схема
   `Article`.

@@ -29,6 +29,7 @@
 - [Безопасность](security.md) — CSP/HSTS, санитизация HTML, throttling, загрузки и чек-лист развёртывания.
 - [Админка](admin.md) — дашборд, статьи, категории, теги, обложки.
 - [RSS](rss.md) — HTML-страница и XML-лента.
+- [Поиск](search.md) — `/search`, сниппеты, подсветка и ограничение SQLite.
 - [SEO и метаданные](seo.md) — canonical, Open Graph, JSON-LD, sitemap и robots.
 - [Подсветка кода](code-highlighting.md) — локальный Prism, номера строк, копирование и код-блоки TinyMCE.
 - [Разработка](development.md) — установка, команды, проверки, gitflow.
