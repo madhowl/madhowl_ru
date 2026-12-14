@@ -37,7 +37,7 @@
     "phpstan/phpstan": "^2.1"
   },
   "scripts": {
-    "lint": "find src public bin config tests -name '*.php' -exec php -l {} \\;",
+    "lint": "find src public bin install config tests -name '*.php' -exec php -l {} \\;",
     "cs": "vendor/bin/php-cs-fixer fix",
     "cs:check": "vendor/bin/php-cs-fixer fix --dry-run --diff",
     "test": "vendor/bin/phpunit",
