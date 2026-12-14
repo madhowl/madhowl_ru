@@ -74,7 +74,10 @@ final class InstallSession
 
     public function authorize(): void
     {
-        session_regenerate_id(true);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+
         $_SESSION[self::AUTHORIZED_KEY] = true;
         $_SESSION[self::CSRF_KEY] = bin2hex(random_bytes(32));
     }
@@ -105,7 +108,11 @@ final class InstallSession
     public function clear(): void
     {
         $_SESSION = [];
-        session_destroy();
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
+
         $this->started = false;
     }
 }
