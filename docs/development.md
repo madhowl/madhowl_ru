@@ -235,7 +235,8 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/blog.sqlite php -S localhost:8000 -t publi
 - Неавторизованный `GET /admin` → 302 на `/login?redirect=%2Fadmin`.
 - `POST` без `_token` → 403.
 - Вход, выход, CRUD статей/категорий/тегов и загрузка обложки проверяются с включёнными cookies.
-- `GET /admin/media?scope=covers|editor&path=` — JSON-список файлов и папок; `POST /admin/media/upload` с заголовком
+- `GET /admin/media` — страница медиатеки; `GET /admin/media/items?scope=covers|editor&path=` — JSON-список файлов и
+  папок; `POST /admin/media/upload` с заголовком
   `X-CSRF-Token` — загрузка файла в текущую папку. Управление папками и удаление файлов используют
   `POST /admin/media/delete` и `/admin/media/folders*`. Каталоги `public/images/posts/` и `public/uploads/editor/`
   должны быть доступны на запись.
