@@ -8,12 +8,12 @@
         return;
     }
 
-    var modalEl = document.getElementById('mediaManagerModal');
+    var mediaRoot = document.querySelector('#mediaManagerModal [data-media-manager]');
     var baseUrl = form.getAttribute('data-tinymce-base') || '/assets/vendors/tinymce';
     var assetsBase = form.getAttribute('data-assets-base') || '';
     var hasPrism = typeof window.Prism !== 'undefined' && typeof window.Prism.languages === 'object';
-    var uploadUrl = modalEl ? modalEl.getAttribute('data-upload-url') : '/admin/media/upload';
-    var csrfToken = modalEl ? modalEl.getAttribute('data-csrf-token') : '';
+    var uploadUrl = mediaRoot ? mediaRoot.getAttribute('data-upload-url') : '/admin/media/upload';
+    var csrfToken = mediaRoot ? mediaRoot.getAttribute('data-csrf-token') : '';
 
     var codeSampleLanguages = [
         {text: 'HTML/XML', value: 'markup'},

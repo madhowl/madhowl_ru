@@ -77,8 +77,8 @@ graph TD
 7. Контроллер передаёт данные во `FrontView`, получает строку и оборачивает её в
    `Laminas\Diactoros\Response` через `responseWrapper()`. JSON-эндпоинты (медиатека) используют `json()`.
 8. `public/index.php` обрабатывает `HttpExceptionInterface` (404 — отдельная страница, остальные — `pages/error.html.twig`)
-   и `Throwable` (500 с логированием; в `APP_DEBUG=true` исключение уходит в Whoops). Для `/admin/media` ошибки
-   возвращаются в JSON.
+   и `Throwable` (500 с логированием; в `APP_DEBUG=true` исключение уходит в Whoops). Для JSON-эндпоинтов
+   `/admin/media/*` ошибки возвращаются в JSON.
 9. Ко всем ответам добавляются заголовки `Content-Security-Policy` (с nonce), `X-Content-Type-Options`,
    `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` и, при HTTPS, `Strict-Transport-Security`.
 10. `SapiEmitter` отправляет ответ клиенту.
@@ -112,7 +112,8 @@ graph TD
 | `GET` | `/admin/articles/{id}/edit`       | `Admin\ArticleController::edit`       | Редактирование статьи                                          |
 | `POST`| `/admin/articles/{id}`            | `Admin\ArticleController::update`     | Обновление статьи                                              |
 | `POST`| `/admin/articles/{id}/delete`     | `Admin\ArticleController::destroy`    | Удаление статьи                                                |
-| `GET` | `/admin/media`                    | `Admin\MediaController::index`        | JSON-список файлов и папок (`?scope=covers\|editor&path=`)     |
+| `GET` | `/admin/media`                    | `Admin\MediaController::index`        | Страница медиатеки                                             |
+| `GET` | `/admin/media/items`              | `Admin\MediaController::items`        | JSON-список файлов и папок (`?scope=covers\|editor&path=`)     |
 | `GET` | `/admin/media/folders`            | `Admin\MediaController::folders`      | JSON-дерево папок для перемещения                              |
 | `POST`| `/admin/media/upload`             | `Admin\MediaController::upload`       | JSON-загрузка изображения в текущую папку                      |
 | `POST`| `/admin/media/delete`             | `Admin\MediaController::deleteFile`   | JSON-удаление файла с проверкой ссылок                         |
@@ -253,6 +254,8 @@ $container->add(MediaReferenceService::class)
 - `AbstractAdminController` — общий контекст админки (`admin_user`, flash).
 - `Admin\DashboardController` — реальные счётчики, последние статьи, черновики, график публикаций за 14 дней.
 - `Admin\ArticleController` — CRUD статей, поиск/фильтры, категории/теги, загрузка обложки.
+- `Admin\MediaController` — страница медиатеки (`index`) и JSON-API (`items`, `upload`, `deleteFile`, операции с
+  папками) для страницы и модального окна в форме статьи.
 - `Admin\CategoryController` — CRUD категорий, защита от циклов.
 - `Admin\TagController` — CRUD тегов.
 

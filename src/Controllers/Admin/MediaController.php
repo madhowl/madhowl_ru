@@ -31,7 +31,16 @@ final class MediaController extends AbstractAdminController
         parent::__construct($authService, $flash, $frontView);
     }
 
-    public function index(ServerRequestInterface $request): ResponseInterface
+    public function index(): ResponseInterface
+    {
+        return $this->adminView('pages/admin/media/index.html.twig', [
+            'active_nav' => 'media',
+            'page_title' => 'Медиатека',
+            'page_subtitle' => 'Обложки статей и изображения из контента',
+        ]);
+    }
+
+    public function items(ServerRequestInterface $request): ResponseInterface
     {
         $query = $request->getQueryParams();
         $scope = is_string($query['scope'] ?? null) ? $query['scope'] : 'editor';

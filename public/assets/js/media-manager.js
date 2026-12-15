@@ -1,46 +1,50 @@
 (function () {
     'use strict';
 
-    var modalEl = document.getElementById('mediaManagerModal');
+    var root = document.querySelector('[data-media-manager]');
 
-    if (!modalEl || typeof bootstrap === 'undefined') {
+    if (!root) {
         return;
     }
 
+    var modalEl = root.closest('.modal');
+    var isModal = modalEl !== null;
     var VIEW_STORAGE_KEY = 'mediaManagerView';
-    var modal = bootstrap.Modal.getOrCreateInstance(modalEl);
-    var listUrl = modalEl.getAttribute('data-list-url') || '/admin/media';
-    var foldersUrl = modalEl.getAttribute('data-folders-url') || '/admin/media/folders';
-    var uploadUrl = modalEl.getAttribute('data-upload-url') || '/admin/media/upload';
-    var deleteUrl = modalEl.getAttribute('data-delete-url') || '/admin/media/delete';
-    var createFolderUrl = modalEl.getAttribute('data-create-folder-url') || '/admin/media/folders';
-    var deleteFolderUrl = modalEl.getAttribute('data-delete-folder-url') || '/admin/media/folders/delete';
-    var renameFolderUrl = modalEl.getAttribute('data-rename-folder-url') || '/admin/media/folders/rename';
-    var moveFolderUrl = modalEl.getAttribute('data-move-folder-url') || '/admin/media/folders/move';
-    var csrfToken = modalEl.getAttribute('data-csrf-token') || '';
-    var tabs = Array.prototype.slice.call(modalEl.querySelectorAll('.media-tab'));
-    var viewButtons = Array.prototype.slice.call(modalEl.querySelectorAll('.media-view-btn'));
-    var searchInput = document.getElementById('mediaSearch');
-    var uploadInput = document.getElementById('mediaUploadInput');
-    var dropzone = document.getElementById('mediaDropzone');
-    var grid = document.getElementById('mediaGrid');
-    var empty = document.getElementById('mediaEmpty');
-    var status = document.getElementById('mediaStatus');
-    var selection = document.getElementById('mediaSelection');
-    var selectBtn = document.getElementById('mediaSelectBtn');
-    var scopeHint = document.getElementById('mediaScopeHint');
-    var breadcrumbs = document.getElementById('mediaBreadcrumbs');
-    var newFolderBtn = document.getElementById('mediaNewFolderBtn');
-    var folderForm = document.getElementById('mediaFolderForm');
-    var folderFormTitle = document.getElementById('mediaFolderFormTitle');
-    var folderNameInput = document.getElementById('mediaFolderName');
-    var folderTargetSelect = document.getElementById('mediaFolderTarget');
-    var folderCancelBtn = document.getElementById('mediaFolderCancel');
+    var modal = isModal && typeof bootstrap !== 'undefined'
+        ? bootstrap.Modal.getOrCreateInstance(modalEl)
+        : null;
+    var listUrl = root.getAttribute('data-list-url') || '/admin/media/items';
+    var foldersUrl = root.getAttribute('data-folders-url') || '/admin/media/folders';
+    var uploadUrl = root.getAttribute('data-upload-url') || '/admin/media/upload';
+    var deleteUrl = root.getAttribute('data-delete-url') || '/admin/media/delete';
+    var createFolderUrl = root.getAttribute('data-create-folder-url') || '/admin/media/folders';
+    var deleteFolderUrl = root.getAttribute('data-delete-folder-url') || '/admin/media/folders/delete';
+    var renameFolderUrl = root.getAttribute('data-rename-folder-url') || '/admin/media/folders/rename';
+    var moveFolderUrl = root.getAttribute('data-move-folder-url') || '/admin/media/folders/move';
+    var csrfToken = root.getAttribute('data-csrf-token') || '';
+    var tabs = Array.prototype.slice.call(root.querySelectorAll('.media-tab'));
+    var viewButtons = Array.prototype.slice.call(root.querySelectorAll('.media-view-btn'));
+    var searchInput = root.querySelector('#mediaSearch');
+    var uploadInput = root.querySelector('#mediaUploadInput');
+    var dropzone = root.querySelector('#mediaDropzone');
+    var grid = root.querySelector('#mediaGrid');
+    var empty = root.querySelector('#mediaEmpty');
+    var status = root.querySelector('#mediaStatus');
+    var selection = modalEl ? modalEl.querySelector('#mediaSelection') : null;
+    var selectBtn = modalEl ? modalEl.querySelector('#mediaSelectBtn') : null;
+    var scopeHint = root.querySelector('#mediaScopeHint');
+    var breadcrumbs = root.querySelector('#mediaBreadcrumbs');
+    var newFolderBtn = root.querySelector('#mediaNewFolderBtn');
+    var folderForm = root.querySelector('#mediaFolderForm');
+    var folderFormTitle = root.querySelector('#mediaFolderFormTitle');
+    var folderNameInput = root.querySelector('#mediaFolderName');
+    var folderTargetSelect = root.querySelector('#mediaFolderTarget');
+    var folderCancelBtn = root.querySelector('#mediaFolderCancel');
     var statusTimer = null;
 
     var state = {
         scope: 'editor',
-        mode: 'editor',
+        mode: isModal ? 'editor' : 'page',
         path: '',
         items: [],
         folders: [],
@@ -116,7 +120,7 @@
 
     function updateChrome() {
         var isCover = state.mode === 'cover';
-        var title = modalEl.querySelector('#mediaManagerTitle');
+        var title = modalEl ? modalEl.querySelector('#mediaManagerTitle') : null;
 
         if (title) {
             title.textContent = isCover ? 'Выбрать обложку' : 'Изображения статьи';
@@ -351,9 +355,20 @@
                 choose();
             });
             wrapper.appendChild(card);
-            wrapper.appendChild(iconButton('bi-trash', 'Удалить файл', 'media-file-delete is-danger', function () {
+
+            var actions = document.createElement('span');
+            actions.className = 'media-file-actions';
+
+            if (!isModal) {
+                actions.appendChild(iconButton('bi-link-45deg', 'Скопировать ссылку', 'media-file-copy', function () {
+                    copyLink(item);
+                }));
+            }
+
+            actions.appendChild(iconButton('bi-trash', 'Удалить файл', 'is-danger', function () {
                 removeFile(item);
             }));
+            wrapper.appendChild(actions);
 
             grid.appendChild(wrapper);
         });
@@ -490,9 +505,19 @@
         }
 
         var item = state.selected;
+
+        if (!isModal) {
+            window.open(item.url, '_blank', 'noopener');
+
+            return;
+        }
+
         var resolve = state.resolve;
         state.resolve = null;
-        modal.hide();
+
+        if (modal) {
+            modal.hide();
+        }
 
         if (resolve) {
             resolve(item);
@@ -520,8 +545,11 @@
         closeFolderForm();
         updateChrome();
         loadItems();
-        modal.show();
-        raiseBackdrop();
+
+        if (modal) {
+            modal.show();
+            raiseBackdrop();
+        }
 
         return new Promise(function (resolve) {
             state.resolve = resolve;
@@ -595,6 +623,60 @@
             .catch(function (error) {
                 setStatus(error.message || 'Не удалось удалить файл.', 'error');
             });
+    }
+
+    function copyLink(item) {
+        var url;
+
+        try {
+            url = new URL(item.url, window.location.origin).href;
+        } catch (error) {
+            url = item.url;
+        }
+
+        var done = function () {
+            setStatus('Ссылка скопирована: ' + url, 'success');
+        };
+
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(url).then(done, function () {
+                if (legacyCopy(url)) {
+                    done();
+                } else {
+                    setStatus('Не удалось скопировать ссылку.', 'error');
+                }
+            });
+
+            return;
+        }
+
+        if (legacyCopy(url)) {
+            done();
+        } else {
+            setStatus('Не удалось скопировать ссылку.', 'error');
+        }
+    }
+
+    function legacyCopy(text) {
+        var field = document.createElement('textarea');
+        field.value = text;
+        field.setAttribute('readonly', '');
+        field.style.position = 'fixed';
+        field.style.opacity = '0';
+        document.body.appendChild(field);
+        field.select();
+
+        var copied = false;
+
+        try {
+            copied = document.execCommand('copy');
+        } catch (error) {
+            copied = false;
+        }
+
+        document.body.removeChild(field);
+
+        return copied;
     }
 
     function removeFolder(folder) {
@@ -822,18 +904,23 @@
         });
     }
 
-    modalEl.addEventListener('shown.bs.modal', raiseBackdrop);
+    if (isModal) {
+        modalEl.addEventListener('shown.bs.modal', raiseBackdrop);
 
-    modalEl.addEventListener('hidden.bs.modal', function () {
-        var resolve = state.resolve;
-        state.resolve = null;
+        modalEl.addEventListener('hidden.bs.modal', function () {
+            var resolve = state.resolve;
+            state.resolve = null;
 
-        if (resolve) {
-            resolve(null);
-        }
-    });
+            if (resolve) {
+                resolve(null);
+            }
+        });
 
-    window.ArticleMedia = {
-        open: open
-    };
+        window.ArticleMedia = {
+            open: open
+        };
+    } else {
+        updateChrome();
+        loadItems();
+    }
 })();
