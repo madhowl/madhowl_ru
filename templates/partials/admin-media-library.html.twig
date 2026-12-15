@@ -3,6 +3,8 @@
      data-folders-url="/admin/media/folders"
      data-upload-url="/admin/media/upload"
      data-delete-url="/admin/media/delete"
+     data-rename-url="/admin/media/rename"
+     data-move-url="/admin/media/move"
      data-create-folder-url="/admin/media/folders"
      data-delete-folder-url="/admin/media/folders/delete"
      data-rename-folder-url="/admin/media/folders/rename"
@@ -23,6 +25,23 @@
             <label class="visually-hidden" for="mediaSearch">Поиск по имени</label>
             <input type="search" class="input-custom" id="mediaSearch" placeholder="Поиск по имени...">
         </div>
+
+        <label class="media-sort">
+            <span class="visually-hidden">Сортировка</span>
+            <select class="input-custom" id="mediaSort">
+                <option value="date:desc">Сначала новые</option>
+                <option value="date:asc">Сначала старые</option>
+                <option value="name:asc">Имя А–Я</option>
+                <option value="name:desc">Имя Я–А</option>
+                <option value="size:desc">Сначала крупные</option>
+                <option value="size:asc">Сначала мелкие</option>
+            </select>
+        </label>
+
+        <label class="media-filter">
+            <input type="checkbox" id="mediaUnusedOnly">
+            <span>Только неиспользуемые</span>
+        </label>
 
         <label class="btn-custom media-upload-btn" for="mediaUploadInput" tabindex="0">
             <i class="bi bi-upload" aria-hidden="true"></i> Загрузить
@@ -52,10 +71,11 @@
         <span class="media-folder-form-title" id="mediaFolderFormTitle">Новая папка</span>
         <input type="text" class="input-custom" id="mediaFolderName" maxlength="64"
                placeholder="Название папки" aria-label="Название папки" autocomplete="off">
-        <select class="input-custom" id="mediaFolderTarget" aria-label="Куда переместить папку" hidden></select>
+        <span class="media-name-suffix" id="mediaNameSuffix" hidden></span>
+        <select class="input-custom" id="mediaFolderTarget" aria-label="Куда переместить" hidden></select>
         <button type="submit" class="btn-custom">Сохранить</button>
         <button type="button" class="btn-outline-custom" id="mediaFolderCancel">Отмена</button>
-        <small>Латиница, цифры, дефис и подчёркивание. До 5 уровней вложенности.</small>
+        <small id="mediaFormHint">Латиница, цифры, дефис и подчёркивание. До 5 уровней вложенности.</small>
     </form>
 
     <div class="media-dropzone" id="mediaDropzone">
@@ -72,5 +92,12 @@
         <i class="bi bi-images" aria-hidden="true"></i>
         <p class="mb-1">В этой папке пока пусто.</p>
         <span>Загрузите изображение или создайте папку.</span>
+    </div>
+
+    <div class="media-footer">
+        <span class="media-count" id="mediaCount"></span>
+        <button type="button" class="btn-outline-custom media-load-more" id="mediaLoadMore" hidden>
+            Показать ещё
+        </button>
     </div>
 </div>
