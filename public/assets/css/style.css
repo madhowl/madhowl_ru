@@ -2899,6 +2899,10 @@ select.form-control-custom[size] {
     --bs-modal-zindex: 1400;
 }
 
+.media-page {
+    padding: 1.25rem;
+}
+
 .media-toolbar {
     display: flex;
     align-items: center;
@@ -3351,11 +3355,13 @@ select.form-control-custom[size] {
     height: 100%;
 }
 
-.media-file-delete {
+.media-file-actions {
     position: absolute;
     top: 0.4rem;
     right: 0.4rem;
     z-index: 2;
+    display: flex;
+    gap: 0.3rem;
 }
 
 .media-grid.is-list {
@@ -3403,6 +3409,10 @@ select.form-control-custom[size] {
     padding-right: 2.8rem;
 }
 
+.media-library[data-media-mode="page"] .media-grid.is-list .media-card-body {
+    padding-right: 5rem;
+}
+
 .cover-library {
     display: flex;
     flex-wrap: wrap;
@@ -3423,6 +3433,16 @@ select.form-control-custom[size] {
 }
 
 @media (max-width: 575.98px) {
+    .media-page {
+        padding: 1rem;
+    }
+
+    .media-panel-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.35rem;
+    }
+
     .media-toolbar {
         align-items: stretch;
         flex-direction: column;
@@ -3432,6 +3452,10 @@ select.form-control-custom[size] {
     .media-upload-btn {
         max-width: none;
         width: 100%;
+    }
+
+    .media-search {
+        flex: none;
     }
 
     .media-selection {

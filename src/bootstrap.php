@@ -354,6 +354,7 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->post('/articles/{id:\d+}/delete', [AdminArticleController::class, 'destroy']);
 
     $group->get('/media', [AdminMediaController::class, 'index']);
+    $group->get('/media/items', [AdminMediaController::class, 'items']);
     $group->get('/media/folders', [AdminMediaController::class, 'folders']);
     $group->post('/media/upload', [AdminMediaController::class, 'upload']);
     $group->post('/media/delete', [AdminMediaController::class, 'deleteFile']);

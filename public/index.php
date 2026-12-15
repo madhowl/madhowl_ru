@@ -31,7 +31,7 @@ if ($debug) {
 }
 
 $request = ServerRequestFactory::fromGlobals();
-$isMediaRequest = str_starts_with($request->getUri()->getPath(), '/admin/media');
+$isMediaRequest = str_starts_with($request->getUri()->getPath(), '/admin/media/');
 
 /** @var \League\Route\Strategy\ApplicationStrategy $strategy */
 $strategy = $router->getStrategy();

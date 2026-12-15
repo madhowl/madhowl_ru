@@ -24,6 +24,7 @@ return [
     'admin_nav' => [
         ['key' => 'dashboard', 'label' => 'Дашборд', 'url' => '/admin', 'icon' => 'bi-speedometer2'],
         ['key' => 'articles', 'label' => 'Статьи', 'url' => '/admin/articles', 'icon' => 'bi-file-earmark-text'],
+        ['key' => 'media', 'label' => 'Медиатека', 'url' => '/admin/media', 'icon' => 'bi-images'],
         ['key' => 'categories', 'label' => 'Категории', 'url' => '/admin/categories', 'icon' => 'bi-folder2-open'],
         ['key' => 'tags', 'label' => 'Теги', 'url' => '/admin/tags', 'icon' => 'bi-tags'],
     ],
