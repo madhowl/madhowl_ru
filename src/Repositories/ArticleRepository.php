@@ -77,6 +77,104 @@ final class ArticleRepository
         return (int) $query->count();
     }
 
+    /**
+     * Считает использование сразу набора файлов: одна выборка на обложки и одна на контент.
+     *
+     * @param array<int, string> $paths
+     * @return array<string, int>
+     */
+    public function countUsageMap(array $paths, bool $includeCoverPath): array
+    {
+        $paths = array_values(array_unique(array_filter(
+            $paths,
+            static fn(string $path): bool => $path !== ''
+        )));
+
+        if ($paths === []) {
+            return [];
+        }
+
+        /** @var array<string, array<int, true>> $seen */
+        $seen = array_fill_keys($paths, []);
+
+        if ($includeCoverPath) {
+            $rows = Article::query()->whereIn('cover_path', $paths)->get(['id', 'cover_path']);
+
+            foreach ($rows as $row) {
+                $path = (string) $row->cover_path;
+
+                if (isset($seen[$path])) {
+                    $seen[$path][(int) $row->id] = true;
+                }
+            }
+        }
+
+        $rows = Article::query()->getConnection()->table('articles')
+            ->select('id', 'content')
+            ->where(static function ($query) use ($paths): void {
+                foreach ($paths as $path) {
+                    $query->orWhereRaw('INSTR(content, ?) > 0', [$path]);
+                }
+            })
+            ->cursor();
+
+        foreach ($rows as $row) {
+            $content = (string) $row->content;
+
+            foreach ($paths as $path) {
+                if (str_contains($content, $path)) {
+                    $seen[$path][(int) $row->id] = true;
+                }
+            }
+        }
+
+        return array_map(static fn(array $ids): int => count($ids), $seen);
+    }
+
+    public function replaceMediaFile(string $oldPath, string $newPath, bool $includeCoverPath): int
+    {
+        if ($oldPath === '' || $oldPath === $newPath) {
+            return 0;
+        }
+
+        return (int) Article::query()->getConnection()->transaction(
+            function () use ($oldPath, $newPath, $includeCoverPath): int {
+                /** @var array<int, true> $affected */
+                $affected = [];
+
+                if ($includeCoverPath) {
+                    $articles = Article::query()->where('cover_path', $oldPath)->get();
+
+                    foreach ($articles as $article) {
+                        $article->cover_path = $newPath;
+                        $article->save();
+                        $affected[(int) $article->id] = true;
+                    }
+                }
+
+                $pattern = '#' . preg_quote($oldPath, '#') . '(?![A-Za-z0-9._-])#';
+                $articles = Article::query()
+                    ->where('content', 'like', '%' . $oldPath . '%')
+                    ->get();
+
+                foreach ($articles as $article) {
+                    $content = (string) $article->content;
+                    $replaced = preg_replace($pattern, $newPath, $content);
+
+                    if ($replaced === null || $replaced === $content) {
+                        continue;
+                    }
+
+                    $article->content = $replaced;
+                    $article->save();
+                    $affected[(int) $article->id] = true;
+                }
+
+                return count($affected);
+            }
+        );
+    }
+
     public function rewriteMediaPrefix(string $oldPrefix, string $newPrefix, bool $includeCoverPath): int
     {
         if ($oldPrefix === '' || $oldPrefix === $newPrefix) {

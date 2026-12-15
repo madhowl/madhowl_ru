@@ -36,6 +36,7 @@ use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
 use App\Services\MediaReferenceService;
+use App\Services\MediaThumbnailService;
 use App\Services\SearchService;
 use App\Services\SeoService;
 use App\Views\FrontView;
@@ -105,13 +106,20 @@ $container->add(SearchService::class);
 $container->add(SeoService::class)
     ->addArgument($siteConfig);
 
-$container->add(CoverImageService::class)
+$container->add(MediaThumbnailService::class)
     ->addArgument($basePath);
+
+$container->add(CoverImageService::class)
+    ->addArguments([
+        $basePath,
+        MediaThumbnailService::class,
+    ]);
 
 $container->add(MediaManagerService::class)
     ->addArguments([
         $basePath,
         CoverImageService::class,
+        MediaThumbnailService::class,
     ]);
 
 $container->add(MediaReferenceService::class)
@@ -358,6 +366,8 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/media/folders', [AdminMediaController::class, 'folders']);
     $group->post('/media/upload', [AdminMediaController::class, 'upload']);
     $group->post('/media/delete', [AdminMediaController::class, 'deleteFile']);
+    $group->post('/media/rename', [AdminMediaController::class, 'renameFile']);
+    $group->post('/media/move', [AdminMediaController::class, 'moveFile']);
     $group->post('/media/folders', [AdminMediaController::class, 'createFolder']);
     $group->post('/media/folders/delete', [AdminMediaController::class, 'deleteFolder']);
     $group->post('/media/folders/rename', [AdminMediaController::class, 'renameFolder']);

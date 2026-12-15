@@ -45,22 +45,60 @@ final class MediaController extends AbstractAdminController
         $query = $request->getQueryParams();
         $scope = is_string($query['scope'] ?? null) ? $query['scope'] : 'editor';
         $path = is_string($query['path'] ?? null) ? $query['path'] : '';
+        $search = is_string($query['q'] ?? null) ? trim($query['q']) : '';
+        $sort = is_string($query['sort'] ?? null) ? $query['sort'] : 'date';
+        $direction = is_string($query['dir'] ?? null) ? $query['dir'] : 'desc';
+        $page = is_numeric($query['page'] ?? null) ? max(1, (int) $query['page']) : 1;
+        $perPage = is_numeric($query['per_page'] ?? null) ? min(100, max(1, (int) $query['per_page'])) : 40;
+        $unusedOnly = ($query['unused'] ?? null) === '1';
 
         try {
-            $items = array_map(
-                fn(array $item): array => $this->present($item),
-                $this->mediaManagerService->list($scope, $path)
-            );
+            $items = $this->mediaManagerService->list($scope, $path, $search, $sort, $direction);
             $folders = $this->mediaManagerService->folders($scope, $path);
         } catch (DomainException $exception) {
             return $this->json(['error' => $exception->getMessage()], 422);
         }
 
+        if ($search !== '') {
+            $folders = array_values(array_filter(
+                $folders,
+                static fn(array $folder): bool => stripos($folder['name'], $search) !== false
+            ));
+        }
+
+        $usage = null;
+
+        if ($unusedOnly) {
+            $usage = $this->mediaReferenceService->usageMap($scope, array_column($items, 'path'));
+            $items = array_values(array_filter(
+                $items,
+                static fn(array $item): bool => ($usage[$item['path']] ?? 0) === 0
+            ));
+        }
+
+        $total = count($items);
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = min($page, $lastPage);
+        $slice = array_slice($items, ($page - 1) * $perPage, $perPage);
+
+        if ($usage === null) {
+            $usage = $this->mediaReferenceService->usageMap($scope, array_column($slice, 'path'));
+        }
+
+        $presented = array_map(
+            fn(array $item): array => $this->present($item, $scope, $usage[$item['path']] ?? 0),
+            $slice
+        );
+
         return $this->json([
             'scope' => $scope,
             'path' => $path,
             'folders' => $folders,
-            'items' => $items,
+            'items' => $presented,
+            'page' => $page,
+            'per_page' => $perPage,
+            'total' => $total,
+            'has_more' => $page * $perPage < $total,
         ]);
     }
 
@@ -93,7 +131,7 @@ final class MediaController extends AbstractAdminController
             return $this->json(['error' => $exception->getMessage()], 422);
         }
 
-        return $this->json(['item' => $this->present($item)], 201);
+        return $this->json(['item' => $this->present($item, $scope)], 201);
     }
 
     public function deleteFile(ServerRequestInterface $request): ResponseInterface
@@ -188,6 +226,78 @@ final class MediaController extends AbstractAdminController
         ]);
     }
 
+    public function renameFile(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $this->body($request);
+        $scope = $this->scope($body);
+        $path = $this->stringValue($body, 'path');
+        $name = $this->stringValue($body, 'name');
+
+        try {
+            $result = $this->mediaManagerService->renameFile($scope, $path, $name);
+            $affected = $this->rewriteFileReferences($scope, $result);
+        } catch (DomainException $exception) {
+            return $this->json(['error' => $exception->getMessage()], 422);
+        }
+
+        $usage = $this->mediaReferenceService->usageMap($scope, [$result['new_path']]);
+
+        return $this->json([
+            'item' => $this->present($result['item'], $scope, $usage[$result['new_path']] ?? 0),
+            'affected_articles' => $affected,
+        ]);
+    }
+
+    public function moveFile(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $this->body($request);
+        $scope = $this->scope($body);
+        $path = $this->stringValue($body, 'path');
+        $target = $this->stringValue($body, 'target');
+
+        try {
+            $result = $this->mediaManagerService->moveFile($scope, $path, $target);
+            $affected = $this->rewriteFileReferences($scope, $result);
+        } catch (DomainException $exception) {
+            return $this->json(['error' => $exception->getMessage()], 422);
+        }
+
+        $usage = $this->mediaReferenceService->usageMap($scope, [$result['new_path']]);
+
+        return $this->json([
+            'item' => $this->present($result['item'], $scope, $usage[$result['new_path']] ?? 0),
+            'affected_articles' => $affected,
+        ]);
+    }
+
+    /**
+     * @param array{old_path: string, new_path: string, item: array{name: string, path: string, size: int, width: int, height: int, modified_at: string}} $result
+     *
+     * @throws Throwable
+     */
+    private function rewriteFileReferences(string $scope, array $result): int
+    {
+        try {
+            return $this->mediaReferenceService->rewriteFileReferences(
+                $scope,
+                $result['old_path'],
+                $result['new_path']
+            );
+        } catch (Throwable $exception) {
+            try {
+                $this->mediaManagerService->restoreFilePath(
+                    $scope,
+                    $result['new_path'],
+                    $result['old_path']
+                );
+            } catch (DomainException) {
+                // Если откат не удался, возвращаем исходную ошибку обновления ссылок.
+            }
+
+            throw $exception;
+        }
+    }
+
     /**
      * @param array{
      *     folder: array{name: string, path: string, empty: bool},
@@ -247,11 +357,14 @@ final class MediaController extends AbstractAdminController
 
     /**
      * @param array{name: string, path: string, size: int, width: int, height: int, modified_at: string} $item
-     * @return array{name: string, path: string, size: int, width: int, height: int, modified_at: string, url: string}
+     * @return array{name: string, path: string, size: int, width: int, height: int, modified_at: string, url: string, thumb_url: string, usages: int}
      */
-    private function present(array $item): array
+    private function present(array $item, string $scope, int $usages = 0): array
     {
         $item['url'] = $this->url($item['path']);
+        $thumbnail = $this->mediaManagerService->thumbnail($scope, $item['path']);
+        $item['thumb_url'] = $thumbnail === null ? $item['url'] : $this->url($thumbnail);
+        $item['usages'] = $usages;
 
         return $item;
     }

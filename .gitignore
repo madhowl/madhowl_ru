@@ -14,4 +14,5 @@
 /storage/installed.lock
 /public/uploads/editor/*
 !/public/uploads/editor/.gitkeep
+/public/uploads/thumbs/
 opencode.json
