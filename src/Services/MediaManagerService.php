@@ -37,13 +37,19 @@ final class MediaManagerService
     public function __construct(
         private readonly string $projectDir,
         private readonly CoverImageService $coverImageService,
+        private readonly MediaThumbnailService $thumbnailService,
     ) {}
 
     /**
      * @return array<int, array{name: string, path: string, size: int, width: int, height: int, modified_at: string}>
      */
-    public function list(string $scope, string $path = ''): array
-    {
+    public function list(
+        string $scope,
+        string $path = '',
+        string $query = '',
+        string $sort = 'date',
+        string $direction = 'desc',
+    ): array {
         $folder = $this->resolveFolder($scope, $path);
 
         $items = [];
@@ -60,12 +66,48 @@ final class MediaManagerService
             }
         }
 
+        $query = trim($query);
+
+        if ($query !== '') {
+            $items = array_values(array_filter(
+                $items,
+                static fn(array $item): bool => stripos($item['name'], $query) !== false
+            ));
+        }
+
+        $sort = in_array($sort, ['date', 'name', 'size'], true) ? $sort : 'date';
+        $sign = $direction === 'asc' ? 1 : -1;
+
         usort(
             $items,
-            static fn(array $left, array $right): int => [$right['modified_at'], $right['name']] <=> [$left['modified_at'], $left['name']]
+            static function (array $left, array $right) use ($sort, $sign): int {
+                $comparison = match ($sort) {
+                    'name' => strnatcasecmp($left['name'], $right['name']),
+                    'size' => $left['size'] <=> $right['size'],
+                    default => $left['modified_at'] <=> $right['modified_at'],
+                };
+
+                if ($comparison === 0) {
+                    return strcasecmp($left['name'], $right['name']);
+                }
+
+                return $comparison * $sign;
+            }
         );
 
         return $items;
+    }
+
+    /**
+     * Относительный путь превью или null, если превью не требуется.
+     */
+    public function thumbnail(string $scope, string $path): ?string
+    {
+        try {
+            return $this->thumbnailService->ensure($scope, $path);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -164,6 +206,8 @@ final class MediaManagerService
         if (!rmdir($folder['absolute'])) {
             throw new DomainException('Не удалось удалить папку.');
         }
+
+        $this->thumbnailService->deleteFolder($scope, $folder['relative']);
     }
 
     /**
@@ -207,6 +251,8 @@ final class MediaManagerService
         if (!rename($folder['absolute'], $newAbsolute)) {
             throw new DomainException('Не удалось переименовать папку.');
         }
+
+        $this->thumbnailService->deleteFolder($scope, $folder['relative']);
 
         return $this->folderMutationResult($scope, $folder['relative'], $newRelative, $name);
     }
@@ -260,6 +306,8 @@ final class MediaManagerService
         if (!rename($folder['absolute'], $newAbsolute)) {
             throw new DomainException('Не удалось переместить папку.');
         }
+
+        $this->thumbnailService->deleteFolder($scope, $sourceRelative);
 
         return $this->folderMutationResult($scope, $sourceRelative, $newRelative, $name);
     }
@@ -326,6 +374,124 @@ final class MediaManagerService
 
         if (!unlink($absolute)) {
             throw new DomainException('Не удалось удалить файл.');
+        }
+
+        $this->thumbnailService->delete($scope, $path);
+    }
+
+    /**
+     * @return array{old_path: string, new_path: string, item: array{name: string, path: string, size: int, width: int, height: int, modified_at: string}}
+     *
+     * @throws DomainException
+     */
+    public function renameFile(string $scope, string $path, string $name): array
+    {
+        $absolute = $this->resolveFile($scope, $path);
+        $relative = $this->relativeToScope($scope, $path);
+        $folderRelative = $this->parentPath($relative);
+        $currentName = basename($absolute);
+        $extension = strtolower(pathinfo($currentName, PATHINFO_EXTENSION));
+        $name = $this->validateFileName($name, $extension);
+
+        if (strcasecmp($name, $currentName) === 0) {
+            $item = $this->item($scope, $folderRelative, $currentName);
+
+            if ($item === null) {
+                throw new DomainException('Не удалось прочитать файл.');
+            }
+
+            return ['old_path' => $path, 'new_path' => $path, 'item' => $item];
+        }
+
+        $directory = dirname($absolute);
+
+        if ($this->folderNameExists($directory, $name, $currentName)) {
+            throw new DomainException('Файл с таким именем уже существует.');
+        }
+
+        $newAbsolute = $directory . '/' . $name;
+
+        if (!rename($absolute, $newAbsolute)) {
+            throw new DomainException('Не удалось переименовать файл.');
+        }
+
+        $newPath = $this->joinPath($this->scopeRoot($scope), $this->joinPath($folderRelative, $name));
+        $item = $this->item($scope, $folderRelative, $name);
+
+        if ($item === null) {
+            throw new DomainException('Не удалось прочитать переименованный файл.');
+        }
+
+        $this->thumbnailService->delete($scope, $path);
+
+        return ['old_path' => $path, 'new_path' => $newPath, 'item' => $item];
+    }
+
+    /**
+     * @return array{old_path: string, new_path: string, item: array{name: string, path: string, size: int, width: int, height: int, modified_at: string}}
+     *
+     * @throws DomainException
+     */
+    public function moveFile(string $scope, string $path, string $target): array
+    {
+        $absolute = $this->resolveFile($scope, $path);
+        $relative = $this->relativeToScope($scope, $path);
+        $sourceFolder = $this->parentPath($relative);
+        $name = basename($absolute);
+        $destination = $this->resolveFolder($scope, $target);
+        $targetRelative = $destination['relative'];
+
+        if ($targetRelative === $sourceFolder) {
+            $item = $this->item($scope, $sourceFolder, $name);
+
+            if ($item === null) {
+                throw new DomainException('Не удалось прочитать файл.');
+            }
+
+            return ['old_path' => $path, 'new_path' => $path, 'item' => $item];
+        }
+
+        if ($this->folderNameExists($destination['absolute'], $name)) {
+            throw new DomainException('В папке назначения уже есть файл с таким именем.');
+        }
+
+        $newAbsolute = $destination['absolute'] . '/' . $name;
+
+        if (!rename($absolute, $newAbsolute)) {
+            throw new DomainException('Не удалось переместить файл.');
+        }
+
+        $newPath = $this->joinPath($this->scopeRoot($scope), $this->joinPath($targetRelative, $name));
+        $item = $this->item($scope, $targetRelative, $name);
+
+        if ($item === null) {
+            throw new DomainException('Не удалось прочитать перемещённый файл.');
+        }
+
+        $this->thumbnailService->delete($scope, $path);
+
+        return ['old_path' => $path, 'new_path' => $newPath, 'item' => $item];
+    }
+
+    /**
+     * Откатывает rename/move файла, если не удалось обновить ссылки в статьях.
+     *
+     * @throws DomainException
+     */
+    public function restoreFilePath(string $scope, string $currentPath, string $originalPath): void
+    {
+        $currentAbsolute = $this->resolveFile($scope, $currentPath);
+        $originalRelative = $this->relativeToScope($scope, $originalPath);
+        $folder = $this->resolveFolder($scope, $this->parentPath($originalRelative));
+        $name = basename($originalRelative);
+        $absolute = $folder['absolute'] . '/' . $name;
+
+        if (file_exists($absolute)) {
+            throw new DomainException('Не удалось восстановить исходное имя файла.');
+        }
+
+        if (!rename($currentAbsolute, $absolute)) {
+            throw new DomainException('Не удалось восстановить исходное имя файла.');
         }
     }
 
@@ -672,6 +838,52 @@ final class MediaManagerService
         }
 
         return implode('/', $segments);
+    }
+
+    /**
+     * @throws DomainException
+     */
+    private function relativeToScope(string $scope, string $path): string
+    {
+        $root = $this->scopeRoot($scope);
+        $path = str_replace('\\', '/', trim($path));
+
+        if (!str_starts_with($path, $root . '/')) {
+            throw new DomainException('Некорректный путь файла.');
+        }
+
+        return substr($path, strlen($root) + 1);
+    }
+
+    private function validateFileName(string $name, string $extension): string
+    {
+        $name = trim($name);
+
+        if ($name === '') {
+            throw new DomainException('Имя файла не может быть пустым.');
+        }
+
+        if (str_contains($name, '/') || str_contains($name, '\\') || str_contains($name, "\0")) {
+            throw new DomainException('Некорректное имя файла.');
+        }
+
+        $given = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+
+        if (str_contains($name, '.')) {
+            if ($given !== $extension) {
+                throw new DomainException('Расширение файла менять нельзя.');
+            }
+        } else {
+            $name .= '.' . $extension;
+        }
+
+        if (strlen($name) > 120 || str_starts_with($name, '.') || !$this->isValidFileName($name)) {
+            throw new DomainException(
+                'Имя файла может содержать только латинские буквы, цифры, точки, дефисы и подчёркивания (до 120 символов).'
+            );
+        }
+
+        return $name;
     }
 
     private function validateFolderName(string $name): string

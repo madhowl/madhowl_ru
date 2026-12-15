@@ -3101,6 +3101,81 @@ select.form-control-custom[size] {
     font-weight: 600;
 }
 
+.media-sort .input-custom {
+    min-width: 170px;
+    padding: 0.45rem 0.7rem;
+    font-size: 0.8rem;
+}
+
+.media-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--text-dim);
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    user-select: none;
+}
+
+.media-filter input {
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--focus);
+    cursor: pointer;
+}
+
+.media-card-usage {
+    align-self: flex-start;
+    margin-top: 0.15rem;
+    padding: 0.05rem 0.4rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-dim);
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+.media-card-usage.is-used {
+    border-color: var(--success-text);
+    color: var(--success-text);
+}
+
+.media-name-suffix {
+    color: var(--text-dim);
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.media-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.media-count {
+    color: var(--text-dim);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.media-load-more {
+    margin-left: auto;
+}
+
+.media-folder.is-dragover {
+    border-color: var(--focus);
+    box-shadow: 3px 3px 0 var(--focus);
+}
+
+.media-file[draggable="true"] .media-card {
+    cursor: grab;
+}
+
 .media-empty {
     padding: 2rem 1rem;
     color: var(--text-dim);
@@ -3449,13 +3524,20 @@ select.form-control-custom[size] {
     }
 
     .media-search,
-    .media-upload-btn {
+    .media-upload-btn,
+    .media-sort,
+    .media-sort .input-custom,
+    .media-filter {
         max-width: none;
         width: 100%;
     }
 
     .media-search {
         flex: none;
+    }
+
+    .media-sort .input-custom {
+        min-width: 0;
     }
 
     .media-selection {

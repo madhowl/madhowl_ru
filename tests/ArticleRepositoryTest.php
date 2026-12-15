@@ -187,6 +187,72 @@ final class ArticleRepositoryTest extends TestCase
         );
     }
 
+    public function testMediaFileUsageMapCountsDistinctArticles(): void
+    {
+        $cover = $this->article('cover-map', ArticleStatus::Draft, null);
+        $cover->cover_path = 'images/posts/hero/cover.jpg';
+        $cover->save();
+
+        $content = $this->article('content-map', ArticleStatus::Draft, null);
+        $content->content = '<img src="/uploads/editor/hero/a.jpg">';
+        $content->save();
+
+        $both = $this->article('both-map', ArticleStatus::Draft, null);
+        $both->cover_path = 'images/posts/hero/cover.jpg';
+        $both->content = '<img src="/uploads/editor/hero/a.jpg">';
+        $both->save();
+
+        $map = $this->repository->countUsageMap(
+            ['images/posts/hero/cover.jpg', 'uploads/editor/hero/a.jpg'],
+            true
+        );
+
+        self::assertSame(2, $map['images/posts/hero/cover.jpg']);
+        self::assertSame(2, $map['uploads/editor/hero/a.jpg']);
+        self::assertSame([], $this->repository->countUsageMap([], true));
+    }
+
+    public function testMediaFileReplacementRespectsPathBoundaries(): void
+    {
+        $article = $this->article('replace-file', ArticleStatus::Draft, null);
+        $article->cover_path = 'images/posts/hero/cover.jpg';
+        $article->content = '<img src="uploads/editor/hero/a.jpg"> <img src="uploads/editor/hero/a.jpg2">';
+        $article->save();
+
+        $other = $this->article('replace-other', ArticleStatus::Draft, null);
+        $other->cover_path = 'images/posts/hero/cover.jpg2';
+        $other->save();
+
+        self::assertSame(
+            1,
+            $this->repository->replaceMediaFile(
+                'images/posts/hero/cover.jpg',
+                'images/posts/hero/new-cover.jpg',
+                true
+            )
+        );
+        self::assertSame(
+            1,
+            $this->repository->replaceMediaFile(
+                'uploads/editor/hero/a.jpg',
+                'uploads/editor/hero/b.jpg',
+                false
+            )
+        );
+
+        $reloaded = $this->repository->findById($article->id);
+        self::assertNotNull($reloaded);
+        self::assertSame('images/posts/hero/new-cover.jpg', $reloaded->cover_path);
+        self::assertSame(
+            '<img src="uploads/editor/hero/b.jpg"> <img src="uploads/editor/hero/a.jpg2">',
+            $reloaded->content
+        );
+
+        $otherReloaded = $this->repository->findById($other->id);
+        self::assertNotNull($otherReloaded);
+        self::assertSame('images/posts/hero/cover.jpg2', $otherReloaded->cover_path);
+    }
+
     public function testSearchMatchesTitleExcerptAndContentOnlyForPublished(): void
     {
         $titleMatch = $this->article('title-only', ArticleStatus::Published, Carbon::now()->subDays(3));

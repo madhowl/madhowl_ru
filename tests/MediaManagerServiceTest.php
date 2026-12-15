@@ -6,6 +6,7 @@ namespace Tests;
 
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
+use App\Services\MediaThumbnailService;
 use DomainException;
 use Laminas\Diactoros\UploadedFile;
 use PHPUnit\Framework\TestCase;
@@ -18,8 +19,9 @@ final class MediaManagerServiceTest extends TestCase
     protected function setUp(): void
     {
         $this->projectDir = sys_get_temp_dir() . '/mvc-media-' . bin2hex(random_bytes(6));
-        $coverService = new CoverImageService($this->projectDir);
-        $this->service = new MediaManagerService($this->projectDir, $coverService);
+        $thumbnails = new MediaThumbnailService($this->projectDir);
+        $coverService = new CoverImageService($this->projectDir, $thumbnails);
+        $this->service = new MediaManagerService($this->projectDir, $coverService, $thumbnails);
     }
 
     protected function tearDown(): void
@@ -264,6 +266,105 @@ final class MediaManagerServiceTest extends TestCase
         self::assertNull($this->service->normalizeCoverPath('images/posts/cover.php'));
         self::assertNull($this->service->normalizeCoverPath('images/posts/heroes/../cover.jpg'));
         self::assertNull($this->service->normalizeCoverPath('images/posts/heroes/unknown.jpg'));
+    }
+
+    public function testFileListSupportsSearchAndNameSorting(): void
+    {
+        $this->placeFile('uploads/editor', 'b-photo.png');
+        $this->placeFile('uploads/editor', 'a-photo.png');
+        $this->placeFile('uploads/editor', 'note.png');
+
+        $found = $this->service->list('editor', '', 'photo');
+        self::assertSame(['a-photo.png', 'b-photo.png'], array_column($found, 'name'));
+
+        $sorted = $this->service->list('editor', '', '', 'name', 'asc');
+        self::assertSame(['a-photo.png', 'b-photo.png', 'note.png'], array_column($sorted, 'name'));
+
+        $reversed = $this->service->list('editor', '', '', 'name', 'desc');
+        self::assertSame(['note.png', 'b-photo.png', 'a-photo.png'], array_column($reversed, 'name'));
+    }
+
+    public function testThumbnailIsGeneratedAndRemovedWithFile(): void
+    {
+        $source = $this->image('source.png', 1600, 800, 'png');
+        $file = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'source.png', 'image/png');
+
+        $item = $this->service->upload('editor', $file);
+        $thumb = $this->service->thumbnail('editor', $item['path']);
+
+        self::assertNotNull($thumb);
+        self::assertStringStartsWith('uploads/thumbs/editor/', $thumb);
+        self::assertStringEndsWith('.webp', $thumb);
+        self::assertFileExists($this->projectDir . '/public/' . $thumb);
+        self::assertSame([480, 240], array_slice(getimagesize($this->projectDir . '/public/' . $thumb) ?: [], 0, 2));
+
+        $this->service->deleteFile('editor', $item['path']);
+
+        self::assertFileDoesNotExist($this->projectDir . '/public/' . $thumb);
+    }
+
+    public function testFileCanBeRenamed(): void
+    {
+        $path = $this->placeFile('uploads/editor', 'old-name.png');
+
+        $result = $this->service->renameFile('editor', $path, 'new-name');
+
+        self::assertSame('uploads/editor/new-name.png', $result['new_path']);
+        self::assertFileExists($this->projectDir . '/public/uploads/editor/new-name.png');
+        self::assertFileDoesNotExist($this->projectDir . '/public/uploads/editor/old-name.png');
+
+        $this->placeFile('uploads/editor', 'taken.png');
+        $this->assertDomainError(fn() => $this->service->renameFile('editor', $result['new_path'], 'taken'));
+        $this->assertDomainError(fn() => $this->service->renameFile('editor', $result['new_path'], 'a b'));
+        $this->assertDomainError(fn() => $this->service->renameFile('editor', $result['new_path'], 'photo.jpg'));
+        $this->assertDomainError(fn() => $this->service->renameFile('editor', $result['new_path'], '../escape'));
+    }
+
+    public function testFileCanBeMovedBetweenFolders(): void
+    {
+        $this->service->createFolder('editor', '', 'source');
+        $this->service->createFolder('editor', '', 'target');
+        $path = $this->placeFile('uploads/editor/source', 'photo.png');
+
+        $result = $this->service->moveFile('editor', $path, 'target');
+
+        self::assertSame('uploads/editor/target/photo.png', $result['new_path']);
+        self::assertFileExists($this->projectDir . '/public/uploads/editor/target/photo.png');
+        self::assertFileDoesNotExist($this->projectDir . '/public/uploads/editor/source/photo.png');
+
+        $this->placeFile('uploads/editor/target', 'second.png');
+        $this->assertDomainError(fn() => $this->service->moveFile('editor', $result['new_path'], 'missing'));
+        $this->placeFile('uploads/editor/source', 'photo.png');
+        $this->assertDomainError(fn() => $this->service->moveFile('editor', 'uploads/editor/source/photo.png', 'target'));
+    }
+
+    public function testFolderRenameDropsStaleThumbnails(): void
+    {
+        $this->service->createFolder('editor', '', 'old');
+        $source = $this->image('thumb-source.png', 1600, 800, 'png');
+        $file = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'thumb-source.png', 'image/png');
+        $item = $this->service->upload('editor', $file, 'old');
+        $thumb = $this->service->thumbnail('editor', $item['path']);
+
+        self::assertNotNull($thumb);
+        self::assertFileExists($this->projectDir . '/public/' . $thumb);
+
+        $this->service->renameFolder('editor', 'old', 'new');
+
+        self::assertFileDoesNotExist($this->projectDir . '/public/' . $thumb);
+        $moved = $this->service->list('editor', 'new');
+        self::assertCount(1, $moved);
+        self::assertNotNull($this->service->thumbnail('editor', $moved[0]['path']));
+    }
+
+    private function placeFile(string $directory, string $name, int $width = 40, int $height = 30): string
+    {
+        $source = $this->image('src-' . bin2hex(random_bytes(4)) . '.png', $width, $height, 'png');
+        $absolute = $this->projectDir . '/public/' . $directory;
+        @mkdir($absolute, 0o775, true);
+        copy($source, $absolute . '/' . $name);
+
+        return $directory . '/' . $name;
     }
 
     private function image(string $name, int $width, int $height, string $format): string

@@ -17,8 +17,22 @@ final class MediaReferenceService
         return $this->articleRepository->countByMediaPath($path, $scope === 'covers');
     }
 
+    /**
+     * @param array<int, string> $paths
+     * @return array<string, int>
+     */
+    public function usageMap(string $scope, array $paths): array
+    {
+        return $this->articleRepository->countUsageMap($paths, $scope === 'covers');
+    }
+
     public function rewriteFolderPrefix(string $scope, string $oldPrefix, string $newPrefix): int
     {
         return $this->articleRepository->rewriteMediaPrefix($oldPrefix, $newPrefix, $scope === 'covers');
+    }
+
+    public function rewriteFileReferences(string $scope, string $oldPath, string $newPath): int
+    {
+        return $this->articleRepository->replaceMediaFile($oldPath, $newPath, $scope === 'covers');
     }
 }

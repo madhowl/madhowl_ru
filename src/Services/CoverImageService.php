@@ -17,6 +17,7 @@ final class CoverImageService
 
     public function __construct(
         private readonly string $projectDir,
+        private readonly ?MediaThumbnailService $thumbnailService = null,
     ) {}
 
     /**
@@ -176,5 +177,7 @@ final class CoverImageService
         if (is_file($absolutePath)) {
             unlink($absolutePath);
         }
+
+        $this->thumbnailService?->delete('covers', $relativePath);
     }
 }
