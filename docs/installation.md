@@ -8,8 +8,8 @@
 - PHP 8.3+ с расширениями `pdo`, `pdo_mysql` или `pdo_sqlite`, `dom`, `gd`, `fileinfo`, `mbstring`, `session`, `json`;
 - Composer 2 или заранее загруженный каталог `vendor/`;
 - MySQL 8 (рекомендуется) или SQLite;
-- права на запись в `storage/`, `storage/cache/`, `public/images/posts/`, `public/uploads/editor/` и корень проекта
-  (для создания `.env`);
+- права на запись в `storage/`, `storage/cache/`, `public/images/posts/`, `public/uploads/editor/`,
+  `public/uploads/thumbs/` и корень проекта (для создания `.env`);
 - HTTPS для веб-режима (исключение — `localhost`).
 
 Проверить окружение можно на первом шаге мастера: все пункты должны быть зелёными.
@@ -98,7 +98,8 @@ chmod 600 .env
 - `https://example.com/login` пускает созданного администратора;
 - `https://example.com/admin` доступен только после входа;
 - `curl -I https://example.com/` содержит CSP и HSTS;
-- каталоги `storage/cache/`, `storage/logs/`, `public/images/posts/`, `public/uploads/editor/` доступны на запись;
+- каталоги `storage/cache/`, `storage/logs/`, `public/images/posts/`, `public/uploads/editor/`,
+  `public/uploads/thumbs/` доступны на запись;
 - `APP_DEBUG=false`, `APP_URL` с `https://`.
 
 Полный чек-лист безопасности — в [security.md](security.md).

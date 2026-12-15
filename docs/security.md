@@ -132,7 +132,7 @@ php bin/sanitize-content.php --apply     # перезаписать статьи
 4. `SESSION_SECURE=auto` (или `1` при HTTPS).
 5. `HSTS_MAX_AGE=31536000` после проверки HTTPS.
 6. `chmod 600 .env`; каталоги `storage/cache/`, `storage/logs/`, `public/images/posts/`,
-   `public/uploads/editor/` доступны на запись.
+   `public/uploads/editor/`, `public/uploads/thumbs/` доступны на запись.
 7. Веб-сервер отдаёт статику напрямую и не исполняет файлы из `public/uploads/`.
 8. Проверить `curl -I https://example.com/`: CSP, `X-Content-Type-Options`, `Referrer-Policy`,
    `Permissions-Policy` и (при HTTPS) HSTS.

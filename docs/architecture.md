@@ -113,10 +113,12 @@ graph TD
 | `POST`| `/admin/articles/{id}`            | `Admin\ArticleController::update`     | Обновление статьи                                              |
 | `POST`| `/admin/articles/{id}/delete`     | `Admin\ArticleController::destroy`    | Удаление статьи                                                |
 | `GET` | `/admin/media`                    | `Admin\MediaController::index`        | Страница медиатеки                                             |
-| `GET` | `/admin/media/items`              | `Admin\MediaController::items`        | JSON-список файлов и папок (`?scope=covers\|editor&path=`)     |
+| `GET` | `/admin/media/items`              | `Admin\MediaController::items`        | JSON-список файлов и папок: `scope`, `path`, `q`, `sort`, `dir`, `page`, `per_page`, `unused` |
 | `GET` | `/admin/media/folders`            | `Admin\MediaController::folders`      | JSON-дерево папок для перемещения                              |
 | `POST`| `/admin/media/upload`             | `Admin\MediaController::upload`       | JSON-загрузка изображения в текущую папку                      |
 | `POST`| `/admin/media/delete`             | `Admin\MediaController::deleteFile`   | JSON-удаление файла с проверкой ссылок                         |
+| `POST`| `/admin/media/rename`             | `Admin\MediaController::renameFile`   | Переименование файла и перезапись ссылок                       |
+| `POST`| `/admin/media/move`               | `Admin\MediaController::moveFile`     | Перемещение файла и перезапись ссылок                          |
 | `POST`| `/admin/media/folders`            | `Admin\MediaController::createFolder` | Создание папки                                                 |
 | `POST`| `/admin/media/folders/delete`     | `Admin\MediaController::deleteFolder` | Удаление пустой папки                                          |
 | `POST`| `/admin/media/folders/rename`     | `Admin\MediaController::renameFolder` | Переименование папки и перезапись ссылок                       |
@@ -177,11 +179,14 @@ $container->add(ContentSanitizer::class);
 $container->add(CategoryService::class)
     ->addArgument(CategoryRepository::class);
 
-$container->add(CoverImageService::class)
+$container->add(MediaThumbnailService::class)
     ->addArgument($basePath);
 
+$container->add(CoverImageService::class)
+    ->addArguments([$basePath, MediaThumbnailService::class]);
+
 $container->add(MediaManagerService::class)
-    ->addArguments([$basePath, CoverImageService::class]);
+    ->addArguments([$basePath, CoverImageService::class, MediaThumbnailService::class]);
 
 $container->add(MediaReferenceService::class)
     ->addArgument(ArticleRepository::class);
@@ -226,10 +231,14 @@ $container->add(MediaReferenceService::class)
   `password_verify()`, `password_needs_rehash()` и интеграция с `LoginThrottle`.
 - `ContentSanitizer` — allowlist-очистка HTML статьи перед сохранением (`symfony/html-sanitizer`).
 - `CoverImageService` — валидация размера/пикселей и перекодирование обложки в JPEG 1360×480, сохранение в
-  подкаталог, удаление старого файла.
-- `MediaManagerService` — файловые операции медиатеки: список, папки до 5 уровней, загрузка, удаление, переименование
-  и перемещение с проверкой путей и символических ссылок.
-- `MediaReferenceService` — подсчёт использования файла в статьях и перезапись префиксов ссылок при операциях с папками.
+  подкаталог, удаление старого файла вместе с превью.
+- `MediaThumbnailService` — ленивая генерация WebP-превью шириной 480 px в `public/uploads/thumbs/{scope}/…`,
+  удаление превью файла и каталога; ошибки GD не ломают список (используется оригинал).
+- `MediaManagerService` — файловые операции медиатеки: список с поиском/сортировкой, пагинация, папки до 5 уровней,
+  загрузка, удаление, переименование и перемещение файлов/папок с проверкой путей, символических ссылок и откатом
+  файла при неудачной перезаписи ссылок; очистка устаревших превью.
+- `MediaReferenceService` — карта использования набора файлов (обложки и HTML-контент), перезапись префиксов папок
+  и точная замена пути файла в статьях.
 - `SearchService` — сниппет результата поиска: `before`/`match`/`after`, подсветка без `|raw`,
   обрезка по границе слова.
 
@@ -254,8 +263,9 @@ $container->add(MediaReferenceService::class)
 - `AbstractAdminController` — общий контекст админки (`admin_user`, flash).
 - `Admin\DashboardController` — реальные счётчики, последние статьи, черновики, график публикаций за 14 дней.
 - `Admin\ArticleController` — CRUD статей, поиск/фильтры, категории/теги, загрузка обложки.
-- `Admin\MediaController` — страница медиатеки (`index`) и JSON-API (`items`, `upload`, `deleteFile`, операции с
-  папками) для страницы и модального окна в форме статьи.
+- `Admin\MediaController` — страница медиатеки (`index`) и JSON-API (`items` с пагинацией/поиском/usage,
+  `upload`, `deleteFile`, `renameFile`, `moveFile`, операции с папками) для страницы и модального окна
+  в форме статьи.
 - `Admin\CategoryController` — CRUD категорий, защита от циклов.
 - `Admin\TagController` — CRUD тегов.
 

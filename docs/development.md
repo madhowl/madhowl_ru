@@ -235,11 +235,14 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/blog.sqlite php -S localhost:8000 -t publi
 - Неавторизованный `GET /admin` → 302 на `/login?redirect=%2Fadmin`.
 - `POST` без `_token` → 403.
 - Вход, выход, CRUD статей/категорий/тегов и загрузка обложки проверяются с включёнными cookies.
-- `GET /admin/media` — страница медиатеки; `GET /admin/media/items?scope=covers|editor&path=` — JSON-список файлов и
-  папок; `POST /admin/media/upload` с заголовком
-  `X-CSRF-Token` — загрузка файла в текущую папку. Управление папками и удаление файлов используют
-  `POST /admin/media/delete` и `/admin/media/folders*`. Каталоги `public/images/posts/` и `public/uploads/editor/`
+- `GET /admin/media` — страница медиатеки; `GET /admin/media/items?scope=covers|editor&path=&q=&sort=date|name|size&dir=asc|desc&page=&per_page=` — JSON-список с `page`, `total`, `has_more`, `thumb_url` и `usages`; `POST /admin/media/upload`
+  с заголовком `X-CSRF-Token` — загрузка файла в текущую папку. Управление папками и удаление файлов используют
+  `POST /admin/media/delete` и `/admin/media/folders*`, переименование и перемещение файлов — `/admin/media/rename`
+  и `/admin/media/move`. Каталоги `public/images/posts/`, `public/uploads/editor/` и `public/uploads/thumbs/`
   должны быть доступны на запись.
+- Превью: открыть медиатеку, убедиться, что карточки грузят `.webp` из `/uploads/thumbs/…`, догрузить вторую
+  страницу кнопкой «Показать ещё», проверить поиск/сортировку и фильтр «Только неиспользуемые». После удаления
+  файла или папки соответствующий каталог в `public/uploads/thumbs/` не должен оставаться.
 - В форме статьи TinyMCE 8 загружается локально из `/assets/vendors/tinymce/` (без CDN); выбор обложки и вставка
   изображений работают через модалку медиатеки.
 
@@ -270,11 +273,13 @@ composer test
 
 - `PageTest` — DTO `Page` и `PaginationPresenter`;
 - `CategoryServiceTest` — дерево, URL, циклы, удаление родителя;
-- `ArticleRepositoryTest` — published-фильтр, пагинация, похожие статьи по категориям и fallback, синхронизация связей;
+- `ArticleRepositoryTest` — published-фильтр, пагинация, похожие статьи по категориям и fallback, синхронизация
+  связей, карта использования медиафайлов и точная замена пути;
 - `AuthServiceTest` — вход, выход, блокировка после 5 ошибок;
 - `CsrfMiddlewareTest` — проверка токена из формы и заголовка `X-CSRF-Token`;
 - `CoverImageServiceTest` — валидация, перекодирование, подкаталоги и удаление обложки;
-- `MediaManagerServiceTest` — списки, папки, загрузка, удаление, переименование и перемещение в медиатеке;
+- `MediaManagerServiceTest` — списки с поиском/сортировкой, превью, папки, загрузка, удаление, переименование
+  и перемещение в медиатеке;
 - `RssFeedTest` — валидность XML и экранирование;
 - `SqliteSchemaTest` — создание и повторное применение схемы SQLite.
 
