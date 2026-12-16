@@ -357,13 +357,15 @@ final class MediaController extends AbstractAdminController
 
     /**
      * @param array{name: string, path: string, size: int, width: int, height: int, modified_at: string} $item
-     * @return array{name: string, path: string, size: int, width: int, height: int, modified_at: string, url: string, thumb_url: string, usages: int}
+     * @return array{name: string, path: string, size: int, width: int, height: int, modified_at: string, url: string, thumb_url: string, thumb_url_2x: string|null, usages: int}
      */
     private function present(array $item, string $scope, int $usages = 0): array
     {
         $item['url'] = $this->url($item['path']);
-        $thumbnail = $this->mediaManagerService->thumbnail($scope, $item['path']);
-        $item['thumb_url'] = $thumbnail === null ? $item['url'] : $this->url($thumbnail);
+        $thumbnails = $this->mediaManagerService->thumbnails($scope, $item['path']);
+        $version = $thumbnails['version'] > 0 ? '?v=' . $thumbnails['version'] : '';
+        $item['thumb_url'] = ($thumbnails['base'] === null ? $item['url'] : $this->url($thumbnails['base'])) . $version;
+        $item['thumb_url_2x'] = $thumbnails['retina'] === null ? null : $this->url($thumbnails['retina']) . $version;
         $item['usages'] = $usages;
 
         return $item;
