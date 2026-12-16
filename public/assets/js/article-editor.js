@@ -179,7 +179,7 @@
 
             window.ArticleMedia.open({ mode: 'editor', scope: 'editor' }).then(function (item) {
                 if (item) {
-                    callback(item.url, { alt: item.name, title: item.name });
+                    callback(item.url, { alt: item.alt || item.name, title: item.caption || item.alt || item.name });
                 }
             });
         },

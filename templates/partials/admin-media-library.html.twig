@@ -2,6 +2,7 @@
      data-list-url="/admin/media/items"
      data-folders-url="/admin/media/folders"
      data-upload-url="/admin/media/upload"
+     data-metadata-url="/admin/media/metadata"
      data-delete-url="/admin/media/delete"
      data-rename-url="/admin/media/rename"
      data-move-url="/admin/media/move"
@@ -87,6 +88,28 @@
         <button type="submit" class="btn-custom">Сохранить</button>
         <button type="button" class="btn-outline-custom" id="mediaFolderCancel">Отмена</button>
         <small id="mediaFormHint">Латиница, цифры, дефис и подчёркивание. До 5 уровней вложенности.</small>
+    </form>
+
+    <form class="media-metadata-form" id="mediaMetadataForm" hidden>
+        <div class="media-metadata-head">
+            <span class="media-metadata-title" id="mediaMetadataTitle">Метаданные файла</span>
+            <span class="media-metadata-file" id="mediaMetadataFileName"></span>
+        </div>
+        <label class="media-metadata-field">
+            <span>Alt-текст</span>
+            <input type="text" class="input-custom" id="mediaMetadataAlt" maxlength="255"
+                   placeholder="Описание изображения для доступности и SEO" autocomplete="off">
+        </label>
+        <label class="media-metadata-field">
+            <span>Подпись</span>
+            <textarea class="input-custom" id="mediaMetadataCaption" maxlength="500" rows="2"
+                      placeholder="Подпись под изображением"></textarea>
+        </label>
+        <div class="media-metadata-actions">
+            <button type="submit" class="btn-custom">Сохранить</button>
+            <button type="button" class="btn-outline-custom" id="mediaMetadataCancel">Отмена</button>
+        </div>
+        <small class="media-metadata-hint">Alt-текст используется при вставке изображения в статью, подпись — как всплывающая подсказка.</small>
     </form>
 
     <div class="media-dropzone" id="mediaDropzone" data-files-only>
