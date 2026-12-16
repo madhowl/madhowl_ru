@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Core\ImageOrientation;
+
 /**
  * Лениво генерирует WebP-превью для изображений медиатеки.
  *
  * Превью лежат вне разделов медиатеки, в public/uploads/thumbs/{scope}/…,
- * и повторяют структуру папок раздела.
+ * и повторяют структуру папок раздела. Для каждого файла создаются два размера:
+ * 480 px и 960 px (retina).
  */
 final class MediaThumbnailService
 {
@@ -17,48 +20,82 @@ final class MediaThumbnailService
         'editor' => 'uploads/editor',
     ];
 
-    private const int MAX_WIDTH = 480;
+    private const int BASE_WIDTH = 480;
+    private const int RETINA_WIDTH = 960;
     private const int WEBP_QUALITY = 80;
     private const string THUMBS_ROOT = 'uploads/thumbs';
+    private const string RETINA_SUFFIX = '@2x';
 
     public function __construct(
         private readonly string $projectDir,
     ) {}
 
     /**
-     * Возвращает относительный путь превью, создавая его при необходимости.
+     * Возвращает относительный путь базового превью, создавая его при необходимости.
      * null означает, что превью не нужно или не удалось — используйте оригинал.
      */
     public function ensure(string $scope, string $relativePath): ?string
     {
-        $target = $this->targetRelative($scope, $relativePath);
+        return $this->ensureAll($scope, $relativePath)['base'];
+    }
 
-        if ($target === null) {
-            return null;
-        }
-
+    /**
+     * Создаёт базовое и retina-превью, если они отсутствуют или устарели.
+     *
+     * @return array{base: string|null, retina: string|null, version: int} относительные пути от public/
+     */
+    public function ensureAll(string $scope, string $relativePath): array
+    {
+        $targets = $this->targets($scope, $relativePath);
         $source = $this->projectDir . '/public/' . $relativePath;
 
-        if (!is_file($source) || is_link($source)) {
-            return null;
+        if ($targets === null || !is_file($source) || is_link($source)) {
+            return ['base' => null, 'retina' => null, 'version' => 0];
         }
 
-        $absoluteTarget = $this->projectDir . '/public/' . $target;
-
-        if (is_file($absoluteTarget)) {
-            return $target;
-        }
+        $version = @filemtime($source);
+        $version = $version === false ? 0 : $version;
+        $absolute = [
+            'base' => $this->projectDir . '/public/' . $targets['base'],
+            'retina' => $this->projectDir . '/public/' . $targets['retina'],
+        ];
+        $fresh = [
+            'base' => $this->isFresh($source, $absolute['base']),
+            'retina' => $this->isFresh($source, $absolute['retina']),
+        ];
 
         $info = @getimagesize($source);
 
         if ($info === false) {
-            return null;
+            return ['base' => null, 'retina' => null, 'version' => $version];
         }
 
         [$width, $height, $type] = $info;
+        $orientation = $this->readOrientation($source, $type);
 
-        if ($width <= self::MAX_WIDTH) {
-            return null;
+        if ($orientation >= 5) {
+            $width = $height;
+        }
+
+        $needsRetina = $width > self::RETINA_WIDTH;
+
+        if ($width <= self::BASE_WIDTH) {
+            $this->remove($absolute['base']);
+            $this->remove($absolute['retina']);
+
+            return ['base' => null, 'retina' => null, 'version' => $version];
+        }
+
+        if (!$needsRetina) {
+            $this->remove($absolute['retina']);
+        }
+
+        if ($fresh['base'] && (!$needsRetina || $fresh['retina'])) {
+            return [
+                'base' => $targets['base'],
+                'retina' => $needsRetina ? $targets['retina'] : null,
+                'version' => $version,
+            ];
         }
 
         $loader = match ($type) {
@@ -69,74 +106,63 @@ final class MediaThumbnailService
         };
 
         if ($loader === null) {
-            return null;
+            return ['base' => null, 'retina' => null, 'version' => $version];
         }
 
         $image = @$loader($source);
 
         if ($image === false) {
-            return null;
+            return ['base' => null, 'retina' => null, 'version' => $version];
         }
 
-        $targetWidth = self::MAX_WIDTH;
-        $targetHeight = max(1, (int) round($height * ($targetWidth / $width)));
-        $canvas = imagecreatetruecolor($targetWidth, $targetHeight);
+        $image = ImageOrientation::apply($image, $orientation);
+        $width = imagesx($image);
+        $height = imagesy($image);
+        $result = ['base' => null, 'retina' => null, 'version' => $version];
 
-        if ($canvas === false) {
-            imagedestroy($image);
-
-            return null;
+        if ($fresh['base']) {
+            $result['base'] = $targets['base'];
+        } else {
+            $result['base'] = $this->write(
+                $image,
+                $width,
+                $height,
+                self::BASE_WIDTH,
+                $targets['base'],
+                $absolute['base']
+            );
         }
 
-        imagealphablending($canvas, false);
-        imagesavealpha($canvas, true);
-        $transparent = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
-
-        if ($transparent !== false) {
-            imagefilledrectangle($canvas, 0, 0, $targetWidth, $targetHeight, $transparent);
+        if ($needsRetina) {
+            if ($fresh['retina']) {
+                $result['retina'] = $targets['retina'];
+            } else {
+                $result['retina'] = $this->write(
+                    $image,
+                    $width,
+                    $height,
+                    self::RETINA_WIDTH,
+                    $targets['retina'],
+                    $absolute['retina']
+                );
+            }
         }
-
-        imagecopyresampled(
-            $canvas,
-            $image,
-            0,
-            0,
-            0,
-            0,
-            $targetWidth,
-            $targetHeight,
-            $width,
-            $height
-        );
 
         imagedestroy($image);
 
-        $directory = dirname($absoluteTarget);
-
-        if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory)) {
-            imagedestroy($canvas);
-
-            return null;
-        }
-
-        $saved = imagewebp($canvas, $absoluteTarget, self::WEBP_QUALITY);
-        imagedestroy($canvas);
-
-        return $saved ? $target : null;
+        return $result;
     }
 
     public function delete(string $scope, string $relativePath): void
     {
-        $target = $this->targetRelative($scope, $relativePath);
+        $targets = $this->targets($scope, $relativePath);
 
-        if ($target === null) {
+        if ($targets === null) {
             return;
         }
 
-        $absolute = $this->projectDir . '/public/' . $target;
-
-        if (is_file($absolute) && !is_link($absolute)) {
-            @unlink($absolute);
+        foreach ($targets as $target) {
+            $this->remove($this->projectDir . '/public/' . $target);
         }
     }
 
@@ -174,9 +200,9 @@ final class MediaThumbnailService
     }
 
     /**
-     * @return string|null относительный путь от public/
+     * @return array{base: string, retina: string}|null относительные пути от public/
      */
-    private function targetRelative(string $scope, string $relativePath): ?string
+    private function targets(string $scope, string $relativePath): ?array
     {
         $root = self::SCOPE_ROOTS[$scope] ?? null;
 
@@ -190,7 +216,102 @@ final class MediaThumbnailService
             return null;
         }
 
-        return self::THUMBS_ROOT . '/' . $scope . '/' . $rest . '.webp';
+        $base = self::THUMBS_ROOT . '/' . $scope . '/' . $rest;
+
+        return [
+            'base' => $base . '.webp',
+            'retina' => $base . self::RETINA_SUFFIX . '.webp',
+        ];
+    }
+
+    private function isFresh(string $source, string $target): bool
+    {
+        if (!is_file($target) || is_link($target)) {
+            return false;
+        }
+
+        $sourceTime = @filemtime($source);
+        $targetTime = @filemtime($target);
+
+        return $sourceTime !== false && $targetTime !== false && $targetTime >= $sourceTime;
+    }
+
+    private function write(
+        \GdImage $image,
+        int $width,
+        int $height,
+        int $targetWidth,
+        string $relative,
+        string $absolute,
+    ): ?string {
+        $targetHeight = max(1, (int) round($height * ($targetWidth / $width)));
+        $canvas = imagecreatetruecolor($targetWidth, $targetHeight);
+
+        if ($canvas === false) {
+            return null;
+        }
+
+        imagealphablending($canvas, false);
+        imagesavealpha($canvas, true);
+        $transparent = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
+
+        if ($transparent !== false) {
+            imagefilledrectangle($canvas, 0, 0, $targetWidth, $targetHeight, $transparent);
+        }
+
+        imagecopyresampled(
+            $canvas,
+            $image,
+            0,
+            0,
+            0,
+            0,
+            $targetWidth,
+            $targetHeight,
+            $width,
+            $height
+        );
+
+        $directory = dirname($absolute);
+
+        if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory)) {
+            imagedestroy($canvas);
+
+            return null;
+        }
+
+        if (is_link($absolute)) {
+            @unlink($absolute);
+        }
+
+        $saved = imagewebp($canvas, $absolute, self::WEBP_QUALITY);
+        imagedestroy($canvas);
+
+        return $saved ? $relative : null;
+    }
+
+    private function readOrientation(string $source, int $type): int
+    {
+        if ($type !== IMAGETYPE_JPEG || !function_exists('exif_read_data')) {
+            return 1;
+        }
+
+        $exif = @exif_read_data($source);
+
+        if (!is_array($exif)) {
+            return 1;
+        }
+
+        $orientation = (int) ($exif['Orientation'] ?? 1);
+
+        return $orientation >= 1 && $orientation <= 8 ? $orientation : 1;
+    }
+
+    private function remove(string $absolute): void
+    {
+        if (is_file($absolute) || is_link($absolute)) {
+            @unlink($absolute);
+        }
     }
 
     private function removeDirectory(string $directory): void

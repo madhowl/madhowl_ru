@@ -412,6 +412,11 @@
             image.alt = '';
             image.loading = 'lazy';
             image.decoding = 'async';
+
+            if (item.thumb_url_2x) {
+                image.srcset = item.thumb_url_2x + ' 2x';
+            }
+
             thumb.appendChild(image);
 
             var body = document.createElement('span');

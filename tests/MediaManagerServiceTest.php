@@ -290,17 +290,22 @@ final class MediaManagerServiceTest extends TestCase
         $file = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'source.png', 'image/png');
 
         $item = $this->service->upload('editor', $file);
-        $thumb = $this->service->thumbnail('editor', $item['path']);
+        $thumbs = $this->service->thumbnails('editor', $item['path']);
 
-        self::assertNotNull($thumb);
-        self::assertStringStartsWith('uploads/thumbs/editor/', $thumb);
-        self::assertStringEndsWith('.webp', $thumb);
-        self::assertFileExists($this->projectDir . '/public/' . $thumb);
-        self::assertSame([480, 240], array_slice(getimagesize($this->projectDir . '/public/' . $thumb) ?: [], 0, 2));
+        self::assertNotNull($thumbs['base']);
+        self::assertNotNull($thumbs['retina']);
+        self::assertStringStartsWith('uploads/thumbs/editor/', $thumbs['base']);
+        self::assertStringEndsWith('.webp', $thumbs['base']);
+        self::assertStringEndsWith('@2x.webp', $thumbs['retina']);
+        self::assertFileExists($this->projectDir . '/public/' . $thumbs['base']);
+        self::assertFileExists($this->projectDir . '/public/' . $thumbs['retina']);
+        self::assertSame([480, 240], array_slice(getimagesize($this->projectDir . '/public/' . $thumbs['base']) ?: [], 0, 2));
+        self::assertSame([960, 480], array_slice(getimagesize($this->projectDir . '/public/' . $thumbs['retina']) ?: [], 0, 2));
 
         $this->service->deleteFile('editor', $item['path']);
 
-        self::assertFileDoesNotExist($this->projectDir . '/public/' . $thumb);
+        self::assertFileDoesNotExist($this->projectDir . '/public/' . $thumbs['base']);
+        self::assertFileDoesNotExist($this->projectDir . '/public/' . $thumbs['retina']);
     }
 
     public function testFileCanBeRenamed(): void
@@ -344,17 +349,22 @@ final class MediaManagerServiceTest extends TestCase
         $source = $this->image('thumb-source.png', 1600, 800, 'png');
         $file = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'thumb-source.png', 'image/png');
         $item = $this->service->upload('editor', $file, 'old');
-        $thumb = $this->service->thumbnail('editor', $item['path']);
+        $thumbs = $this->service->thumbnails('editor', $item['path']);
 
-        self::assertNotNull($thumb);
-        self::assertFileExists($this->projectDir . '/public/' . $thumb);
+        self::assertNotNull($thumbs['base']);
+        self::assertNotNull($thumbs['retina']);
+        self::assertFileExists($this->projectDir . '/public/' . $thumbs['base']);
+        self::assertFileExists($this->projectDir . '/public/' . $thumbs['retina']);
 
         $this->service->renameFolder('editor', 'old', 'new');
 
-        self::assertFileDoesNotExist($this->projectDir . '/public/' . $thumb);
+        self::assertFileDoesNotExist($this->projectDir . '/public/' . $thumbs['base']);
+        self::assertFileDoesNotExist($this->projectDir . '/public/' . $thumbs['retina']);
         $moved = $this->service->list('editor', 'new');
         self::assertCount(1, $moved);
-        self::assertNotNull($this->service->thumbnail('editor', $moved[0]['path']));
+        $regenerated = $this->service->thumbnails('editor', $moved[0]['path']);
+        self::assertNotNull($regenerated['base']);
+        self::assertNotNull($regenerated['retina']);
     }
 
     private function placeFile(string $directory, string $name, int $width = 40, int $height = 30): string
