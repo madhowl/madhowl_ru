@@ -356,6 +356,26 @@ final class ArticleRepositoryTest extends TestCase
         self::assertNull($this->repository->findPreviousPublished($nullOlder));
     }
 
+    public function testAdminPaginationSeparatesScheduledFromPublished(): void
+    {
+        $live = $this->article('live', ArticleStatus::Published, Carbon::now()->subDay());
+        $scheduled = $this->article('scheduled', ArticleStatus::Published, Carbon::now()->addDay());
+        $this->article('draft-admin', ArticleStatus::Draft, null);
+
+        $publishedPage = $this->repository->paginateForAdmin(1, 20, '', ArticleStatus::Published);
+
+        self::assertSame([$live->id], $publishedPage->items->pluck('id')->all());
+        self::assertSame(1, $publishedPage->total);
+
+        $scheduledPage = $this->repository->paginateForAdmin(1, 20, '', null, null, true);
+
+        self::assertSame([$scheduled->id], $scheduledPage->items->pluck('id')->all());
+        self::assertSame(1, $scheduledPage->total);
+        self::assertTrue($scheduledPage->items->first()?->isScheduled());
+        self::assertFalse($scheduledPage->items->first()?->isLive());
+        self::assertTrue($live->isLive());
+    }
+
     private function article(string $slug, ArticleStatus $status, ?Carbon $publishedAt): Article
     {
         return Article::query()->create([
