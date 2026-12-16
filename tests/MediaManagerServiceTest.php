@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use App\Services\CoverImageService;
+use App\Services\ImageOptimizationService;
 use App\Services\MediaManagerService;
 use App\Services\MediaMetadataService;
 use App\Services\MediaThumbnailService;
@@ -25,7 +26,7 @@ final class MediaManagerServiceTest extends TestCase
         $thumbnails = new MediaThumbnailService($this->projectDir);
         $this->trash = new MediaTrashService($this->projectDir, $thumbnails);
         $coverService = new CoverImageService($this->projectDir, $thumbnails);
-        $this->service = new MediaManagerService($this->projectDir, $coverService, $thumbnails, $this->trash, new MediaMetadataService($this->projectDir));
+        $this->service = new MediaManagerService($this->projectDir, $coverService, $thumbnails, $this->trash, new MediaMetadataService($this->projectDir), new ImageOptimizationService());
     }
 
     protected function tearDown(): void
@@ -51,6 +52,28 @@ final class MediaManagerServiceTest extends TestCase
 
         self::assertCount(1, $items);
         self::assertSame($item['path'], $items[0]['path']);
+    }
+
+    public function testLargeEditorPngIsRecompressedAsWebp(): void
+    {
+        $source = $this->noisyImageFile('noisy-source.png', 800, 600);
+        self::assertGreaterThan(ImageOptimizationService::EDITOR_MAX_OUTPUT_BYTES, filesize($source));
+        self::assertLessThanOrEqual(5 * 1024 * 1024, filesize($source));
+        $file = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'noisy-source.png', 'image/png');
+
+        $item = $this->service->upload('editor', $file);
+
+        self::assertStringStartsWith('uploads/editor/', $item['path']);
+        self::assertStringEndsWith('.webp', $item['path']);
+        self::assertSame(800, $item['width']);
+        self::assertSame(600, $item['height']);
+        self::assertLessThanOrEqual(ImageOptimizationService::EDITOR_MAX_OUTPUT_BYTES, $item['size']);
+
+        $absolute = $this->projectDir . '/public/' . $item['path'];
+        self::assertFileExists($absolute);
+        $size = getimagesize($absolute);
+        self::assertIsArray($size);
+        self::assertSame(IMAGETYPE_WEBP, $size[2]);
     }
 
     public function testCoverUploadUsesCoverCrop(): void
@@ -443,6 +466,32 @@ final class MediaManagerServiceTest extends TestCase
         copy($source, $absolute . '/' . $name);
 
         return $directory . '/' . $name;
+    }
+
+    private function noisyImageFile(string $name, int $width, int $height): string
+    {
+        @mkdir($this->projectDir, 0o775, true);
+        $path = $this->projectDir . '/' . $name;
+        $image = imagecreatetruecolor($width, $height);
+        self::assertNotFalse($image);
+        $seed = 12345;
+
+        for ($y = 0; $y < $height; ++$y) {
+            for ($x = 0; $x < $width; ++$x) {
+                $seed = ($seed * 1103515245 + 12345) & 0x7fffffff;
+                $red = ($seed >> 16) & 255;
+                $seed = ($seed * 1103515245 + 12345) & 0x7fffffff;
+                $green = ($seed >> 16) & 255;
+                $seed = ($seed * 1103515245 + 12345) & 0x7fffffff;
+                $blue = ($seed >> 16) & 255;
+                imagesetpixel($image, $x, $y, ($red << 16) | ($green << 8) | $blue);
+            }
+        }
+
+        imagepng($image, $path);
+        imagedestroy($image);
+
+        return $path;
     }
 
     private function image(string $name, int $width, int $height, string $format): string

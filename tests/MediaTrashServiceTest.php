@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use App\Services\CoverImageService;
+use App\Services\ImageOptimizationService;
 use App\Services\MediaManagerService;
 use App\Services\MediaMetadataService;
 use App\Services\MediaThumbnailService;
@@ -26,7 +27,7 @@ final class MediaTrashServiceTest extends TestCase
         $this->thumbnails = new MediaThumbnailService($this->projectDir);
         $this->trash = new MediaTrashService($this->projectDir, $this->thumbnails);
         $coverService = new CoverImageService($this->projectDir, $this->thumbnails);
-        $this->service = new MediaManagerService($this->projectDir, $coverService, $this->thumbnails, $this->trash, new MediaMetadataService($this->projectDir));
+        $this->service = new MediaManagerService($this->projectDir, $coverService, $this->thumbnails, $this->trash, new MediaMetadataService($this->projectDir), new ImageOptimizationService());
     }
 
     protected function tearDown(): void
