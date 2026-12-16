@@ -376,6 +376,7 @@ final class ArticleRepository
         string $query = '',
         ?ArticleStatus $status = null,
         ?int $categoryId = null,
+        bool $scheduled = false,
     ): Page {
         $perPage = max(1, $perPage);
 
@@ -385,7 +386,16 @@ final class ArticleRepository
             $baseQuery->where('title', 'like', '%' . $query . '%');
         }
 
-        if ($status !== null) {
+        if ($scheduled) {
+            $baseQuery->where('status', ArticleStatus::Published->value)
+                ->where('published_at', '>', Carbon::now());
+        } elseif ($status === ArticleStatus::Published) {
+            $baseQuery->where('status', ArticleStatus::Published->value)
+                ->where(static function ($query): void {
+                    $query->whereNull('published_at')
+                        ->orWhere('published_at', '<=', Carbon::now());
+                });
+        } elseif ($status !== null) {
             $baseQuery->where('status', $status->value);
         }
 
@@ -436,6 +446,19 @@ final class ArticleRepository
         }
 
         return array_values($counts);
+    }
+
+    public function publishNow(Article $article): void
+    {
+        $article->status = ArticleStatus::Published;
+        $article->published_at = Carbon::now();
+        $article->save();
+    }
+
+    public function unpublish(Article $article): void
+    {
+        $article->status = ArticleStatus::Draft;
+        $article->save();
     }
 
     public function slugExists(string $slug, ?int $ignoreId = null): bool

@@ -318,6 +318,8 @@ $container->add(AdminArticleController::class)
         MediaManagerService::class,
         PaginationPresenter::class,
         ContentSanitizer::class,
+        SeoService::class,
+        RedirectValidator::class,
     ]);
 
 $container->add(AdminMediaController::class)
@@ -376,7 +378,10 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/articles/create', [AdminArticleController::class, 'create']);
     $group->post('/articles', [AdminArticleController::class, 'store']);
     $group->get('/articles/{id:\d+}/edit', [AdminArticleController::class, 'edit']);
+    $group->get('/articles/{id:\d+}/preview', [AdminArticleController::class, 'preview']);
     $group->post('/articles/{id:\d+}', [AdminArticleController::class, 'update']);
+    $group->post('/articles/{id:\d+}/publish', [AdminArticleController::class, 'publish']);
+    $group->post('/articles/{id:\d+}/unpublish', [AdminArticleController::class, 'unpublish']);
     $group->post('/articles/{id:\d+}/delete', [AdminArticleController::class, 'destroy']);
 
     $group->get('/media', [AdminMediaController::class, 'index']);
