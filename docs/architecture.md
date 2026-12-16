@@ -119,6 +119,8 @@ graph TD
 | `GET` | `/admin/media/folders`            | `Admin\MediaController::folders`      | JSON-дерево папок для перемещения                              |
 | `POST`| `/admin/media/upload`             | `Admin\MediaController::upload`       | JSON-загрузка изображения в текущую папку                      |
 | `POST`| `/admin/media/delete`             | `Admin\MediaController::deleteFile`   | JSON-перенос файла в корзину с проверкой ссылок                 |
+| `POST`| `/admin/media/bulk/delete`        | `Admin\MediaController::bulkDelete`   | Массовый перенос в корзину (до 100, отчёт `{deleted, skipped, failed}`) |
+| `POST`| `/admin/media/bulk/move`          | `Admin\MediaController::bulkMove`     | Массовое перемещение (до 50, отчёт `{moved, skipped, failed}`)  |
 | `GET` | `/admin/media/trash`              | `Admin\MediaController::trash`        | JSON-список файлов в корзине                                   |
 | `GET` | `/admin/media/trash/thumbnail`    | `Admin\MediaController::trashThumbnail` | WebP-превью файла из корзины                                |
 | `POST`| `/admin/media/trash/restore`      | `Admin\MediaController::restoreTrash` | Восстановление файла из корзины                                |
@@ -284,8 +286,9 @@ $container->add(MediaReferenceService::class)
 - `Admin\DashboardController` — реальные счётчики, последние статьи, черновики, график публикаций за 14 дней.
 - `Admin\ArticleController` — CRUD статей, поиск/фильтры, категории/теги, загрузка обложки.
 - `Admin\MediaController` — страница медиатеки (`index`) и JSON-API (`items` с пагинацией/поиском/usage,
-  `upload`, `deleteFile`, `trash`, `trashThumbnail`, `restoreTrash`, `deleteTrash`, `emptyTrash`, `renameFile`,
-  `moveFile`, операции с папками) для страницы и модального окна в форме статьи.
+  `upload`, `deleteFile`, `bulkDelete`/`bulkMove` с лимитами 100/50 и отчётами, `trash`, `trashThumbnail`,
+  `restoreTrash`, `deleteTrash`, `emptyTrash`, `renameFile`, `moveFile`, операции с папками) для страницы и
+  модального окна в форме статьи.
 - `Admin\CategoryController` — CRUD категорий, защита от циклов.
 - `Admin\TagController` — CRUD тегов.
 
