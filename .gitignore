@@ -16,3 +16,5 @@
 !/public/uploads/editor/.gitkeep
 /public/uploads/thumbs/
 opencode.json
+
+/storage/trash/

@@ -38,6 +38,7 @@ final class MediaManagerService
         private readonly string $projectDir,
         private readonly CoverImageService $coverImageService,
         private readonly MediaThumbnailService $thumbnailService,
+        private readonly MediaTrashService $trashService,
     ) {}
 
     /**
@@ -379,12 +380,146 @@ final class MediaManagerService
     public function deleteFile(string $scope, string $path): void
     {
         $absolute = $this->resolveFile($scope, $path);
+        $relative = $this->relativeToScope($scope, $path);
+        $item = $this->item($scope, $this->parentPath($relative), basename($relative));
 
-        if (!unlink($absolute)) {
-            throw new DomainException('Не удалось удалить файл.');
+        if ($item === null) {
+            throw new DomainException('Не удалось прочитать файл.');
         }
 
+        $publicThumbnail = null;
+
+        try {
+            $thumbnails = $this->thumbnailService->ensureAll($scope, $path);
+
+            if ($thumbnails['base'] !== null) {
+                $candidate = $this->projectDir . '/public/' . $thumbnails['base'];
+
+                if (is_file($candidate) && !is_link($candidate)) {
+                    $publicThumbnail = $candidate;
+                }
+            }
+        } catch (\Throwable) {
+            $publicThumbnail = null;
+        }
+
+        $this->trashService->put($scope, $path, $item, $absolute, $publicThumbnail);
         $this->thumbnailService->delete($scope, $path);
+    }
+
+    /**
+     * @return array<int, array{
+     *     id: string,
+     *     scope: string,
+     *     path: string,
+     *     name: string,
+     *     size: int,
+     *     width: int,
+     *     height: int,
+     *     modified_at: string,
+     *     deleted_at: int,
+     *     expires_at: int,
+     *     stored: string,
+     *     has_thumb: bool
+     * }>
+     */
+    public function trashItems(): array
+    {
+        return $this->trashService->all();
+    }
+
+    /**
+     * @return array{
+     *     scope: string,
+     *     item: array{name: string, path: string, size: int, width: int, height: int, modified_at: string},
+     *     new_path: string,
+     *     renamed: bool
+     * }
+     *
+     * @throws DomainException
+     */
+    public function restoreFromTrash(string $id): array
+    {
+        $record = $this->trashService->get($id);
+
+        if ($record === null) {
+            throw new DomainException('Файл в корзине не найден.');
+        }
+
+        $scope = $record['scope'];
+        $this->scopeRoot($scope);
+        $relative = $this->relativeToScope($scope, $record['path']);
+        $segments = explode('/', $relative);
+
+        if (in_array('', $segments, true)) {
+            throw new DomainException('Некорректный путь файла.');
+        }
+
+        $filename = (string) array_pop($segments);
+        $folderRelative = implode('/', $segments);
+
+        if (!$this->isValidFileName($filename) || !$this->isAllowedExtension(pathinfo($filename, PATHINFO_EXTENSION))) {
+            throw new DomainException('Некорректный путь файла.');
+        }
+
+        $folderAbsolute = $this->ensureRestoreFolder($scope, $folderRelative);
+        $name = $filename;
+        $renamed = false;
+
+        if ($this->folderNameExists($folderAbsolute, $name)) {
+            $renamed = true;
+            $extension = pathinfo($filename, PATHINFO_EXTENSION);
+            $base = substr($filename, 0, -(strlen($extension) + 1));
+            $number = 1;
+
+            while (true) {
+                $suffix = '-restored-' . $number . '.' . $extension;
+                $candidate = substr($base, 0, max(1, 120 - strlen($suffix))) . $suffix;
+
+                if (!$this->folderNameExists($folderAbsolute, $candidate)) {
+                    $name = $candidate;
+                    break;
+                }
+
+                ++$number;
+
+                if ($number > 10_000) {
+                    throw new DomainException('Не удалось подобрать имя для восстановления.');
+                }
+            }
+        }
+
+        $this->trashService->restoreTo($id, $folderAbsolute . '/' . $name);
+        $item = $this->item($scope, $folderRelative, $name);
+
+        if ($item === null) {
+            throw new DomainException('Не удалось прочитать восстановленный файл.');
+        }
+
+        return [
+            'scope' => $scope,
+            'item' => $item,
+            'new_path' => $this->joinPath($this->scopeRoot($scope), $this->joinPath($folderRelative, $name)),
+            'renamed' => $renamed,
+        ];
+    }
+
+    /**
+     * @throws DomainException
+     */
+    public function deleteTrashItem(string $id): void
+    {
+        $this->trashService->delete($id);
+    }
+
+    public function emptyTrash(): int
+    {
+        return $this->trashService->empty();
+    }
+
+    public function trashThumbnailPath(string $id): ?string
+    {
+        return $this->trashService->thumbnailPath($id);
     }
 
     /**
@@ -992,6 +1127,56 @@ final class MediaManagerService
         }
 
         return $left . '/' . $right;
+    }
+
+    /**
+     * @throws DomainException
+     */
+    private function ensureRestoreFolder(string $scope, string $folderPath): string
+    {
+        $root = $this->ensureScopeRoot($this->scopeRoot($scope));
+        $relative = $this->normalizeFolderPath($folderPath);
+
+        if ($relative === '') {
+            return $root;
+        }
+
+        $current = $root;
+
+        foreach (explode('/', $relative) as $segment) {
+            $current .= '/' . $segment;
+
+            if (is_link($current)) {
+                throw new DomainException('Символические ссылки в медиатеке не поддерживаются.');
+            }
+
+            if (file_exists($current)) {
+                if (!is_dir($current)) {
+                    throw new DomainException('Не удалось восстановить папку файла.');
+                }
+
+                continue;
+            }
+
+            if (!@mkdir($current, 0o775) && !is_dir($current)) {
+                throw new DomainException('Не удалось восстановить папку файла.');
+            }
+        }
+
+        $rootReal = realpath($root);
+        $currentReal = realpath($current);
+
+        if (
+            $rootReal === false
+            || $currentReal === false
+            || !str_starts_with($currentReal, $rootReal . DIRECTORY_SEPARATOR)
+        ) {
+            throw new DomainException('Некорректный путь папки.');
+        }
+
+        $this->assertNoSymlink($root, $relative);
+
+        return $current;
     }
 
     /**

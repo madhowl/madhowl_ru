@@ -153,6 +153,57 @@ final class MediaThumbnailService
         return $result;
     }
 
+    /**
+     * Сохраняет одиночное WebP-превью (до 480 px) в произвольный файл, например в корзину.
+     */
+    public function storePreview(string $source, string $targetAbsolute): bool
+    {
+        if (!is_file($source) || is_link($source)) {
+            return false;
+        }
+
+        $info = @getimagesize($source);
+
+        if ($info === false) {
+            return false;
+        }
+
+        [$width, $height, $type] = $info;
+        $loader = match ($type) {
+            IMAGETYPE_JPEG => 'imagecreatefromjpeg',
+            IMAGETYPE_PNG => 'imagecreatefrompng',
+            IMAGETYPE_WEBP => 'imagecreatefromwebp',
+            default => null,
+        };
+
+        if ($loader === null) {
+            return false;
+        }
+
+        $image = @$loader($source);
+
+        if ($image === false) {
+            return false;
+        }
+
+        $orientation = $this->readOrientation($source, $type);
+        $image = ImageOrientation::apply($image, $orientation);
+        $width = imagesx($image);
+        $height = imagesy($image);
+        $result = $this->write(
+            $image,
+            $width,
+            $height,
+            min(self::BASE_WIDTH, $width),
+            basename($targetAbsolute),
+            $targetAbsolute
+        );
+
+        imagedestroy($image);
+
+        return $result !== null;
+    }
+
     public function delete(string $scope, string $relativePath): void
     {
         $targets = $this->targets($scope, $relativePath);
