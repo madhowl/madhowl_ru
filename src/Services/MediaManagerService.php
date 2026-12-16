@@ -99,15 +99,23 @@ final class MediaManagerService
     }
 
     /**
-     * Относительный путь превью или null, если превью не требуется.
+     * @return array{base: string|null, retina: string|null, version: int}
+     */
+    public function thumbnails(string $scope, string $path): array
+    {
+        try {
+            return $this->thumbnailService->ensureAll($scope, $path);
+        } catch (\Throwable) {
+            return ['base' => null, 'retina' => null, 'version' => 0];
+        }
+    }
+
+    /**
+     * Относительный путь базового превью или null, если превью не требуется.
      */
     public function thumbnail(string $scope, string $path): ?string
     {
-        try {
-            return $this->thumbnailService->ensure($scope, $path);
-        } catch (\Throwable) {
-            return null;
-        }
+        return $this->thumbnails($scope, $path)['base'];
     }
 
     /**

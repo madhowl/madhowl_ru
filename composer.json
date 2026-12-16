@@ -36,6 +36,9 @@
     "phpunit/phpunit": "^11.5",
     "phpstan/phpstan": "^2.1"
   },
+  "suggest": {
+    "ext-exif": "Поворот JPEG-превью по EXIF; без расширения фото с телефона могут быть повёрнуты"
+  },
   "scripts": {
     "lint": "find src public bin install config tests -name '*.php' -exec php -l {} \\;",
     "cs": "vendor/bin/php-cs-fixer fix",
