@@ -408,6 +408,11 @@ a.category-badge:hover {
     color: var(--on-danger);
 }
 
+.badge-custom.warning {
+    background-color: var(--warning);
+    color: var(--on-action);
+}
+
 /* Цветовые схемы категорий */
 .cat-php { --badge-bg: var(--cat-php); }
 .cat-python { --badge-bg: var(--cat-python); }

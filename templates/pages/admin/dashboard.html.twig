@@ -67,6 +67,8 @@
                                 <td>
                                     {% if post.status == 'published' %}
                                         <span class="badge-custom success">Опубликовано</span>
+                                    {% elseif post.status == 'scheduled' %}
+                                        <span class="badge-custom warning">Запланирована</span>
                                     {% else %}
                                         <span class="badge-custom secondary">{{ post.status == 'draft' ? 'Черновик' : 'Архив' }}</span>
                                     {% endif %}
