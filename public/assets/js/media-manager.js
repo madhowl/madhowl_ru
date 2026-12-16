@@ -21,12 +21,18 @@
     var deleteUrl = root.getAttribute('data-delete-url') || '/admin/media/delete';
     var renameUrl = root.getAttribute('data-rename-url') || '/admin/media/rename';
     var moveUrl = root.getAttribute('data-move-url') || '/admin/media/move';
+    var trashUrl = root.getAttribute('data-trash-url') || '/admin/media/trash';
+    var trashRestoreUrl = root.getAttribute('data-trash-restore-url') || '/admin/media/trash/restore';
+    var trashDeleteUrl = root.getAttribute('data-trash-delete-url') || '/admin/media/trash/delete';
+    var trashEmptyUrl = root.getAttribute('data-trash-empty-url') || '/admin/media/trash/empty';
     var createFolderUrl = root.getAttribute('data-create-folder-url') || '/admin/media/folders';
     var deleteFolderUrl = root.getAttribute('data-delete-folder-url') || '/admin/media/folders/delete';
     var renameFolderUrl = root.getAttribute('data-rename-folder-url') || '/admin/media/folders/rename';
     var moveFolderUrl = root.getAttribute('data-move-folder-url') || '/admin/media/folders/move';
     var csrfToken = root.getAttribute('data-csrf-token') || '';
-    var tabs = Array.prototype.slice.call(root.querySelectorAll('.media-tab'));
+    var tabs = Array.prototype.slice.call(root.querySelectorAll('.media-tab[data-scope]'));
+    var trashTab = root.querySelector('#mediaTabTrash');
+    var filesOnlyElements = Array.prototype.slice.call(root.querySelectorAll('[data-files-only]'));
     var viewButtons = Array.prototype.slice.call(root.querySelectorAll('.media-view-btn'));
     var searchInput = root.querySelector('#mediaSearch');
     var sortSelect = root.querySelector('#mediaSort');
@@ -50,15 +56,23 @@
     var folderCancelBtn = root.querySelector('#mediaFolderCancel');
     var nameSuffix = root.querySelector('#mediaNameSuffix');
     var formHint = root.querySelector('#mediaFormHint');
+    var trashPanel = root.querySelector('#mediaTrashPanel');
+    var trashGrid = root.querySelector('#mediaTrashGrid');
+    var trashEmpty = root.querySelector('#mediaTrashEmpty');
+    var trashEmptyBtn = root.querySelector('#mediaTrashEmptyBtn');
+    var trashTtl = root.querySelector('#mediaTrashTtl');
     var statusTimer = null;
     var searchTimer = null;
 
     var state = {
         scope: 'editor',
         mode: isModal ? 'editor' : 'page',
+        tab: 'files',
         path: '',
         items: [],
         folders: [],
+        trashItems: [],
+        trashTtl: 7,
         selected: null,
         query: '',
         resolve: null,
@@ -198,6 +212,45 @@
 
         if (uploadInput) {
             uploadInput.value = '';
+        }
+
+        applyTab();
+    }
+
+    function applyTab() {
+        var trash = state.tab === 'trash' && trashTab !== null;
+
+        filesOnlyElements.forEach(function (element) {
+            element.hidden = trash && element !== uploadInput;
+        });
+
+        tabs.forEach(function (tab) {
+            var active = !trash && tab.getAttribute('data-scope') === state.scope;
+            tab.classList.toggle('is-active', active);
+            tab.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+
+        if (trashTab) {
+            trashTab.classList.toggle('is-active', trash);
+            trashTab.setAttribute('aria-selected', trash ? 'true' : 'false');
+        }
+
+        if (grid) {
+            grid.hidden = trash;
+        }
+
+        if (trash) {
+            if (empty) {
+                empty.hidden = true;
+            }
+
+            if (loadMoreBtn) {
+                loadMoreBtn.hidden = true;
+            }
+        }
+
+        if (trashPanel) {
+            trashPanel.hidden = !trash;
         }
     }
 
@@ -509,6 +562,20 @@
     }
 
     function renderFooter() {
+        if (state.tab === 'trash') {
+            if (countLabel) {
+                countLabel.textContent = state.trashItems.length > 0
+                    ? 'Файлов в корзине: ' + state.trashItems.length
+                    : '';
+            }
+
+            if (loadMoreBtn) {
+                loadMoreBtn.hidden = true;
+            }
+
+            return;
+        }
+
         if (countLabel) {
             countLabel.textContent = state.total > 0
                 ? 'Показано ' + state.items.length + ' из ' + state.total
@@ -522,6 +589,10 @@
 
     function render() {
         if (!grid || !empty) {
+            return;
+        }
+
+        if (state.tab === 'trash') {
             return;
         }
 
@@ -664,6 +735,7 @@
     }
 
     function setScope(scope) {
+        state.tab = 'files';
         state.scope = scope === 'covers' ? 'covers' : 'editor';
         state.path = '';
         state.query = '';
@@ -677,6 +749,176 @@
         updateChrome();
 
         return loadItems();
+    }
+
+    function renderTrash() {
+        if (!trashGrid || !trashEmpty) {
+            return;
+        }
+
+        trashGrid.innerHTML = '';
+
+        if (trashTtl) {
+            trashTtl.textContent = String(state.trashTtl);
+        }
+
+        var items = state.trashItems;
+        trashGrid.hidden = items.length === 0;
+        trashEmpty.hidden = items.length !== 0;
+
+        if (trashEmptyBtn) {
+            trashEmptyBtn.disabled = items.length === 0;
+        }
+
+        items.forEach(function (item) {
+            var wrapper = document.createElement('div');
+            wrapper.className = 'media-file media-trash-item';
+            wrapper.setAttribute('data-id', item.id);
+
+            var card = document.createElement('div');
+            card.className = 'media-card media-trash-card';
+
+            var thumb = document.createElement('span');
+            thumb.className = 'media-card-thumb';
+
+            if (item.thumb_url) {
+                var image = document.createElement('img');
+                image.src = item.thumb_url;
+                image.alt = '';
+                image.loading = 'lazy';
+                image.decoding = 'async';
+                thumb.appendChild(image);
+            } else {
+                var placeholder = document.createElement('span');
+                placeholder.className = 'media-trash-placeholder';
+                placeholder.innerHTML = '<i class="bi bi-image" aria-hidden="true"></i>';
+                thumb.appendChild(placeholder);
+            }
+
+            var body = document.createElement('span');
+            body.className = 'media-card-body';
+            var name = document.createElement('span');
+            name.className = 'media-card-name';
+            name.textContent = item.name;
+            name.title = item.name;
+            var meta = document.createElement('span');
+            meta.className = 'media-card-meta';
+            meta.textContent = (item.scope === 'covers' ? 'Обложки' : 'Изображения статьи')
+                + ' · ' + item.width + '×' + item.height + ' · ' + formatSize(item.size);
+            var dates = document.createElement('span');
+            dates.className = 'media-card-meta';
+            dates.textContent = 'Удалён ' + formatDate(item.deleted_at) + ' · до ' + formatDate(item.expires_at);
+            body.appendChild(name);
+            body.appendChild(meta);
+            body.appendChild(dates);
+
+            var actions = document.createElement('span');
+            actions.className = 'media-trash-actions';
+
+            var restoreBtn = document.createElement('button');
+            restoreBtn.type = 'button';
+            restoreBtn.className = 'btn-outline-custom media-trash-action';
+            restoreBtn.innerHTML = '<i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Восстановить';
+            restoreBtn.addEventListener('click', function () {
+                restoreTrashItem(item);
+            });
+
+            var deleteBtn = document.createElement('button');
+            deleteBtn.type = 'button';
+            deleteBtn.className = 'btn-outline-custom media-trash-action is-danger';
+            deleteBtn.innerHTML = '<i class="bi bi-x-lg" aria-hidden="true"></i> Удалить навсегда';
+            deleteBtn.addEventListener('click', function () {
+                deleteTrashItem(item);
+            });
+
+            actions.appendChild(restoreBtn);
+            actions.appendChild(deleteBtn);
+            card.appendChild(thumb);
+            card.appendChild(body);
+            card.appendChild(actions);
+            wrapper.appendChild(card);
+            trashGrid.appendChild(wrapper);
+        });
+
+        renderFooter();
+    }
+
+    function loadTrash() {
+        setStatus('Загрузка корзины…', 'info');
+
+        return requestJson(trashUrl)
+            .then(function (data) {
+                state.trashItems = Array.isArray(data.items) ? data.items : [];
+                state.trashTtl = Number(data.ttl_days) || 7;
+                setStatus('');
+                renderTrash();
+            })
+            .catch(function (error) {
+                state.trashItems = [];
+                renderTrash();
+                setStatus(error.message || 'Не удалось загрузить корзину.', 'error');
+            });
+    }
+
+    function restoreTrashItem(item) {
+        setStatus('Восстановление файла…', 'info');
+
+        postJson(trashRestoreUrl, { id: item.id })
+            .then(function (response) {
+                var restored = response && response.item;
+
+                return loadTrash().then(function () {
+                    setStatus(
+                        response && response.renamed && restored
+                            ? 'Файл восстановлен как «' + restored.name + '».'
+                            : 'Файл восстановлен.',
+                        'success'
+                    );
+                });
+            })
+            .catch(function (error) {
+                setStatus(error.message || 'Не удалось восстановить файл.', 'error');
+            });
+    }
+
+    function deleteTrashItem(item) {
+        if (!window.confirm('Удалить файл «' + item.name + '» навсегда? Восстановить его будет нельзя.')) {
+            return;
+        }
+
+        setStatus('Удаление файла…', 'info');
+
+        postJson(trashDeleteUrl, { id: item.id })
+            .then(function () {
+                return loadTrash().then(function () {
+                    setStatus('Файл удалён навсегда.', 'success');
+                });
+            })
+            .catch(function (error) {
+                setStatus(error.message || 'Не удалось удалить файл.', 'error');
+            });
+    }
+
+    function emptyTrash() {
+        if (state.trashItems.length === 0) {
+            return;
+        }
+
+        if (!window.confirm('Очистить корзину? Все файлы будут удалены навсегда.')) {
+            return;
+        }
+
+        setStatus('Очистка корзины…', 'info');
+
+        postJson(trashEmptyUrl, {})
+            .then(function () {
+                return loadTrash().then(function () {
+                    setStatus('Корзина очищена.', 'success');
+                });
+            })
+            .catch(function (error) {
+                setStatus(error.message || 'Не удалось очистить корзину.', 'error');
+            });
     }
 
     function choose() {
@@ -714,6 +956,7 @@
         }
 
         state.mode = options.mode === 'cover' ? 'cover' : 'editor';
+        state.tab = 'files';
         state.query = '';
         state.path = '';
         state.selected = null;
@@ -790,7 +1033,7 @@
     }
 
     function removeFile(item) {
-        if (!window.confirm('Удалить файл «' + item.name + '»? Действие необратимо.')) {
+        if (!window.confirm('Переместить файл «' + item.name + '» в корзину?')) {
             return;
         }
 
@@ -803,7 +1046,7 @@
                 }
 
                 return loadItems().then(function () {
-                    setStatus('Файл удалён.', 'success');
+                    setStatus('Файл перемещён в корзину.', 'success');
                 });
             })
             .catch(function (error) {
@@ -1136,6 +1379,20 @@
             setScope(tab.getAttribute('data-scope'));
         });
     });
+
+    if (trashTab) {
+        trashTab.addEventListener('click', function () {
+            state.tab = 'trash';
+            state.selected = null;
+            closeFolderForm();
+            applyTab();
+            loadTrash();
+        });
+    }
+
+    if (trashEmptyBtn) {
+        trashEmptyBtn.addEventListener('click', emptyTrash);
+    }
 
     viewButtons.forEach(function (button) {
         button.addEventListener('click', function () {

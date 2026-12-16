@@ -5,6 +5,10 @@
      data-delete-url="/admin/media/delete"
      data-rename-url="/admin/media/rename"
      data-move-url="/admin/media/move"
+     data-trash-url="/admin/media/trash"
+     data-trash-restore-url="/admin/media/trash/restore"
+     data-trash-delete-url="/admin/media/trash/delete"
+     data-trash-empty-url="/admin/media/trash/empty"
      data-create-folder-url="/admin/media/folders"
      data-delete-folder-url="/admin/media/folders/delete"
      data-rename-folder-url="/admin/media/folders/rename"
@@ -18,15 +22,20 @@
             <button type="button" class="media-tab" id="mediaTabEditor" data-scope="editor" role="tab" aria-selected="true">
                 <i class="bi bi-card-image" aria-hidden="true"></i> Изображения статьи
             </button>
+            {% if mode|default('modal') == 'page' %}
+                <button type="button" class="media-tab media-tab-trash" id="mediaTabTrash" role="tab" aria-selected="false">
+                    <i class="bi bi-trash3" aria-hidden="true"></i> Корзина
+                </button>
+            {% endif %}
         </div>
 
-        <div class="media-search">
+        <div class="media-search" data-files-only>
             <i class="bi bi-search" aria-hidden="true"></i>
             <label class="visually-hidden" for="mediaSearch">Поиск по имени</label>
             <input type="search" class="input-custom" id="mediaSearch" placeholder="Поиск по имени...">
         </div>
 
-        <label class="media-sort">
+        <label class="media-sort" data-files-only>
             <span class="visually-hidden">Сортировка</span>
             <select class="input-custom" id="mediaSort">
                 <option value="date:desc">Сначала новые</option>
@@ -38,17 +47,17 @@
             </select>
         </label>
 
-        <label class="media-filter">
+        <label class="media-filter" data-files-only>
             <input type="checkbox" id="mediaUnusedOnly">
             <span>Только неиспользуемые</span>
         </label>
 
-        <label class="btn-custom media-upload-btn" for="mediaUploadInput" tabindex="0">
+        <label class="btn-custom media-upload-btn" for="mediaUploadInput" tabindex="0" data-files-only>
             <i class="bi bi-upload" aria-hidden="true"></i> Загрузить
         </label>
         <input type="file" id="mediaUploadInput" accept="image/jpeg,image/png,image/webp" hidden>
 
-        <div class="media-view-toggle" role="group" aria-label="Вид медиатеки">
+        <div class="media-view-toggle" role="group" aria-label="Вид медиатеки" data-files-only>
             <button type="button" class="media-view-btn" data-view="tiles" title="Плитка" aria-pressed="true">
                 <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>
                 <span class="visually-hidden">Плитка</span>
@@ -60,7 +69,7 @@
         </div>
     </div>
 
-    <div class="media-pathbar">
+    <div class="media-pathbar" id="mediaPathbar" data-files-only>
         <nav class="media-breadcrumbs" id="mediaBreadcrumbs" aria-label="Текущая папка"></nav>
         <button type="button" class="btn-outline-custom media-new-folder-btn" id="mediaNewFolderBtn">
             <i class="bi bi-folder-plus" aria-hidden="true"></i> Новая папка
@@ -78,7 +87,7 @@
         <small id="mediaFormHint">Латиница, цифры, дефис и подчёркивание. До 5 уровней вложенности.</small>
     </form>
 
-    <div class="media-dropzone" id="mediaDropzone">
+    <div class="media-dropzone" id="mediaDropzone" data-files-only>
         <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
         <strong>Перетащите изображение сюда</strong>
         <span>или нажмите «Загрузить». JPEG, PNG или WebP.</span>
@@ -93,6 +102,25 @@
         <p class="mb-1">В этой папке пока пусто.</p>
         <span>Загрузите изображение или создайте папку.</span>
     </div>
+
+    {% if mode|default('modal') == 'page' %}
+        <section class="media-trash" id="mediaTrashPanel" hidden>
+            <div class="media-trash-head">
+                <p class="media-trash-note">
+                    Удалённые файлы хранятся <span id="mediaTrashTtl">7</span> дней, затем удаляются автоматически.
+                </p>
+                <button type="button" class="btn-outline-custom media-trash-empty-btn" id="mediaTrashEmptyBtn">
+                    <i class="bi bi-trash3" aria-hidden="true"></i> Очистить корзину
+                </button>
+            </div>
+            <div class="media-grid" id="mediaTrashGrid"></div>
+            <div class="media-empty" id="mediaTrashEmpty" hidden>
+                <i class="bi bi-trash3" aria-hidden="true"></i>
+                <p class="mb-1">Корзина пуста.</p>
+                <span>Удалённые файлы появятся здесь.</span>
+            </div>
+        </section>
+    {% endif %}
 
     <div class="media-footer">
         <span class="media-count" id="mediaCount"></span>
