@@ -34,6 +34,7 @@ use App\Services\AuthService;
 use App\Services\CategoryService;
 use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
+use App\Services\ImageOptimizationService;
 use App\Services\MediaManagerService;
 use App\Services\MediaMetadataService;
 use App\Services\MediaReferenceService;
@@ -111,10 +112,13 @@ $container->add(SeoService::class)
 $container->add(MediaThumbnailService::class)
     ->addArgument($basePath);
 
+$container->add(ImageOptimizationService::class);
+
 $container->add(CoverImageService::class)
     ->addArguments([
         $basePath,
         MediaThumbnailService::class,
+        ImageOptimizationService::class,
     ]);
 
 $container->add(MediaTrashService::class)
@@ -133,6 +137,7 @@ $container->add(MediaManagerService::class)
         MediaThumbnailService::class,
         MediaTrashService::class,
         MediaMetadataService::class,
+        ImageOptimizationService::class,
     ]);
 
 $container->add(MediaReferenceService::class)

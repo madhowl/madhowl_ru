@@ -20,12 +20,6 @@ final class MediaManagerService
         'image/webp' => IMAGETYPE_WEBP,
     ];
 
-    private const array EXTENSIONS = [
-        IMAGETYPE_JPEG => 'jpg',
-        IMAGETYPE_PNG => 'png',
-        IMAGETYPE_WEBP => 'webp',
-    ];
-
     private const int MAX_EDITOR_BYTES = 5 * 1024 * 1024;
     private const int MAX_EDITOR_DIMENSION = 1920;
     private const int MAX_SOURCE_DIMENSION = 12_000;
@@ -40,6 +34,7 @@ final class MediaManagerService
         private readonly MediaThumbnailService $thumbnailService,
         private readonly MediaTrashService $trashService,
         private readonly MediaMetadataService $metadataService,
+        private readonly ImageOptimizationService $imageOptimizationService,
     ) {}
 
     /**
@@ -855,30 +850,26 @@ final class MediaManagerService
             $sourceHeight
         );
 
-        $directory = $this->projectDir . '/public/uploads/editor'
-            . ($folder !== '' ? '/' . $folder : '');
-
-        if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory)) {
-            imagedestroy($source);
-            imagedestroy($target);
-
-            throw new DomainException('Не удалось создать каталог для изображений.');
-        }
-
-        $extension = self::EXTENSIONS[$imageInfo[2]];
-        $filename = bin2hex(random_bytes(12)) . '.' . $extension;
-        $absolutePath = $directory . '/' . $filename;
-
-        $saved = match ($imageInfo[2]) {
-            IMAGETYPE_JPEG => imagejpeg($target, $absolutePath, 85),
-            IMAGETYPE_PNG => imagepng($target, $absolutePath, 6),
-            IMAGETYPE_WEBP => imagewebp($target, $absolutePath, 85),
-        };
+        $encoded = $this->imageOptimizationService->encode(
+            $target,
+            $imageInfo[2],
+            ImageOptimizationService::EDITOR_MAX_OUTPUT_BYTES
+        );
 
         imagedestroy($source);
         imagedestroy($target);
 
-        if (!$saved) {
+        $directory = $this->projectDir . '/public/uploads/editor'
+            . ($folder !== '' ? '/' . $folder : '');
+
+        if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory)) {
+            throw new DomainException('Не удалось создать каталог для изображений.');
+        }
+
+        $filename = bin2hex(random_bytes(12)) . '.' . $encoded['extension'];
+        $absolutePath = $directory . '/' . $filename;
+
+        if (@file_put_contents($absolutePath, $encoded['bytes']) === false) {
             throw new DomainException('Не удалось сохранить изображение.');
         }
 
