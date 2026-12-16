@@ -6,6 +6,7 @@ namespace Tests;
 
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
+use App\Services\MediaMetadataService;
 use App\Services\MediaThumbnailService;
 use App\Services\MediaTrashService;
 use DomainException;
@@ -25,7 +26,7 @@ final class MediaTrashServiceTest extends TestCase
         $this->thumbnails = new MediaThumbnailService($this->projectDir);
         $this->trash = new MediaTrashService($this->projectDir, $this->thumbnails);
         $coverService = new CoverImageService($this->projectDir, $this->thumbnails);
-        $this->service = new MediaManagerService($this->projectDir, $coverService, $this->thumbnails, $this->trash);
+        $this->service = new MediaManagerService($this->projectDir, $coverService, $this->thumbnails, $this->trash, new MediaMetadataService($this->projectDir));
     }
 
     protected function tearDown(): void
@@ -217,6 +218,29 @@ final class MediaTrashServiceTest extends TestCase
         $this->assertDomainError(fn() => $this->service->restoreFromTrash(str_repeat('a', 32)));
         self::assertNull($this->service->trashThumbnailPath('../escape'));
         self::assertNull($this->service->trashThumbnailPath(str_repeat('b', 32)));
+    }
+
+    public function testTrashPreservesMetadataAndRestoresItForRenamedFile(): void
+    {
+        $path = $this->placeFile('uploads/editor', 'photo.png', 40, 30);
+        $this->service->updateMetadata('editor', $path, 'Пейзаж', 'Вид на горы');
+        $this->service->deleteFile('editor', $path);
+        $id = $this->service->trashItems()[0]['id'];
+        $metaPath = $this->projectDir . '/storage/trash/media/' . $id . '/meta.json';
+        $meta = json_decode((string) file_get_contents($metaPath), true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame('Пейзаж', $meta['alt']);
+        self::assertSame('Вид на горы', $meta['caption']);
+
+        $this->placeFile('uploads/editor', 'photo.png', 40, 30);
+        $restored = $this->service->restoreFromTrash($id);
+
+        self::assertTrue($restored['renamed']);
+        self::assertSame('uploads/editor/photo-restored-1.png', $restored['new_path']);
+        self::assertSame(
+            ['alt' => 'Пейзаж', 'caption' => 'Вид на горы'],
+            $this->service->metadata('editor', 'uploads/editor/photo-restored-1.png')
+        );
     }
 
     /**

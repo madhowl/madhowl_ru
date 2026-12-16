@@ -18,6 +18,7 @@
     var listUrl = root.getAttribute('data-list-url') || '/admin/media/items';
     var foldersUrl = root.getAttribute('data-folders-url') || '/admin/media/folders';
     var uploadUrl = root.getAttribute('data-upload-url') || '/admin/media/upload';
+    var metadataUrl = root.getAttribute('data-metadata-url') || '/admin/media/metadata';
     var deleteUrl = root.getAttribute('data-delete-url') || '/admin/media/delete';
     var renameUrl = root.getAttribute('data-rename-url') || '/admin/media/rename';
     var moveUrl = root.getAttribute('data-move-url') || '/admin/media/move';
@@ -58,6 +59,12 @@
     var folderCancelBtn = root.querySelector('#mediaFolderCancel');
     var nameSuffix = root.querySelector('#mediaNameSuffix');
     var formHint = root.querySelector('#mediaFormHint');
+    var metadataForm = root.querySelector('#mediaMetadataForm');
+    var metadataTitle = root.querySelector('#mediaMetadataTitle');
+    var metadataFileName = root.querySelector('#mediaMetadataFileName');
+    var metadataAltInput = root.querySelector('#mediaMetadataAlt');
+    var metadataCaptionInput = root.querySelector('#mediaMetadataCaption');
+    var metadataCancelBtn = root.querySelector('#mediaMetadataCancel');
     var trashPanel = root.querySelector('#mediaTrashPanel');
     var trashGrid = root.querySelector('#mediaTrashGrid');
     var trashEmpty = root.querySelector('#mediaTrashEmpty');
@@ -93,7 +100,8 @@
         total: 0,
         hasMore: false,
         dragItem: null,
-        folderForm: null
+        folderForm: null,
+        metadataItem: null
     };
 
     function readView() {
@@ -502,6 +510,16 @@
             body.appendChild(meta);
             body.appendChild(usage);
 
+            if (item.alt || item.caption) {
+                var caption = document.createElement('span');
+                caption.className = 'media-card-caption';
+                caption.textContent = item.caption ? item.caption : 'Alt: ' + item.alt;
+                caption.title = item.alt && item.caption
+                    ? 'Alt: ' + item.alt + '\nПодпись: ' + item.caption
+                    : caption.textContent;
+                body.appendChild(caption);
+            }
+
             card.appendChild(thumb);
             card.appendChild(body);
             card.addEventListener('click', function () {
@@ -530,6 +548,10 @@
 
             var actions = document.createElement('span');
             actions.className = 'media-file-actions';
+
+            actions.appendChild(iconButton('bi-card-text', 'Alt-текст и подпись', 'is-metadata', function () {
+                showMetadataForm(item);
+            }));
 
             if (!isModal) {
                 actions.appendChild(iconButton('bi-pencil', 'Переименовать файл', 'is-edit', function () {
@@ -953,6 +975,7 @@
         state.selected = null;
         state.checked = {};
         closeFolderForm();
+        closeMetadataForm();
         loadItems();
     }
 
@@ -969,6 +992,7 @@
         }
 
         closeFolderForm();
+        closeMetadataForm();
         updateChrome();
 
         return loadItems();
@@ -1192,6 +1216,7 @@
 
         state.scope = options.scope === 'covers' ? 'covers' : (state.mode === 'cover' ? 'covers' : 'editor');
         closeFolderForm();
+        closeMetadataForm();
         updateChrome();
         loadItems();
 
@@ -1267,6 +1292,10 @@
             .then(function () {
                 if (state.selected !== null && state.selected.path === item.path) {
                     state.selected = null;
+                }
+
+                if (state.metadataItem !== null && state.metadataItem.path === item.path) {
+                    closeMetadataForm();
                 }
 
                 delete state.checked[item.path];
@@ -1435,6 +1464,92 @@
                 folderNameInput.focus();
             }
         }, 0);
+    }
+
+    function showMetadataForm(item) {
+        if (!metadataForm) {
+            return;
+        }
+
+        closeFolderForm();
+        state.metadataItem = item;
+
+        if (metadataTitle) {
+            metadataTitle.textContent = 'Метаданные файла';
+        }
+
+        if (metadataFileName) {
+            metadataFileName.textContent = item.name;
+        }
+
+        if (metadataAltInput) {
+            metadataAltInput.value = item.alt || '';
+        }
+
+        if (metadataCaptionInput) {
+            metadataCaptionInput.value = item.caption || '';
+        }
+
+        metadataForm.hidden = false;
+        setSelection(item);
+
+        window.setTimeout(function () {
+            if (metadataAltInput) {
+                metadataAltInput.focus();
+                metadataAltInput.select();
+            }
+        }, 0);
+    }
+
+    function closeMetadataForm() {
+        state.metadataItem = null;
+
+        if (metadataForm) {
+            metadataForm.hidden = true;
+        }
+    }
+
+    function submitMetadataForm(event) {
+        event.preventDefault();
+
+        var item = state.metadataItem;
+
+        if (item === null) {
+            return;
+        }
+
+        var alt = metadataAltInput ? metadataAltInput.value : '';
+        var caption = metadataCaptionInput ? metadataCaptionInput.value : '';
+
+        setStatus('Сохранение метаданных…', 'info');
+
+        postJson(metadataUrl, {
+            scope: state.scope,
+            path: item.path,
+            alt: alt,
+            caption: caption
+        })
+            .then(function (response) {
+                var updated = response && response.item ? response.item : Object.assign({}, item, {
+                    alt: alt,
+                    caption: caption
+                });
+
+                state.items = state.items.map(function (entry) {
+                    return entry.path === item.path ? updated : entry;
+                });
+
+                if (state.selected !== null && state.selected.path === item.path) {
+                    state.selected = updated;
+                }
+
+                closeMetadataForm();
+                render();
+                setStatus('Метаданные сохранены.', 'success');
+            })
+            .catch(function (error) {
+                setStatus(error.message || 'Не удалось сохранить метаданные.', 'error');
+            });
     }
 
     function showFileForm(mode, item) {
@@ -1628,6 +1743,7 @@
             state.tab = 'trash';
             state.selected = null;
             closeFolderForm();
+            closeMetadataForm();
             applyTab();
             loadTrash();
         });
@@ -1711,6 +1827,14 @@
 
     if (folderForm) {
         folderForm.addEventListener('submit', submitFolderForm);
+    }
+
+    if (metadataForm) {
+        metadataForm.addEventListener('submit', submitMetadataForm);
+    }
+
+    if (metadataCancelBtn) {
+        metadataCancelBtn.addEventListener('click', closeMetadataForm);
     }
 
     if (uploadInput) {

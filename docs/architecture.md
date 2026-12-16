@@ -42,11 +42,13 @@ graph TD
     S --> CI[CoverImageService]
     S --> MM[MediaManagerService]
     S --> MT[MediaTrashService]
+    S --> MD[MediaMetadataService]
     S --> MR[MediaReferenceService]
     S --> CS[ContentSanitizer]
     S --> LT[LoginThrottle]
     MM --> CI
     MM --> MT
+    MM --> MD
     MR --> AR
     AR --> M[Eloquent Models]
     CR --> M
@@ -118,6 +120,7 @@ graph TD
 | `GET` | `/admin/media/items`              | `Admin\MediaController::items`        | JSON-список файлов и папок: `scope`, `path`, `q`, `sort`, `dir`, `page`, `per_page`, `unused` |
 | `GET` | `/admin/media/folders`            | `Admin\MediaController::folders`      | JSON-дерево папок для перемещения                              |
 | `POST`| `/admin/media/upload`             | `Admin\MediaController::upload`       | JSON-загрузка изображения в текущую папку                      |
+| `POST`| `/admin/media/metadata`           | `Admin\MediaController::updateMetadata` | JSON-сохранение alt-текста и подписи файла                   |
 | `POST`| `/admin/media/delete`             | `Admin\MediaController::deleteFile`   | JSON-перенос файла в корзину с проверкой ссылок                 |
 | `POST`| `/admin/media/bulk/delete`        | `Admin\MediaController::bulkDelete`   | Массовый перенос в корзину (до 100, отчёт `{deleted, skipped, failed}`) |
 | `POST`| `/admin/media/bulk/move`          | `Admin\MediaController::bulkMove`     | Массовое перемещение (до 50, отчёт `{moved, skipped, failed}`)  |
@@ -197,12 +200,16 @@ $container->add(CoverImageService::class)
 $container->add(MediaTrashService::class)
     ->addArguments([$basePath, MediaThumbnailService::class]);
 
+$container->add(MediaMetadataService::class)
+    ->addArgument($basePath);
+
 $container->add(MediaManagerService::class)
     ->addArguments([
         $basePath,
         CoverImageService::class,
         MediaThumbnailService::class,
         MediaTrashService::class,
+        MediaMetadataService::class,
     ]);
 
 $container->add(MediaReferenceService::class)
@@ -258,7 +265,10 @@ $container->add(MediaReferenceService::class)
   перемещение файлов/папок с проверкой путей, символических ссылок и откатом файла при неудачной перезаписи
   ссылок; очистка устаревших превью.
 - `MediaTrashService` — хранилище корзины `storage/trash/media/{id}` (`meta.json`, `thumb.webp`, исходник),
-  TTL 7 дней, список/удаление/очистка, `purgeExpired()` для CLI, восстановление файла в исходную папку.
+  TTL 7 дней, список/удаление/очистка, `purgeExpired()` для CLI, восстановление файла в исходную папку;
+  метаданные файла (alt/подпись) сохраняются в `meta.json`.
+- `MediaMetadataService` — alt-текст и подпись файлов медиатеки в `storage/media-meta/{scope}/{path}.json`
+  (валидация длины, атомарная запись, перенос при rename/move файлов и папок, удаление).
 - `MediaReferenceService` — карта использования набора файлов (обложки и HTML-контент), перезапись префиксов папок
   и точная замена пути файла в статьях.
 - `SearchService` — сниппет результата поиска: `before`/`match`/`after`, подсветка без `|raw`,
