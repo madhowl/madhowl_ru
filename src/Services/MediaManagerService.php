@@ -39,6 +39,7 @@ final class MediaManagerService
         private readonly CoverImageService $coverImageService,
         private readonly MediaThumbnailService $thumbnailService,
         private readonly MediaTrashService $trashService,
+        private readonly MediaMetadataService $metadataService,
     ) {}
 
     /**
@@ -117,6 +118,37 @@ final class MediaManagerService
     public function thumbnail(string $scope, string $path): ?string
     {
         return $this->thumbnails($scope, $path)['base'];
+    }
+
+    /**
+     * @return array{alt: string, caption: string}
+     *
+     * @throws DomainException
+     */
+    public function metadata(string $scope, string $path): array
+    {
+        $this->resolveFile($scope, $path);
+
+        return $this->metadataService->get($scope, $path);
+    }
+
+    /**
+     * @return array{name: string, path: string, size: int, width: int, height: int, modified_at: string}
+     *
+     * @throws DomainException
+     */
+    public function updateMetadata(string $scope, string $path, string $alt, string $caption): array
+    {
+        $this->resolveFile($scope, $path);
+        $this->metadataService->save($scope, $path, $alt, $caption);
+        $relative = $this->relativeToScope($scope, $path);
+        $item = $this->item($scope, $this->parentPath($relative), basename($relative));
+
+        if ($item === null) {
+            throw new DomainException('Не удалось прочитать файл.');
+        }
+
+        return $item;
     }
 
     /**
@@ -216,6 +248,7 @@ final class MediaManagerService
             throw new DomainException('Не удалось удалить папку.');
         }
 
+        $this->metadataService->deleteFolder($scope, $folder['relative']);
         $this->thumbnailService->deleteFolder($scope, $folder['relative']);
     }
 
@@ -259,6 +292,14 @@ final class MediaManagerService
 
         if (!rename($folder['absolute'], $newAbsolute)) {
             throw new DomainException('Не удалось переименовать папку.');
+        }
+
+        try {
+            $this->metadataService->moveFolder($scope, $folder['relative'], $newRelative);
+        } catch (DomainException $exception) {
+            @rename($newAbsolute, $folder['absolute']);
+
+            throw $exception;
         }
 
         $this->thumbnailService->deleteFolder($scope, $folder['relative']);
@@ -316,6 +357,14 @@ final class MediaManagerService
             throw new DomainException('Не удалось переместить папку.');
         }
 
+        try {
+            $this->metadataService->moveFolder($scope, $sourceRelative, $newRelative);
+        } catch (DomainException $exception) {
+            @rename($newAbsolute, $folder['absolute']);
+
+            throw $exception;
+        }
+
         $this->thumbnailService->deleteFolder($scope, $sourceRelative);
 
         return $this->folderMutationResult($scope, $sourceRelative, $newRelative, $name);
@@ -346,6 +395,8 @@ final class MediaManagerService
         if (!rename($current['absolute'], $originalAbsolute)) {
             throw new DomainException('Не удалось восстановить исходное имя папки.');
         }
+
+        $this->metadataService->moveFolder($scope, $currentPath, $normalizedOriginal);
     }
 
     /**
@@ -403,7 +454,9 @@ final class MediaManagerService
             $publicThumbnail = null;
         }
 
-        $this->trashService->put($scope, $path, $item, $absolute, $publicThumbnail);
+        $metadata = $this->metadataService->get($scope, $path);
+        $this->trashService->put($scope, $path, $item, $absolute, $publicThumbnail, $metadata);
+        $this->metadataService->delete($scope, $path);
         $this->thumbnailService->delete($scope, $path);
     }
 
@@ -420,6 +473,8 @@ final class MediaManagerService
      *     deleted_at: int,
      *     expires_at: int,
      *     stored: string,
+     *     alt: string,
+     *     caption: string,
      *     has_thumb: bool
      * }>
      */
@@ -490,6 +545,8 @@ final class MediaManagerService
         }
 
         $this->trashService->restoreTo($id, $folderAbsolute . '/' . $name);
+        $newPath = $this->joinPath($this->scopeRoot($scope), $this->joinPath($folderRelative, $name));
+        $this->metadataService->save($scope, $newPath, $record['alt'], $record['caption']);
         $item = $this->item($scope, $folderRelative, $name);
 
         if ($item === null) {
@@ -499,7 +556,7 @@ final class MediaManagerService
         return [
             'scope' => $scope,
             'item' => $item,
-            'new_path' => $this->joinPath($this->scopeRoot($scope), $this->joinPath($folderRelative, $name)),
+            'new_path' => $newPath,
             'renamed' => $renamed,
         ];
     }
@@ -559,6 +616,15 @@ final class MediaManagerService
         }
 
         $newPath = $this->joinPath($this->scopeRoot($scope), $this->joinPath($folderRelative, $name));
+
+        try {
+            $this->metadataService->moveFile($scope, $path, $newPath);
+        } catch (DomainException $exception) {
+            @rename($newAbsolute, $absolute);
+
+            throw $exception;
+        }
+
         $item = $this->item($scope, $folderRelative, $name);
 
         if ($item === null) {
@@ -605,6 +671,15 @@ final class MediaManagerService
         }
 
         $newPath = $this->joinPath($this->scopeRoot($scope), $this->joinPath($targetRelative, $name));
+
+        try {
+            $this->metadataService->moveFile($scope, $path, $newPath);
+        } catch (DomainException $exception) {
+            @rename($newAbsolute, $absolute);
+
+            throw $exception;
+        }
+
         $item = $this->item($scope, $targetRelative, $name);
 
         if ($item === null) {
@@ -636,6 +711,8 @@ final class MediaManagerService
         if (!rename($currentAbsolute, $absolute)) {
             throw new DomainException('Не удалось восстановить исходное имя файла.');
         }
+
+        $this->metadataService->moveFile($scope, $currentPath, $originalPath);
     }
 
     public function normalizeCoverPath(?string $path): ?string

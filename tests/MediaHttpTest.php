@@ -19,6 +19,7 @@ use App\Repositories\UserRepository;
 use App\Services\AuthService;
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
+use App\Services\MediaMetadataService;
 use App\Services\MediaReferenceService;
 use App\Services\MediaThumbnailService;
 use App\Services\MediaTrashService;
@@ -82,7 +83,8 @@ final class MediaHttpTest extends TestCase
             $this->projectDir,
             new CoverImageService($this->projectDir, $thumbnails),
             $thumbnails,
-            $trash
+            $trash,
+            new MediaMetadataService($this->projectDir)
         );
         $this->references = new MediaReferenceService(new ArticleRepository());
     }
@@ -483,6 +485,80 @@ final class MediaHttpTest extends TestCase
         self::assertSame(1, $movedData['affected_articles'] ?? null);
     }
 
+    public function testMetadataEndpointPersistsAndFollowsFileLifecycle(): void
+    {
+        $path = $this->placeImage('uploads/editor/photo.png', 640, 320);
+        $this->saveArticle('metadata-used', '<img src="/' . $path . '" alt="">');
+
+        $response = $this->post('updateMetadata', [
+            'scope' => 'editor',
+            'path' => $path,
+            'alt' => '  Кот в траве  ',
+            'caption' => '  Летний день  ',
+        ]);
+
+        self::assertSame(200, $response->getStatusCode());
+        $item = $this->json($response)['item'] ?? [];
+        self::assertSame('Кот в траве', $item['alt'] ?? null);
+        self::assertSame('Летний день', $item['caption'] ?? null);
+        self::assertSame(1, $item['usages'] ?? null);
+
+        $list = $this->json($this->get('items', ['scope' => 'editor']));
+        self::assertSame('Кот в траве', $list['items'][0]['alt'] ?? null);
+        self::assertSame('Летний день', $list['items'][0]['caption'] ?? null);
+
+        $renamed = $this->json($this->post('renameFile', [
+            'scope' => 'editor',
+            'path' => $path,
+            'name' => 'renamed-photo',
+        ]));
+
+        self::assertSame('Кот в траве', $renamed['item']['alt'] ?? null);
+        self::assertSame('Летний день', $renamed['item']['caption'] ?? null);
+
+        $renamedPath = $renamed['item']['path'];
+        $tooLong = $this->post('updateMetadata', [
+            'scope' => 'editor',
+            'path' => $renamedPath,
+            'alt' => str_repeat('а', 256),
+            'caption' => '',
+        ]);
+
+        self::assertSame(422, $tooLong->getStatusCode());
+        self::assertSame(
+            'Alt-текст не должен превышать 255 символов.',
+            $this->json($tooLong)['error'] ?? null
+        );
+
+        $missing = $this->post('updateMetadata', [
+            'scope' => 'editor',
+            'path' => 'uploads/editor/missing.png',
+            'alt' => 'Alt',
+            'caption' => '',
+        ]);
+
+        self::assertSame(422, $missing->getStatusCode());
+        self::assertSame('Файл не найден.', $this->json($missing)['error'] ?? null);
+
+        $unused = $this->placeImage('uploads/editor/trash-meta.png', 640, 320);
+        $this->post('updateMetadata', [
+            'scope' => 'editor',
+            'path' => $unused,
+            'alt' => 'Для корзины',
+            'caption' => 'Подпись',
+        ]);
+        self::assertSame(200, $this->post('deleteFile', ['scope' => 'editor', 'path' => $unused])->getStatusCode());
+        $trash = $this->json($this->get('trash'));
+        self::assertSame('Для корзины', $trash['items'][0]['alt'] ?? null);
+        self::assertSame('Подпись', $trash['items'][0]['caption'] ?? null);
+
+        $restored = $this->json($this->post('restoreTrash', ['id' => $trash['items'][0]['id']]));
+
+        self::assertSame('Для корзины', $restored['item']['alt'] ?? null);
+        self::assertSame('Подпись', $restored['item']['caption'] ?? null);
+        self::assertSame($unused, $restored['item']['path'] ?? null);
+    }
+
     /**
      * @param array<string, string> $query
      */
@@ -518,6 +594,7 @@ final class MediaHttpTest extends TestCase
                     'renameFile' => $controller->renameFile($req),
                     'moveFile' => $controller->moveFile($req),
                     'upload' => $controller->upload($req),
+                    'updateMetadata' => $controller->updateMetadata($req),
                     'deleteFile' => $controller->deleteFile($req),
                     'bulkDelete' => $controller->bulkDelete($req),
                     'bulkMove' => $controller->bulkMove($req),

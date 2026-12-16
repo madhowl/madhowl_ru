@@ -35,6 +35,7 @@ use App\Services\CategoryService;
 use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
+use App\Services\MediaMetadataService;
 use App\Services\MediaReferenceService;
 use App\Services\MediaThumbnailService;
 use App\Services\MediaTrashService;
@@ -122,12 +123,16 @@ $container->add(MediaTrashService::class)
         MediaThumbnailService::class,
     ]);
 
+$container->add(MediaMetadataService::class)
+    ->addArgument($basePath);
+
 $container->add(MediaManagerService::class)
     ->addArguments([
         $basePath,
         CoverImageService::class,
         MediaThumbnailService::class,
         MediaTrashService::class,
+        MediaMetadataService::class,
     ]);
 
 $container->add(MediaReferenceService::class)
@@ -375,6 +380,7 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/media/trash', [AdminMediaController::class, 'trash']);
     $group->get('/media/trash/thumbnail', [AdminMediaController::class, 'trashThumbnail']);
     $group->post('/media/upload', [AdminMediaController::class, 'upload']);
+    $group->post('/media/metadata', [AdminMediaController::class, 'updateMetadata']);
     $group->post('/media/delete', [AdminMediaController::class, 'deleteFile']);
     $group->post('/media/bulk/delete', [AdminMediaController::class, 'bulkDelete']);
     $group->post('/media/bulk/move', [AdminMediaController::class, 'bulkMove']);

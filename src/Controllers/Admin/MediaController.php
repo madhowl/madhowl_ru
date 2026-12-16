@@ -136,6 +136,27 @@ final class MediaController extends AbstractAdminController
         return $this->json(['item' => $this->present($item, $scope)], 201);
     }
 
+    public function updateMetadata(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $this->body($request);
+        $scope = $this->scope($body);
+        $path = $this->stringValue($body, 'path');
+        $alt = $this->stringValue($body, 'alt');
+        $caption = $this->stringValue($body, 'caption');
+
+        try {
+            $item = $this->mediaManagerService->updateMetadata($scope, $path, $alt, $caption);
+        } catch (DomainException $exception) {
+            return $this->json(['error' => $exception->getMessage()], 422);
+        }
+
+        $usage = $this->mediaReferenceService->usageMap($scope, [$item['path']]);
+
+        return $this->json([
+            'item' => $this->present($item, $scope, $usage[$item['path']] ?? 0),
+        ]);
+    }
+
     public function deleteFile(ServerRequestInterface $request): ResponseInterface
     {
         $body = $this->body($request);
@@ -552,7 +573,7 @@ final class MediaController extends AbstractAdminController
 
     /**
      * @param array{name: string, path: string, size: int, width: int, height: int, modified_at: string} $item
-     * @return array{name: string, path: string, size: int, width: int, height: int, modified_at: string, url: string, thumb_url: string, thumb_url_2x: string|null, usages: int}
+     * @return array{name: string, path: string, size: int, width: int, height: int, modified_at: string, url: string, thumb_url: string, thumb_url_2x: string|null, usages: int, alt: string, caption: string}
      */
     private function present(array $item, string $scope, int $usages = 0): array
     {
@@ -562,6 +583,16 @@ final class MediaController extends AbstractAdminController
         $item['thumb_url'] = ($thumbnails['base'] === null ? $item['url'] : $this->url($thumbnails['base'])) . $version;
         $item['thumb_url_2x'] = $thumbnails['retina'] === null ? null : $this->url($thumbnails['retina']) . $version;
         $item['usages'] = $usages;
+        $metadata = ['alt' => '', 'caption' => ''];
+
+        try {
+            $metadata = $this->mediaManagerService->metadata($scope, $item['path']);
+        } catch (DomainException) {
+            // Если файл успели удалить между чтением списка и метаданных, отдаём пустые поля.
+        }
+
+        $item['alt'] = $metadata['alt'];
+        $item['caption'] = $metadata['caption'];
 
         return $item;
     }
@@ -579,6 +610,8 @@ final class MediaController extends AbstractAdminController
      *     deleted_at: int,
      *     expires_at: int,
      *     stored: string,
+     *     alt: string,
+     *     caption: string,
      *     has_thumb: bool
      * } $item
      *
@@ -593,7 +626,9 @@ final class MediaController extends AbstractAdminController
      *     modified_at: string,
      *     deleted_at: string,
      *     expires_at: string,
-     *     thumb_url: string|null
+     *     thumb_url: string|null,
+     *     alt: string,
+     *     caption: string
      * }
      */
     private function presentTrash(array $item): array
@@ -610,6 +645,8 @@ final class MediaController extends AbstractAdminController
             'deleted_at' => gmdate('c', $item['deleted_at']),
             'expires_at' => gmdate('c', $item['expires_at']),
             'thumb_url' => $item['has_thumb'] ? '/admin/media/trash/thumbnail?id=' . $item['id'] : null,
+            'alt' => $item['alt'],
+            'caption' => $item['caption'],
         ];
     }
 

@@ -6,6 +6,7 @@ namespace Tests;
 
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
+use App\Services\MediaMetadataService;
 use App\Services\MediaThumbnailService;
 use App\Services\MediaTrashService;
 use DomainException;
@@ -24,7 +25,7 @@ final class MediaManagerServiceTest extends TestCase
         $thumbnails = new MediaThumbnailService($this->projectDir);
         $this->trash = new MediaTrashService($this->projectDir, $thumbnails);
         $coverService = new CoverImageService($this->projectDir, $thumbnails);
-        $this->service = new MediaManagerService($this->projectDir, $coverService, $thumbnails, $this->trash);
+        $this->service = new MediaManagerService($this->projectDir, $coverService, $thumbnails, $this->trash, new MediaMetadataService($this->projectDir));
     }
 
     protected function tearDown(): void
@@ -368,6 +369,70 @@ final class MediaManagerServiceTest extends TestCase
         $regenerated = $this->service->thumbnails('editor', $moved[0]['path']);
         self::assertNotNull($regenerated['base']);
         self::assertNotNull($regenerated['retina']);
+    }
+
+    public function testMetadataFollowsRenameMoveFolderAndTrashLifecycle(): void
+    {
+        $path = $this->placeFile('uploads/editor', 'photo.png');
+        $item = $this->service->updateMetadata('editor', $path, 'Alt текст', 'Подпись');
+
+        self::assertSame('photo.png', $item['name']);
+        self::assertSame(['alt' => 'Alt текст', 'caption' => 'Подпись'], $this->service->metadata('editor', $path));
+
+        $renamed = $this->service->renameFile('editor', $path, 'renamed');
+        $renamedPath = $renamed['new_path'];
+
+        self::assertSame('uploads/editor/renamed.png', $renamedPath);
+        self::assertSame(['alt' => 'Alt текст', 'caption' => 'Подпись'], $this->service->metadata('editor', $renamedPath));
+
+        $this->service->createFolder('editor', '', 'target');
+        $moved = $this->service->moveFile('editor', $renamedPath, 'target');
+        $movedPath = $moved['new_path'];
+
+        self::assertSame('uploads/editor/target/renamed.png', $movedPath);
+        self::assertSame(['alt' => 'Alt текст', 'caption' => 'Подпись'], $this->service->metadata('editor', $movedPath));
+
+        $folder = $this->service->renameFolder('editor', 'target', 'archive');
+
+        self::assertSame('uploads/editor/archive/renamed.png', str_replace('target', 'archive', $movedPath));
+        self::assertSame('archive', $folder['new_folder_path']);
+        $folderPath = 'uploads/editor/archive/renamed.png';
+        self::assertSame(['alt' => 'Alt текст', 'caption' => 'Подпись'], $this->service->metadata('editor', $folderPath));
+
+        $this->service->deleteFile('editor', $folderPath);
+        $entry = $this->service->trashItems()[0];
+
+        self::assertSame('Alt текст', $entry['alt']);
+        self::assertSame('Подпись', $entry['caption']);
+        self::assertFileDoesNotExist($this->projectDir . '/storage/media-meta/editor/archive/renamed.png.json');
+
+        $restored = $this->service->restoreFromTrash($entry['id']);
+
+        self::assertSame($folderPath, $restored['new_path']);
+        self::assertSame(['alt' => 'Alt текст', 'caption' => 'Подпись'], $this->service->metadata('editor', $folderPath));
+
+        $this->service->updateMetadata('editor', $folderPath, '', '');
+        self::assertSame(['alt' => '', 'caption' => ''], $this->service->metadata('editor', $folderPath));
+    }
+
+    public function testMetadataValidationRunsOnUpdate(): void
+    {
+        $path = $this->placeFile('uploads/editor', 'photo.png');
+
+        $this->assertDomainError(fn() => $this->service->updateMetadata('editor', 'uploads/editor/missing.png', 'a', ''));
+        $this->assertDomainError(fn() => $this->service->updateMetadata('other', $path, 'a', ''));
+        $this->assertDomainError(fn() => $this->service->updateMetadata(
+            'editor',
+            $path,
+            str_repeat('a', \App\Services\MediaMetadataService::MAX_ALT_LENGTH + 1),
+            ''
+        ));
+        $this->assertDomainError(fn() => $this->service->updateMetadata(
+            'editor',
+            $path,
+            '',
+            str_repeat('a', \App\Services\MediaMetadataService::MAX_CAPTION_LENGTH + 1)
+        ));
     }
 
     private function placeFile(string $directory, string $name, int $width = 40, int $height = 30): string

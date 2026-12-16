@@ -37,6 +37,7 @@ final class MediaTrashService
      * Перемещает файл в корзину и сохраняет метаданные с превью.
      *
      * @param array{name: string, path: string, size: int, width: int, height: int, modified_at: string} $item
+     * @param array{alt?: string, caption?: string} $metadata
      *
      * @throws DomainException
      */
@@ -46,6 +47,7 @@ final class MediaTrashService
         array $item,
         string $sourceAbsolute,
         ?string $publicThumbnailAbsolute = null,
+        array $metadata = [],
     ): string {
         if (!isset(self::SCOPE_ROOTS[$scope]) || !str_starts_with($path, self::SCOPE_ROOTS[$scope] . '/')) {
             throw new DomainException('Некорректный путь файла.');
@@ -101,6 +103,8 @@ final class MediaTrashService
             'deleted_at' => $now,
             'expires_at' => $now + self::TTL_SECONDS,
             'stored' => $stored,
+            'alt' => is_string($metadata['alt'] ?? null) ? $metadata['alt'] : '',
+            'caption' => is_string($metadata['caption'] ?? null) ? $metadata['caption'] : '',
         ];
 
         $metaPath = $directory . '/' . self::META_FILENAME;
@@ -138,6 +142,8 @@ final class MediaTrashService
      *     deleted_at: int,
      *     expires_at: int,
      *     stored: string,
+     *     alt: string,
+     *     caption: string,
      *     has_thumb: bool
      * }>
      */
@@ -190,6 +196,8 @@ final class MediaTrashService
      *     deleted_at: int,
      *     expires_at: int,
      *     stored: string,
+     *     alt: string,
+     *     caption: string,
      *     has_thumb: bool,
      *     directory: string,
      *     stored_path: string
@@ -387,6 +395,8 @@ final class MediaTrashService
      *     deleted_at: int,
      *     expires_at: int,
      *     stored: string,
+     *     alt: string,
+     *     caption: string,
      *     has_thumb: bool
      * }|null
      */
@@ -424,6 +434,8 @@ final class MediaTrashService
         $deletedAt = $data['deleted_at'] ?? null;
         $expiresAt = $data['expires_at'] ?? null;
         $stored = $data['stored'] ?? null;
+        $alt = $data['alt'] ?? '';
+        $caption = $data['caption'] ?? '';
 
         if (
             !is_string($scope)
@@ -445,6 +457,8 @@ final class MediaTrashService
             || $expiresAt <= 0
             || !is_string($stored)
             || preg_match(self::STORED_PATTERN, $stored) !== 1
+            || !is_string($alt)
+            || !is_string($caption)
         ) {
             return null;
         }
@@ -463,6 +477,8 @@ final class MediaTrashService
             'deleted_at' => $deletedAt,
             'expires_at' => $expiresAt,
             'stored' => $stored,
+            'alt' => $alt,
+            'caption' => $caption,
             'has_thumb' => is_file($thumbPath) && !is_link($thumbPath),
         ];
     }
