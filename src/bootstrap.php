@@ -376,6 +376,8 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/media/trash/thumbnail', [AdminMediaController::class, 'trashThumbnail']);
     $group->post('/media/upload', [AdminMediaController::class, 'upload']);
     $group->post('/media/delete', [AdminMediaController::class, 'deleteFile']);
+    $group->post('/media/bulk/delete', [AdminMediaController::class, 'bulkDelete']);
+    $group->post('/media/bulk/move', [AdminMediaController::class, 'bulkMove']);
     $group->post('/media/trash/restore', [AdminMediaController::class, 'restoreTrash']);
     $group->post('/media/trash/delete', [AdminMediaController::class, 'deleteTrash']);
     $group->post('/media/trash/empty', [AdminMediaController::class, 'emptyTrash']);

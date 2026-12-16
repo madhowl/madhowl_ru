@@ -9,6 +9,8 @@
      data-trash-restore-url="/admin/media/trash/restore"
      data-trash-delete-url="/admin/media/trash/delete"
      data-trash-empty-url="/admin/media/trash/empty"
+     data-bulk-delete-url="/admin/media/bulk/delete"
+     data-bulk-move-url="/admin/media/bulk/move"
      data-create-folder-url="/admin/media/folders"
      data-delete-folder-url="/admin/media/folders/delete"
      data-rename-folder-url="/admin/media/folders/rename"
@@ -95,6 +97,25 @@
     </div>
 
     <div class="media-status" id="mediaStatus" role="status" aria-live="polite" hidden></div>
+
+    {% if mode|default('modal') == 'page' %}
+        <div class="media-bulk-bar" id="mediaBulkBar" hidden>
+            <span class="media-bulk-count" id="mediaBulkCount">Выбрано: 0</span>
+            <button type="button" class="btn-outline-custom media-bulk-btn" id="mediaBulkSelectAll">
+                Выбрать все
+            </button>
+            <button type="button" class="btn-outline-custom media-bulk-btn" id="mediaBulkClearBtn" hidden>
+                Снять выбор
+            </button>
+            <span class="media-bulk-spacer"></span>
+            <button type="button" class="btn-outline-custom media-bulk-btn" id="mediaBulkMoveBtn" disabled>
+                <i class="bi bi-arrows-move" aria-hidden="true"></i> Переместить
+            </button>
+            <button type="button" class="btn-outline-custom media-bulk-btn is-danger" id="mediaBulkDeleteBtn" disabled>
+                <i class="bi bi-trash3" aria-hidden="true"></i> Удалить
+            </button>
+        </div>
+    {% endif %}
 
     <div class="media-grid" id="mediaGrid"></div>
     <div class="media-empty" id="mediaEmpty" hidden>

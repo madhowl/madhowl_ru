@@ -230,6 +230,126 @@ final class MediaController extends AbstractAdminController
         return $this->json(['deleted' => $this->mediaManagerService->emptyTrash()]);
     }
 
+    public function bulkDelete(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $this->body($request);
+        $scope = $this->scope($body);
+
+        try {
+            $paths = $this->bulkPaths($body, 100, 'удалить');
+        } catch (DomainException $exception) {
+            return $this->json(['error' => $exception->getMessage()], 422);
+        }
+
+        $usage = $this->mediaReferenceService->usageMap($scope, $paths);
+        $deleted = 0;
+        $skipped = 0;
+        $failed = 0;
+
+        foreach ($paths as $path) {
+            if (($usage[$path] ?? 0) > 0) {
+                ++$skipped;
+
+                continue;
+            }
+
+            try {
+                $this->mediaManagerService->deleteFile($scope, $path);
+                ++$deleted;
+            } catch (DomainException) {
+                ++$failed;
+            }
+        }
+
+        return $this->json([
+            'deleted' => $deleted,
+            'skipped' => $skipped,
+            'failed' => $failed,
+        ]);
+    }
+
+    public function bulkMove(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $this->body($request);
+        $scope = $this->scope($body);
+        $target = $this->stringValue($body, 'target');
+
+        try {
+            $paths = $this->bulkPaths($body, 50, 'переместить');
+            $this->mediaManagerService->folders($scope, $target);
+        } catch (DomainException $exception) {
+            return $this->json(['error' => $exception->getMessage()], 422);
+        }
+
+        $moved = 0;
+        $skipped = 0;
+        $failed = 0;
+
+        foreach ($paths as $path) {
+            try {
+                $result = $this->mediaManagerService->moveFile($scope, $path, $target);
+
+                if ($result['old_path'] === $result['new_path']) {
+                    ++$skipped;
+
+                    continue;
+                }
+
+                $this->rewriteFileReferences($scope, $result);
+                ++$moved;
+            } catch (Throwable) {
+                ++$failed;
+            }
+        }
+
+        return $this->json([
+            'moved' => $moved,
+            'skipped' => $skipped,
+            'failed' => $failed,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @return array<int, string>
+     *
+     * @throws DomainException
+     */
+    private function bulkPaths(array $body, int $limit, string $action): array
+    {
+        $raw = $body['paths'] ?? null;
+
+        if (!is_array($raw)) {
+            throw new DomainException('Не переданы файлы.');
+        }
+
+        $paths = [];
+
+        foreach ($raw as $value) {
+            if (!is_string($value)) {
+                throw new DomainException('Некорректный список файлов.');
+            }
+
+            $value = trim($value);
+
+            if ($value !== '') {
+                $paths[] = $value;
+            }
+        }
+
+        $paths = array_values(array_unique($paths));
+
+        if ($paths === []) {
+            throw new DomainException('Выберите файлы.');
+        }
+
+        if (count($paths) > $limit) {
+            throw new DomainException(sprintf('За один раз можно %s не более %d файлов.', $action, $limit));
+        }
+
+        return $paths;
+    }
+
     public function createFolder(ServerRequestInterface $request): ResponseInterface
     {
         $body = $this->body($request);
