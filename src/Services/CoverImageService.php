@@ -18,6 +18,7 @@ final class CoverImageService
     public function __construct(
         private readonly string $projectDir,
         private readonly ?MediaThumbnailService $thumbnailService = null,
+        private readonly ?ImageOptimizationService $imageOptimizationService = null,
     ) {}
 
     /**
@@ -47,6 +48,10 @@ final class CoverImageService
 
         if ($contents === '') {
             throw new DomainException('Файл обложки пуст.');
+        }
+
+        if (strlen($contents) > self::MAX_BYTES) {
+            throw new DomainException('Размер обложки не должен превышать 2 МБ.');
         }
 
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($contents);
@@ -116,24 +121,27 @@ final class CoverImageService
             $sourceHeight
         );
 
+        $optimizer = $this->imageOptimizationService ?? new ImageOptimizationService();
+        $encoded = $optimizer->encode(
+            $target,
+            IMAGETYPE_JPEG,
+            ImageOptimizationService::COVER_MAX_OUTPUT_BYTES
+        );
+
+        imagedestroy($source);
+        imagedestroy($target);
+
         $directory = $this->projectDir . '/public/images/posts'
             . ($subdirectory !== '' ? '/' . $subdirectory : '');
 
         if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory)) {
-            imagedestroy($source);
-            imagedestroy($target);
-
             throw new DomainException('Не удалось создать каталог для обложек.');
         }
 
         $filename = bin2hex(random_bytes(12)) . '.jpg';
         $absolutePath = $directory . '/' . $filename;
-        $saved = imagejpeg($target, $absolutePath, 85);
 
-        imagedestroy($source);
-        imagedestroy($target);
-
-        if (!$saved) {
+        if (@file_put_contents($absolutePath, $encoded['bytes']) === false) {
             throw new DomainException('Не удалось сохранить обложку.');
         }
 

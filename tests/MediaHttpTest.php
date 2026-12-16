@@ -18,6 +18,7 @@ use App\Repositories\ArticleRepository;
 use App\Repositories\UserRepository;
 use App\Services\AuthService;
 use App\Services\CoverImageService;
+use App\Services\ImageOptimizationService;
 use App\Services\MediaManagerService;
 use App\Services\MediaMetadataService;
 use App\Services\MediaReferenceService;
@@ -81,10 +82,11 @@ final class MediaHttpTest extends TestCase
         $trash = new MediaTrashService($this->projectDir, $thumbnails);
         $this->manager = new MediaManagerService(
             $this->projectDir,
-            new CoverImageService($this->projectDir, $thumbnails),
+            new CoverImageService($this->projectDir, $thumbnails, new ImageOptimizationService()),
             $thumbnails,
             $trash,
-            new MediaMetadataService($this->projectDir)
+            new MediaMetadataService($this->projectDir),
+            new ImageOptimizationService()
         );
         $this->references = new MediaReferenceService(new ArticleRepository());
     }
@@ -237,6 +239,42 @@ final class MediaHttpTest extends TestCase
         self::assertSame(
             'Поддерживаются изображения JPEG, PNG и WebP.',
             $this->json($invalid)['error'] ?? null
+        );
+    }
+
+    public function testUploadOptimizesLargeImageAndRejectsOversizedFile(): void
+    {
+        $source = $this->noisyImageFile('noisy-upload.png', 800, 600);
+        self::assertGreaterThan(ImageOptimizationService::EDITOR_MAX_OUTPUT_BYTES, filesize($source));
+        $uploaded = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'noisy-upload.png', 'image/png');
+
+        $response = $this->post(
+            'upload',
+            ['scope' => 'editor', 'path' => ''],
+            ['file' => $uploaded]
+        );
+
+        self::assertSame(201, $response->getStatusCode());
+        $item = $this->json($response)['item'] ?? [];
+        self::assertIsArray($item);
+        self::assertStringStartsWith('uploads/editor/', $item['path'] ?? '');
+        self::assertStringEndsWith('.webp', $item['path'] ?? '');
+        self::assertSame(800, $item['width'] ?? null);
+        self::assertSame(600, $item['height'] ?? null);
+        self::assertLessThanOrEqual(ImageOptimizationService::EDITOR_MAX_OUTPUT_BYTES, $item['size'] ?? PHP_INT_MAX);
+        self::assertFileExists($this->projectDir . '/public/' . $item['path']);
+        $size = getimagesize($this->projectDir . '/public/' . $item['path']);
+        self::assertIsArray($size);
+        self::assertSame(IMAGETYPE_WEBP, $size[2]);
+
+        $smallSource = $this->imageFile('small-source.png', 80, 60);
+        $tooBig = new UploadedFile($smallSource, 6 * 1024 * 1024, UPLOAD_ERR_OK, 'big.png', 'image/png');
+        $rejected = $this->post('upload', ['scope' => 'editor'], ['file' => $tooBig]);
+
+        self::assertSame(422, $rejected->getStatusCode());
+        self::assertSame(
+            'Размер изображения не должен превышать 5 МБ.',
+            $this->json($rejected)['error'] ?? null
         );
     }
 
@@ -730,6 +768,32 @@ final class MediaHttpTest extends TestCase
         $image = imagecreatetruecolor($width, $height);
         self::assertNotFalse($image);
         imagefill($image, 0, 0, imagecolorallocate($image, 30, 120, 200));
+        imagepng($image, $path);
+        imagedestroy($image);
+
+        return $path;
+    }
+
+    private function noisyImageFile(string $name, int $width, int $height): string
+    {
+        $path = $this->projectDir . '/' . $name;
+        @mkdir($this->projectDir, 0o775, true);
+        $image = imagecreatetruecolor($width, $height);
+        self::assertNotFalse($image);
+        $seed = 12345;
+
+        for ($y = 0; $y < $height; ++$y) {
+            for ($x = 0; $x < $width; ++$x) {
+                $seed = ($seed * 1103515245 + 12345) & 0x7fffffff;
+                $red = ($seed >> 16) & 255;
+                $seed = ($seed * 1103515245 + 12345) & 0x7fffffff;
+                $green = ($seed >> 16) & 255;
+                $seed = ($seed * 1103515245 + 12345) & 0x7fffffff;
+                $blue = ($seed >> 16) & 255;
+                imagesetpixel($image, $x, $y, ($red << 16) | ($green << 8) | $blue);
+            }
+        }
+
         imagepng($image, $path);
         imagedestroy($image);
 

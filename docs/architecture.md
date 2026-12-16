@@ -47,8 +47,10 @@ graph TD
     S --> CS[ContentSanitizer]
     S --> LT[LoginThrottle]
     MM --> CI
+    MM --> IO[ImageOptimizationService]
     MM --> MT
     MM --> MD
+    CI --> IO
     MR --> AR
     AR --> M[Eloquent Models]
     CR --> M
@@ -194,8 +196,10 @@ $container->add(CategoryService::class)
 $container->add(MediaThumbnailService::class)
     ->addArgument($basePath);
 
+$container->add(ImageOptimizationService::class);
+
 $container->add(CoverImageService::class)
-    ->addArguments([$basePath, MediaThumbnailService::class]);
+    ->addArguments([$basePath, MediaThumbnailService::class, ImageOptimizationService::class]);
 
 $container->add(MediaTrashService::class)
     ->addArguments([$basePath, MediaThumbnailService::class]);
@@ -210,6 +214,7 @@ $container->add(MediaManagerService::class)
         MediaThumbnailService::class,
         MediaTrashService::class,
         MediaMetadataService::class,
+        ImageOptimizationService::class,
     ]);
 
 $container->add(MediaReferenceService::class)
@@ -255,15 +260,19 @@ $container->add(MediaReferenceService::class)
 - `AuthService` — `attempt()`, `login()`, `logout()`, `user()`, `check()`, `isLocked()`, `retryAfter()`;
   `password_verify()`, `password_needs_rehash()` и интеграция с `LoginThrottle`.
 - `ContentSanitizer` — allowlist-очистка HTML статьи перед сохранением (`symfony/html-sanitizer`).
-- `CoverImageService` — валидация размера/пикселей и перекодирование обложки в JPEG 1360×480, сохранение в
-  подкаталог, удаление старого файла вместе с превью.
+- `ImageOptimizationService` — кодирование GD с подбором качества под лимит веса: JPEG/WebP 85 → 40, PNG
+  compression level 9 и перекодирование крупного PNG в WebP с сохранением прозрачности; лимиты 512 КБ для
+  обложек и 1 МБ для изображений статей.
+- `CoverImageService` — валидация размера/пикселей (включая фактический размер содержимого) и перекодирование
+  обложки в JPEG 1360×480 через `ImageOptimizationService`, сохранение в подкаталог, удаление старого файла
+  вместе с превью.
 - `MediaThumbnailService` — ленивая генерация WebP-превью 480 px и 960 px (`*@2x.webp`) в
   `public/uploads/thumbs/{scope}/…` с mtime-инвалидацией, EXIF-поворотом JPEG через `App\Core\ImageOrientation`,
   версионированием URL и удалением превью файла/каталога; ошибки GD не ломают список (используется оригинал).
 - `MediaManagerService` — файловые операции медиатеки: список с поиском/сортировкой, пагинация, папки до 5 уровней,
-  загрузка, мягкое удаление файлов в корзину, восстановление с суффиксом `-restored-N`, переименование и
-  перемещение файлов/папок с проверкой путей, символических ссылок и откатом файла при неудачной перезаписи
-  ссылок; очистка устаревших превью.
+  загрузка с ресайзом до 1920 px и оптимизацией веса через `ImageOptimizationService`, мягкое удаление файлов в
+  корзину, восстановление с суффиксом `-restored-N`, переименование и перемещение файлов/папок с проверкой путей,
+  символических ссылок и откатом файла при неудачной перезаписи ссылок; очистка устаревших превью.
 - `MediaTrashService` — хранилище корзины `storage/trash/media/{id}` (`meta.json`, `thumb.webp`, исходник),
   TTL 7 дней, список/удаление/очистка, `purgeExpired()` для CLI, восстановление файла в исходную папку;
   метаданные файла (alt/подпись) сохраняются в `meta.json`.

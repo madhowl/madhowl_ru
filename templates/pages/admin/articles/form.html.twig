@@ -77,7 +77,7 @@
             <div class="mb-3">
                 <label for="cover" class="form-label-custom">Обложка</label>
                 <input type="file" class="form-control form-control-custom" id="cover" name="cover" accept="image/jpeg,image/png,image/webp">
-                <div class="form-text">JPEG, PNG или WebP, не более 2 МБ. Обложка будет обрезана до 1360×480.</div>
+                <div class="form-text">JPEG, PNG или WebP, не более 2 МБ. Обложка будет обрезана до 1360×480 и сжата в JPEG.</div>
 
                 <input type="hidden" name="cover_path" id="coverPathInput" value="{{ form.cover_path|default('') }}">
 
