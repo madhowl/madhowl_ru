@@ -206,8 +206,8 @@
 
         if (scopeHint) {
             scopeHint.textContent = state.scope === 'covers'
-                ? 'Обложка будет обрезана до 1360×480 и сохранена в JPEG.'
-                : 'Изображение уменьшится до 1920 px по длинной стороне.';
+                ? 'Обложка — до 2 МБ. Файл будет обрезан до 1360×480 и сжат в JPEG (до 512 КБ).'
+                : 'Изображение — до 5 МБ. Файл уменьшится до 1920 px и будет сжат (до 1 МБ).';
         }
 
         tabs.forEach(function (tab) {
@@ -1273,7 +1273,14 @@
                         setSelection(uploaded);
                     }
 
-                    setStatus('Файл загружен.', 'success');
+                    var message = 'Файл загружен.';
+
+                    if (response.item && typeof response.item.size === 'number' && response.item.size < file.size) {
+                        message = 'Файл загружен и оптимизирован: '
+                            + formatSize(file.size) + ' → ' + formatSize(response.item.size) + '.';
+                    }
+
+                    setStatus(message, 'success');
                 });
             })
             .catch(function (error) {
