@@ -25,6 +25,8 @@
     var trashRestoreUrl = root.getAttribute('data-trash-restore-url') || '/admin/media/trash/restore';
     var trashDeleteUrl = root.getAttribute('data-trash-delete-url') || '/admin/media/trash/delete';
     var trashEmptyUrl = root.getAttribute('data-trash-empty-url') || '/admin/media/trash/empty';
+    var bulkDeleteUrl = root.getAttribute('data-bulk-delete-url') || '/admin/media/bulk/delete';
+    var bulkMoveUrl = root.getAttribute('data-bulk-move-url') || '/admin/media/bulk/move';
     var createFolderUrl = root.getAttribute('data-create-folder-url') || '/admin/media/folders';
     var deleteFolderUrl = root.getAttribute('data-delete-folder-url') || '/admin/media/folders/delete';
     var renameFolderUrl = root.getAttribute('data-rename-folder-url') || '/admin/media/folders/rename';
@@ -61,6 +63,12 @@
     var trashEmpty = root.querySelector('#mediaTrashEmpty');
     var trashEmptyBtn = root.querySelector('#mediaTrashEmptyBtn');
     var trashTtl = root.querySelector('#mediaTrashTtl');
+    var bulkBar = root.querySelector('#mediaBulkBar');
+    var bulkCount = root.querySelector('#mediaBulkCount');
+    var bulkSelectAllBtn = root.querySelector('#mediaBulkSelectAll');
+    var bulkClearBtn = root.querySelector('#mediaBulkClearBtn');
+    var bulkMoveBtn = root.querySelector('#mediaBulkMoveBtn');
+    var bulkDeleteBtn = root.querySelector('#mediaBulkDeleteBtn');
     var statusTimer = null;
     var searchTimer = null;
 
@@ -73,6 +81,7 @@
         folders: [],
         trashItems: [],
         trashTtl: 7,
+        checked: {},
         selected: null,
         query: '',
         resolve: null,
@@ -252,6 +261,8 @@
         if (trashPanel) {
             trashPanel.hidden = !trash;
         }
+
+        renderBulkBar();
     }
 
     function applyView() {
@@ -502,6 +513,21 @@
             });
             wrapper.appendChild(card);
 
+            if (!isModal) {
+                var checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.className = 'media-select';
+                checkbox.checked = state.checked[item.path] === true;
+                checkbox.setAttribute('aria-label', 'Выбрать файл «' + item.name + '»');
+                checkbox.addEventListener('click', function (event) {
+                    event.stopPropagation();
+                });
+                checkbox.addEventListener('change', function () {
+                    setChecked(item.path, checkbox.checked);
+                });
+                wrapper.appendChild(checkbox);
+            }
+
             var actions = document.createElement('span');
             actions.className = 'media-file-actions';
 
@@ -587,6 +613,178 @@
         }
     }
 
+    function renderBulkBar() {
+        if (!bulkBar) {
+            return;
+        }
+
+        var trash = state.tab === 'trash';
+        var count = getCheckedPaths().length;
+        bulkBar.hidden = trash || state.items.length === 0;
+
+        if (bulkCount) {
+            bulkCount.textContent = 'Выбрано: ' + count;
+        }
+
+        if (bulkDeleteBtn) {
+            bulkDeleteBtn.disabled = count === 0;
+        }
+
+        if (bulkMoveBtn) {
+            bulkMoveBtn.disabled = count === 0;
+        }
+
+        if (bulkClearBtn) {
+            bulkClearBtn.hidden = count === 0;
+        }
+
+        if (bulkSelectAllBtn) {
+            bulkSelectAllBtn.disabled = state.items.length === 0 || count === state.items.length;
+        }
+    }
+
+    function getCheckedPaths() {
+        return state.items
+            .filter(function (item) {
+                return state.checked[item.path] === true;
+            })
+            .map(function (item) {
+                return item.path;
+            });
+    }
+
+    function syncCheckboxes() {
+        if (!grid) {
+            return;
+        }
+
+        Array.prototype.slice.call(grid.querySelectorAll('.media-file')).forEach(function (wrapper) {
+            var checkbox = wrapper.querySelector('.media-select');
+
+            if (checkbox) {
+                checkbox.checked = state.checked[wrapper.getAttribute('data-path')] === true;
+            }
+        });
+    }
+
+    function setChecked(path, checked) {
+        if (checked) {
+            state.checked[path] = true;
+        } else {
+            delete state.checked[path];
+        }
+
+        renderBulkBar();
+    }
+
+    function clearChecked() {
+        state.checked = {};
+        syncCheckboxes();
+        renderBulkBar();
+    }
+
+    function selectAllLoaded() {
+        state.items.forEach(function (item) {
+            state.checked[item.path] = true;
+        });
+        syncCheckboxes();
+        renderBulkBar();
+    }
+
+    function bulkReportMessage(verb, primary, report) {
+        var parts = [verb + ': ' + Number(primary || 0)];
+        var skipped = Number(report && report.skipped || 0);
+        var failed = Number(report && report.failed || 0);
+
+        if (skipped > 0) {
+            parts.push('пропущено: ' + skipped);
+        }
+
+        if (failed > 0) {
+            parts.push('ошибок: ' + failed);
+        }
+
+        return parts.join(', ') + '.';
+    }
+
+    function bulkDeleteSelected() {
+        var paths = getCheckedPaths();
+
+        if (paths.length === 0) {
+            return;
+        }
+
+        if (paths.length > 100) {
+            setStatus('За один раз можно удалить не более 100 файлов.', 'error');
+            return;
+        }
+
+        if (!window.confirm('Переместить выбранные файлы (' + paths.length + ') в корзину? Используемые файлы будут пропущены.')) {
+            return;
+        }
+
+        setStatus('Удаление файлов…', 'info');
+
+        postJson(bulkDeleteUrl, { scope: state.scope, paths: paths })
+            .then(function (report) {
+                state.checked = {};
+
+                return loadItems().then(function () {
+                    setStatus(bulkReportMessage('Удалено', report && report.deleted, report || {}), 'success');
+                });
+            })
+            .catch(function (error) {
+                setStatus(error.message || 'Не удалось удалить файлы.', 'error');
+            });
+    }
+
+    function showBulkMoveForm() {
+        if (!folderForm) {
+            return;
+        }
+
+        var paths = getCheckedPaths();
+
+        if (paths.length === 0) {
+            return;
+        }
+
+        if (paths.length > 50) {
+            setStatus('За один раз можно переместить не более 50 файлов.', 'error');
+            return;
+        }
+
+        state.folderForm = {
+            mode: 'move-bulk',
+            path: '',
+            paths: paths,
+            item: null
+        };
+
+        folderFormTitle.textContent = 'Переместить выбранные файлы';
+        folderNameInput.hidden = true;
+        folderNameInput.value = '';
+
+        if (nameSuffix) {
+            nameSuffix.hidden = true;
+        }
+
+        folderTargetSelect.hidden = false;
+        folderTargetSelect.innerHTML = '';
+
+        if (formHint) {
+            formHint.textContent = 'Выбрано файлов: ' + paths.length
+                + '. За один раз можно переместить до 50 файлов, ссылки в статьях обновятся автоматически.';
+        }
+
+        folderForm.hidden = false;
+        loadMoveTargets(null);
+
+        window.setTimeout(function () {
+            folderTargetSelect.focus();
+        }, 0);
+    }
+
     function render() {
         if (!grid || !empty) {
             return;
@@ -612,6 +810,7 @@
 
         renderBreadcrumbs();
         renderFooter();
+        renderBulkBar();
 
         if (state.selected !== null) {
             var current = state.items.find(function (item) {
@@ -657,7 +856,17 @@
         data.append('_token', csrfToken);
 
         Object.keys(payload).forEach(function (key) {
-            data.append(key, payload[key]);
+            var value = payload[key];
+
+            if (Array.isArray(value)) {
+                value.forEach(function (entry) {
+                    data.append(key + '[]', entry);
+                });
+
+                return;
+            }
+
+            data.append(key, value);
         });
 
         return requestJson(url, {
@@ -708,6 +917,17 @@
                 state.items = append ? state.items.concat(items) : items;
                 state.folders = folders;
                 state.path = typeof data.path === 'string' ? data.path : '';
+
+                if (!append) {
+                    var visiblePaths = {};
+                    items.forEach(function (item) {
+                        if (state.checked[item.path]) {
+                            visiblePaths[item.path] = true;
+                        }
+                    });
+                    state.checked = visiblePaths;
+                }
+
                 state.page = Number(data.page) || page;
                 state.total = Number(data.total) || 0;
                 state.hasMore = data.has_more === true;
@@ -718,6 +938,7 @@
                 if (!append) {
                     state.items = [];
                     state.folders = [];
+                    state.checked = {};
                     state.total = 0;
                     state.hasMore = false;
                 }
@@ -730,6 +951,7 @@
     function navigate(path) {
         state.path = path || '';
         state.selected = null;
+        state.checked = {};
         closeFolderForm();
         loadItems();
     }
@@ -740,6 +962,7 @@
         state.path = '';
         state.query = '';
         state.selected = null;
+        state.checked = {};
 
         if (searchInput) {
             searchInput.value = '';
@@ -960,6 +1183,7 @@
         state.query = '';
         state.path = '';
         state.selected = null;
+        state.checked = {};
         state.unused = false;
 
         if (searchInput) {
@@ -1044,6 +1268,8 @@
                 if (state.selected !== null && state.selected.path === item.path) {
                     state.selected = null;
                 }
+
+                delete state.checked[item.path];
 
                 return loadItems().then(function () {
                     setStatus('Файл перемещён в корзину.', 'success');
@@ -1339,6 +1565,11 @@
             payload.name = folderNameInput.value;
             url = renameUrl;
             successMessage = 'Файл переименован.';
+        } else if (mode === 'move-bulk') {
+            payload.paths = form.paths;
+            payload.target = folderTargetSelect.value;
+            url = bulkMoveUrl;
+            successMessage = 'Файлы перемещены.';
         } else {
             payload.path = form.path;
             payload.target = folderTargetSelect.value;
@@ -1350,6 +1581,18 @@
 
         postJson(url, payload)
             .then(function (response) {
+                if (mode === 'move-bulk') {
+                    state.checked = {};
+                    closeFolderForm();
+
+                    return loadItems().then(function () {
+                        setStatus(
+                            bulkReportMessage('Перемещено', response && response.moved, response || {}),
+                            'success'
+                        );
+                    });
+                }
+
                 var affected = response && Number(response.affected_articles || 0);
 
                 if (isFile && state.selected !== null && state.selected.path === form.path) {
@@ -1392,6 +1635,22 @@
 
     if (trashEmptyBtn) {
         trashEmptyBtn.addEventListener('click', emptyTrash);
+    }
+
+    if (bulkSelectAllBtn) {
+        bulkSelectAllBtn.addEventListener('click', selectAllLoaded);
+    }
+
+    if (bulkClearBtn) {
+        bulkClearBtn.addEventListener('click', clearChecked);
+    }
+
+    if (bulkDeleteBtn) {
+        bulkDeleteBtn.addEventListener('click', bulkDeleteSelected);
+    }
+
+    if (bulkMoveBtn) {
+        bulkMoveBtn.addEventListener('click', showBulkMoveForm);
     }
 
     viewButtons.forEach(function (button) {
