@@ -20,7 +20,7 @@ Controller ──▶ Service ──▶ Repository ──▶ Eloquent Model ─�
 | Repository | `src/Repositories`       | Запросы к БД через Eloquent, сборка моделей, коллекций и `Page` DTO                                             |
 | Model      | `src/Models`             | Eloquent-модели, отношения, casts, query scopes, вычисляемые аксессоры                                          |
 | View       | `src/Views`, `templates` | Рендеринг Twig-шаблонов в HTML/XML-строку                                                                       |
-| Core       | `src/Core`               | Инфраструктура: БД, схема, сессия, CSRF, flash-сообщения, заголовки безопасности, throttling, пагинация |
+| Core       | `src/Core`               | Инфраструктура: БД, схема, сессия, CSRF, flash-сообщения, заголовки безопасности, throttling, EXIF-ориентация, пагинация |
 | Security   | `src/Security`           | Политики безопасности: безопасные редиректы и требования к паролям                                        |
 | Install    | `src/Install`            | Мастер установки: окружение, `.env`, БД, администратор, демо-контент, lock-файл                            |
 
@@ -210,6 +210,7 @@ $container->add(MediaReferenceService::class)
 - `LoginThrottle.php` — файловые счётчики неудачных входов (email+IP и IP) с блокировкой и `Retry-After`.
 - `Csrf.php` — токен в сессии и сравнение через `hash_equals()`.
 - `Flash.php` — одноразовые сообщения для шаблонов.
+- `ImageOrientation.php` — отображение EXIF-ориентаций 1–8 на поворот/отражение GD-изображения.
 - `Pagination/Page.php` — неизменяемый DTO результата выборки.
 - `Pagination/PaginationPresenter.php` — преобразует `Page` в массив для `partials/pagination.html.twig`.
 
@@ -232,8 +233,9 @@ $container->add(MediaReferenceService::class)
 - `ContentSanitizer` — allowlist-очистка HTML статьи перед сохранением (`symfony/html-sanitizer`).
 - `CoverImageService` — валидация размера/пикселей и перекодирование обложки в JPEG 1360×480, сохранение в
   подкаталог, удаление старого файла вместе с превью.
-- `MediaThumbnailService` — ленивая генерация WebP-превью шириной 480 px в `public/uploads/thumbs/{scope}/…`,
-  удаление превью файла и каталога; ошибки GD не ломают список (используется оригинал).
+- `MediaThumbnailService` — ленивая генерация WebP-превью 480 px и 960 px (`*@2x.webp`) в
+  `public/uploads/thumbs/{scope}/…` с mtime-инвалидацией, EXIF-поворотом JPEG через `App\Core\ImageOrientation`,
+  версионированием URL и удалением превью файла/каталога; ошибки GD не ломают список (используется оригинал).
 - `MediaManagerService` — файловые операции медиатеки: список с поиском/сортировкой, пагинация, папки до 5 уровней,
   загрузка, удаление, переименование и перемещение файлов/папок с проверкой путей, символических ссылок и откатом
   файла при неудачной перезаписи ссылок; очистка устаревших превью.

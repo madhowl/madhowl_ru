@@ -240,9 +240,11 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/blog.sqlite php -S localhost:8000 -t publi
   `POST /admin/media/delete` и `/admin/media/folders*`, переименование и перемещение файлов — `/admin/media/rename`
   и `/admin/media/move`. Каталоги `public/images/posts/`, `public/uploads/editor/` и `public/uploads/thumbs/`
   должны быть доступны на запись.
-- Превью: открыть медиатеку, убедиться, что карточки грузят `.webp` из `/uploads/thumbs/…`, догрузить вторую
-  страницу кнопкой «Показать ещё», проверить поиск/сортировку и фильтр «Только неиспользуемые». После удаления
-  файла или папки соответствующий каталог в `public/uploads/thumbs/` не должен оставаться.
+- Превью: открыть медиатеку, убедиться, что карточки грузят `.webp` из `/uploads/thumbs/…` с `?v=<mtime>` и
+  `srcset` на `*@2x.webp` (480 и 960 px), догрузить вторую страницу кнопкой «Показать ещё», проверить
+  поиск/сортировку и фильтр «Только неиспользуемые». После удаления файла или папки соответствующий каталог в
+  `public/uploads/thumbs/` не должен оставаться. Если обновить mtime оригинала (`touch`), превью должно
+  перегенерироваться; на Apache/nginx каталог `/uploads/thumbs/` отдаётся с `Cache-Control: immutable`.
 - В форме статьи TinyMCE 8 загружается локально из `/assets/vendors/tinymce/` (без CDN); выбор обложки и вставка
   изображений работают через модалку медиатеки.
 
@@ -280,6 +282,8 @@ composer test
 - `CoverImageServiceTest` — валидация, перекодирование, подкаталоги и удаление обложки;
 - `MediaManagerServiceTest` — списки с поиском/сортировкой, превью, папки, загрузка, удаление, переименование
   и перемещение в медиатеке;
+- `MediaThumbnailServiceTest` — превью 480/960, mtime-инвалидация, fallback для мелких файлов, удаление;
+- `ImageOrientationTest` — отображение EXIF-ориентаций и поворот/отражение GD-изображений;
 - `RssFeedTest` — валидность XML и экранирование;
 - `SqliteSchemaTest` — создание и повторное применение схемы SQLite.
 
