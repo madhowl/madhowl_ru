@@ -9,7 +9,7 @@
   для поворота JPEG-превью по EXIF рекомендуется `exif` (без него превью фото с телефона могут быть повёрнуты);
 - Composer 2 или заранее загруженный каталог `vendor/`;
 - MySQL 8 (рекомендуется) или SQLite;
-- права на запись в `storage/`, `storage/cache/`, `public/images/posts/`, `public/uploads/editor/`,
+- права на запись в `storage/`, `storage/cache/`, `storage/trash/`, `public/images/posts/`, `public/uploads/editor/`,
   `public/uploads/thumbs/` и корень проекта (для создания `.env`);
 - HTTPS для веб-режима (исключение — `localhost`).
 
@@ -99,9 +99,11 @@ chmod 600 .env
 - `https://example.com/login` пускает созданного администратора;
 - `https://example.com/admin` доступен только после входа;
 - `curl -I https://example.com/` содержит CSP и HSTS;
-- каталоги `storage/cache/`, `storage/logs/`, `public/images/posts/`, `public/uploads/editor/`,
+- каталоги `storage/cache/`, `storage/logs/`, `storage/trash/`, `public/images/posts/`, `public/uploads/editor/`,
   `public/uploads/thumbs/` доступны на запись;
-- `APP_DEBUG=false`, `APP_URL` с `https://`.
+- `APP_DEBUG=false`, `APP_URL` с `https://`;
+- добавьте в cron очистку корзины медиатеки, например раз в сутки:
+  `php /путь/к/сайту/bin/cleanup-media-trash.php`.
 
 Полный чек-лист безопасности — в [security.md](security.md).
 
