@@ -41,10 +41,12 @@ graph TD
     S --> UR[UserRepository]
     S --> CI[CoverImageService]
     S --> MM[MediaManagerService]
+    S --> MT[MediaTrashService]
     S --> MR[MediaReferenceService]
     S --> CS[ContentSanitizer]
     S --> LT[LoginThrottle]
     MM --> CI
+    MM --> MT
     MR --> AR
     AR --> M[Eloquent Models]
     CR --> M
@@ -116,7 +118,12 @@ graph TD
 | `GET` | `/admin/media/items`              | `Admin\MediaController::items`        | JSON-список файлов и папок: `scope`, `path`, `q`, `sort`, `dir`, `page`, `per_page`, `unused` |
 | `GET` | `/admin/media/folders`            | `Admin\MediaController::folders`      | JSON-дерево папок для перемещения                              |
 | `POST`| `/admin/media/upload`             | `Admin\MediaController::upload`       | JSON-загрузка изображения в текущую папку                      |
-| `POST`| `/admin/media/delete`             | `Admin\MediaController::deleteFile`   | JSON-удаление файла с проверкой ссылок                         |
+| `POST`| `/admin/media/delete`             | `Admin\MediaController::deleteFile`   | JSON-перенос файла в корзину с проверкой ссылок                 |
+| `GET` | `/admin/media/trash`              | `Admin\MediaController::trash`        | JSON-список файлов в корзине                                   |
+| `GET` | `/admin/media/trash/thumbnail`    | `Admin\MediaController::trashThumbnail` | WebP-превью файла из корзины                                |
+| `POST`| `/admin/media/trash/restore`      | `Admin\MediaController::restoreTrash` | Восстановление файла из корзины                                |
+| `POST`| `/admin/media/trash/delete`       | `Admin\MediaController::deleteTrash`  | Безвозвратное удаление файла из корзины                        |
+| `POST`| `/admin/media/trash/empty`        | `Admin\MediaController::emptyTrash`   | Полная очистка корзины                                         |
 | `POST`| `/admin/media/rename`             | `Admin\MediaController::renameFile`   | Переименование файла и перезапись ссылок                       |
 | `POST`| `/admin/media/move`               | `Admin\MediaController::moveFile`     | Перемещение файла и перезапись ссылок                          |
 | `POST`| `/admin/media/folders`            | `Admin\MediaController::createFolder` | Создание папки                                                 |
@@ -185,8 +192,16 @@ $container->add(MediaThumbnailService::class)
 $container->add(CoverImageService::class)
     ->addArguments([$basePath, MediaThumbnailService::class]);
 
+$container->add(MediaTrashService::class)
+    ->addArguments([$basePath, MediaThumbnailService::class]);
+
 $container->add(MediaManagerService::class)
-    ->addArguments([$basePath, CoverImageService::class, MediaThumbnailService::class]);
+    ->addArguments([
+        $basePath,
+        CoverImageService::class,
+        MediaThumbnailService::class,
+        MediaTrashService::class,
+    ]);
 
 $container->add(MediaReferenceService::class)
     ->addArgument(ArticleRepository::class);
@@ -237,8 +252,11 @@ $container->add(MediaReferenceService::class)
   `public/uploads/thumbs/{scope}/…` с mtime-инвалидацией, EXIF-поворотом JPEG через `App\Core\ImageOrientation`,
   версионированием URL и удалением превью файла/каталога; ошибки GD не ломают список (используется оригинал).
 - `MediaManagerService` — файловые операции медиатеки: список с поиском/сортировкой, пагинация, папки до 5 уровней,
-  загрузка, удаление, переименование и перемещение файлов/папок с проверкой путей, символических ссылок и откатом
-  файла при неудачной перезаписи ссылок; очистка устаревших превью.
+  загрузка, мягкое удаление файлов в корзину, восстановление с суффиксом `-restored-N`, переименование и
+  перемещение файлов/папок с проверкой путей, символических ссылок и откатом файла при неудачной перезаписи
+  ссылок; очистка устаревших превью.
+- `MediaTrashService` — хранилище корзины `storage/trash/media/{id}` (`meta.json`, `thumb.webp`, исходник),
+  TTL 7 дней, список/удаление/очистка, `purgeExpired()` для CLI, восстановление файла в исходную папку.
 - `MediaReferenceService` — карта использования набора файлов (обложки и HTML-контент), перезапись префиксов папок
   и точная замена пути файла в статьях.
 - `SearchService` — сниппет результата поиска: `before`/`match`/`after`, подсветка без `|raw`,
@@ -266,8 +284,8 @@ $container->add(MediaReferenceService::class)
 - `Admin\DashboardController` — реальные счётчики, последние статьи, черновики, график публикаций за 14 дней.
 - `Admin\ArticleController` — CRUD статей, поиск/фильтры, категории/теги, загрузка обложки.
 - `Admin\MediaController` — страница медиатеки (`index`) и JSON-API (`items` с пагинацией/поиском/usage,
-  `upload`, `deleteFile`, `renameFile`, `moveFile`, операции с папками) для страницы и модального окна
-  в форме статьи.
+  `upload`, `deleteFile`, `trash`, `trashThumbnail`, `restoreTrash`, `deleteTrash`, `emptyTrash`, `renameFile`,
+  `moveFile`, операции с папками) для страницы и модального окна в форме статьи.
 - `Admin\CategoryController` — CRUD категорий, защита от циклов.
 - `Admin\TagController` — CRUD тегов.
 

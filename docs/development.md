@@ -119,6 +119,7 @@ php -S localhost:8000 -t public public/router.php
 | Мастер установки             | `php install/install.php`                                                 |
 | Аудит HTML статей            | `php bin/sanitize-content.php --dry-run`                                  |
 | Очистка HTML статей          | `php bin/sanitize-content.php --apply`                                    |
+| Очистка корзины медиатеки    | `php bin/cleanup-media-trash.php --dry-run` / без флага — удалить просроченные |
 | Пересборка автозагрузки      | `composer dump-autoload`                                                  |
 
 ## Соглашения по коду
@@ -247,6 +248,10 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/blog.sqlite php -S localhost:8000 -t publi
   перегенерироваться; на Apache/nginx каталог `/uploads/thumbs/` отдаётся с `Cache-Control: immutable`.
 - В форме статьи TinyMCE 8 загружается локально из `/assets/vendors/tinymce/` (без CDN); выбор обложки и вставка
   изображений работают через модалку медиатеки.
+- Корзина: удалить файл, открыть вкладку «Корзина», проверить превью и срок хранения, восстановить файл (при
+  конфликте имени должен появиться суффикс `-restored-1`), затем удалить навсегда/очистить корзину. Каталог
+  `storage/trash/` должен быть доступен на запись; `php bin/cleanup-media-trash.php --dry-run` показывает
+  просроченные записи старше 7 дней.
 
 Подробнее: [Установка](installation.md), [Авторизация](auth.md), [Админка](admin.md), [RSS](rss.md),
 [Подсветка кода](code-highlighting.md), [Безопасность](security.md).
@@ -282,6 +287,8 @@ composer test
 - `CoverImageServiceTest` — валидация, перекодирование, подкаталоги и удаление обложки;
 - `MediaManagerServiceTest` — списки с поиском/сортировкой, превью, папки, загрузка, удаление, переименование
   и перемещение в медиатеке;
+- `MediaTrashServiceTest` — корзина: перемещение с `meta.json`/`thumb.webp`, восстановление и `-restored-N`,
+  пересоздание папки, TTL/`purgeExpired()`, удаление и очистка;
 - `MediaThumbnailServiceTest` — превью 480/960, mtime-инвалидация, fallback для мелких файлов, удаление;
 - `ImageOrientationTest` — отображение EXIF-ориентаций и поворот/отражение GD-изображений;
 - `RssFeedTest` — валидность XML и экранирование;

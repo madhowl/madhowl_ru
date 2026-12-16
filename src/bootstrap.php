@@ -37,6 +37,7 @@ use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
 use App\Services\MediaReferenceService;
 use App\Services\MediaThumbnailService;
+use App\Services\MediaTrashService;
 use App\Services\SearchService;
 use App\Services\SeoService;
 use App\Views\FrontView;
@@ -115,11 +116,18 @@ $container->add(CoverImageService::class)
         MediaThumbnailService::class,
     ]);
 
+$container->add(MediaTrashService::class)
+    ->addArguments([
+        $basePath,
+        MediaThumbnailService::class,
+    ]);
+
 $container->add(MediaManagerService::class)
     ->addArguments([
         $basePath,
         CoverImageService::class,
         MediaThumbnailService::class,
+        MediaTrashService::class,
     ]);
 
 $container->add(MediaReferenceService::class)
@@ -364,8 +372,13 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/media', [AdminMediaController::class, 'index']);
     $group->get('/media/items', [AdminMediaController::class, 'items']);
     $group->get('/media/folders', [AdminMediaController::class, 'folders']);
+    $group->get('/media/trash', [AdminMediaController::class, 'trash']);
+    $group->get('/media/trash/thumbnail', [AdminMediaController::class, 'trashThumbnail']);
     $group->post('/media/upload', [AdminMediaController::class, 'upload']);
     $group->post('/media/delete', [AdminMediaController::class, 'deleteFile']);
+    $group->post('/media/trash/restore', [AdminMediaController::class, 'restoreTrash']);
+    $group->post('/media/trash/delete', [AdminMediaController::class, 'deleteTrash']);
+    $group->post('/media/trash/empty', [AdminMediaController::class, 'emptyTrash']);
     $group->post('/media/rename', [AdminMediaController::class, 'renameFile']);
     $group->post('/media/move', [AdminMediaController::class, 'moveFile']);
     $group->post('/media/folders', [AdminMediaController::class, 'createFolder']);

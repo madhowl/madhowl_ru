@@ -9,8 +9,10 @@ use App\Core\Flash;
 use App\Services\AuthService;
 use App\Services\MediaManagerService;
 use App\Services\MediaReferenceService;
+use App\Services\MediaTrashService;
 use App\Views\FrontView;
 use DomainException;
+use Laminas\Diactoros\Response;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Throwable;
@@ -152,7 +154,80 @@ final class MediaController extends AbstractAdminController
             return $this->json(['error' => $exception->getMessage()], 422);
         }
 
+        return $this->json(['deleted' => true, 'trashed' => true]);
+    }
+
+    public function trash(ServerRequestInterface $request): ResponseInterface
+    {
+        $items = $this->mediaManagerService->trashItems();
+
+        return $this->json([
+            'items' => array_map(fn(array $item): array => $this->presentTrash($item), $items),
+            'total' => count($items),
+            'ttl_days' => MediaTrashService::TTL_DAYS,
+        ]);
+    }
+
+    public function trashThumbnail(ServerRequestInterface $request): ResponseInterface
+    {
+        $query = $request->getQueryParams();
+        $id = is_string($query['id'] ?? null) ? $query['id'] : '';
+        $path = $this->mediaManagerService->trashThumbnailPath($id);
+
+        if ($path === null) {
+            return $this->json(['error' => 'Превью не найдено.'], 404);
+        }
+
+        $contents = @file_get_contents($path);
+
+        if ($contents === false) {
+            return $this->json(['error' => 'Превью не найдено.'], 404);
+        }
+
+        $response = new Response();
+        $response->getBody()->write($contents);
+
+        return $response
+            ->withHeader('Content-Type', 'image/webp')
+            ->withHeader('Cache-Control', 'private, max-age=86400');
+    }
+
+    public function restoreTrash(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $this->body($request);
+        $id = $this->stringValue($body, 'id');
+
+        try {
+            $result = $this->mediaManagerService->restoreFromTrash($id);
+        } catch (DomainException $exception) {
+            return $this->json(['error' => $exception->getMessage()], 422);
+        }
+
+        $usage = $this->mediaReferenceService->usageMap($result['scope'], [$result['new_path']]);
+
+        return $this->json([
+            'item' => $this->present($result['item'], $result['scope'], $usage[$result['new_path']] ?? 0),
+            'renamed' => $result['renamed'],
+        ]);
+    }
+
+    public function deleteTrash(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $this->body($request);
+        $id = $this->stringValue($body, 'id');
+
+        try {
+            $this->mediaManagerService->deleteTrashItem($id);
+        } catch (DomainException $exception) {
+            return $this->json(['error' => $exception->getMessage()], 422);
+        }
+
         return $this->json(['deleted' => true]);
+    }
+
+    public function emptyTrash(): ResponseInterface
+    {
+        return $this->json(['deleted' => $this->mediaManagerService->emptyTrash()]);
     }
 
     public function createFolder(ServerRequestInterface $request): ResponseInterface
@@ -369,6 +444,53 @@ final class MediaController extends AbstractAdminController
         $item['usages'] = $usages;
 
         return $item;
+    }
+
+    /**
+     * @param array{
+     *     id: string,
+     *     scope: string,
+     *     path: string,
+     *     name: string,
+     *     size: int,
+     *     width: int,
+     *     height: int,
+     *     modified_at: string,
+     *     deleted_at: int,
+     *     expires_at: int,
+     *     stored: string,
+     *     has_thumb: bool
+     * } $item
+     *
+     * @return array{
+     *     id: string,
+     *     scope: string,
+     *     path: string,
+     *     name: string,
+     *     size: int,
+     *     width: int,
+     *     height: int,
+     *     modified_at: string,
+     *     deleted_at: string,
+     *     expires_at: string,
+     *     thumb_url: string|null
+     * }
+     */
+    private function presentTrash(array $item): array
+    {
+        return [
+            'id' => $item['id'],
+            'scope' => $item['scope'],
+            'path' => $item['path'],
+            'name' => $item['name'],
+            'size' => $item['size'],
+            'width' => $item['width'],
+            'height' => $item['height'],
+            'modified_at' => $item['modified_at'],
+            'deleted_at' => gmdate('c', $item['deleted_at']),
+            'expires_at' => gmdate('c', $item['expires_at']),
+            'thumb_url' => $item['has_thumb'] ? '/admin/media/trash/thumbnail?id=' . $item['id'] : null,
+        ];
     }
 
     private function url(string $path): string

@@ -7,6 +7,7 @@ namespace Tests;
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
 use App\Services\MediaThumbnailService;
+use App\Services\MediaTrashService;
 use DomainException;
 use Laminas\Diactoros\UploadedFile;
 use PHPUnit\Framework\TestCase;
@@ -15,13 +16,15 @@ final class MediaManagerServiceTest extends TestCase
 {
     private string $projectDir;
     private MediaManagerService $service;
+    private MediaTrashService $trash;
 
     protected function setUp(): void
     {
         $this->projectDir = sys_get_temp_dir() . '/mvc-media-' . bin2hex(random_bytes(6));
         $thumbnails = new MediaThumbnailService($this->projectDir);
+        $this->trash = new MediaTrashService($this->projectDir, $thumbnails);
         $coverService = new CoverImageService($this->projectDir, $thumbnails);
-        $this->service = new MediaManagerService($this->projectDir, $coverService, $thumbnails);
+        $this->service = new MediaManagerService($this->projectDir, $coverService, $thumbnails, $this->trash);
     }
 
     protected function tearDown(): void
