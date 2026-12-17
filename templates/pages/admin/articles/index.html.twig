@@ -20,6 +20,7 @@
             <option value="">Все статусы</option>
             <option value="draft"{% if filters.status|default('') == 'draft' %} selected{% endif %}>Черновики</option>
             <option value="published"{% if filters.status|default('') == 'published' %} selected{% endif %}>Опубликованные</option>
+            <option value="scheduled"{% if filters.status|default('') == 'scheduled' %} selected{% endif %}>Запланированные</option>
             <option value="archived"{% if filters.status|default('') == 'archived' %} selected{% endif %}>Архив</option>
         </select>
         <select class="form-select form-control-custom" name="category" aria-label="Категория">
@@ -51,12 +52,14 @@
                 <tbody>
                 {% for post in posts %}
                     <tr>
-                        <td><a href="{{ post.view_url }}" class="post-row-title">{{ post.title }}</a></td>
+                        <td><a href="{{ post.is_live ? post.view_url : post.edit_url }}" class="post-row-title">{{ post.title }}</a></td>
                         <td>{{ post.category }}</td>
                         <td>{{ post.date }}</td>
                         <td>
                             {% if post.status == 'published' %}
                                 <span class="badge-custom success">Опубликовано</span>
+                            {% elseif post.status == 'scheduled' %}
+                                <span class="badge-custom warning">Запланирована</span>
                             {% elseif post.status == 'draft' %}
                                 <span class="badge-custom secondary">Черновик</span>
                             {% else %}
@@ -66,7 +69,22 @@
                         <td class="text-end">
                             <div class="row-actions">
                                 <a href="{{ post.edit_url }}" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ post.title }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
-                                {% if post.status == 'published' %}
+                                <a href="{{ post.preview_url }}" class="icon-btn" title="Предпросмотр" aria-label="Предпросмотр «{{ post.title }}»" target="_blank" rel="noopener"><i class="bi bi-eye" aria-hidden="true"></i></a>
+                                {% if post.can_publish %}
+                                    <form action="/admin/articles/{{ post.id }}/publish" method="post" class="d-inline m-0">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="redirect" value="{{ current_url }}">
+                                        <button type="submit" class="icon-btn" title="Опубликовать" aria-label="Опубликовать «{{ post.title }}»"><i class="bi bi-send" aria-hidden="true"></i></button>
+                                    </form>
+                                {% endif %}
+                                {% if post.can_unpublish %}
+                                    <form action="/admin/articles/{{ post.id }}/unpublish" method="post" class="d-inline m-0">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="redirect" value="{{ current_url }}">
+                                        <button type="submit" class="icon-btn" title="Снять с публикации" aria-label="Снять с публикации «{{ post.title }}»"><i class="bi bi-eye-slash" aria-hidden="true"></i></button>
+                                    </form>
+                                {% endif %}
+                                {% if post.is_live %}
                                     <a href="{{ post.view_url }}" class="icon-btn" title="Открыть" aria-label="Открыть «{{ post.title }}»"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
                                 {% endif %}
                                 <form action="/admin/articles/{{ post.id }}/delete" method="post" class="d-inline m-0" data-confirm="Удалить статью «{{ post.title }}»?">

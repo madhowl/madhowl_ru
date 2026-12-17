@@ -32,14 +32,22 @@ final class DashboardController extends AbstractAdminController
 
         $posts = $latest->map(static function (Article $article): array {
             $status = $article->status;
+            $statusValue = $status instanceof ArticleStatus ? $status->value : (string) $status;
+            $scheduled = $article->isScheduled();
             $category = $article->categories->first();
 
             return [
                 'title' => (string) $article->title,
-                'url' => '/post/' . $article->slug,
-                'status' => $status instanceof ArticleStatus ? $status->value : (string) $status,
-                'date' => $article->created_at?->format('d.m.Y') ?? '',
-                'date_iso' => $article->created_at?->format('Y-m-d') ?? '',
+                'url' => $article->isLive()
+                    ? '/post/' . $article->slug
+                    : '/admin/articles/' . $article->id . '/edit',
+                'status' => $scheduled ? 'scheduled' : $statusValue,
+                'date' => $scheduled
+                    ? ($article->published_at?->format('d.m.Y') ?? '')
+                    : ($article->created_at?->format('d.m.Y') ?? ''),
+                'date_iso' => $scheduled
+                    ? ($article->published_at?->format('Y-m-d') ?? '')
+                    : ($article->created_at?->format('Y-m-d') ?? ''),
                 'category' => $category->name ?? 'Без категории',
             ];
         })->all();

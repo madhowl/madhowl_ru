@@ -75,6 +75,19 @@ class Article extends Model
             });
     }
 
+    public function isScheduled(): bool
+    {
+        return $this->status === ArticleStatus::Published
+            && $this->published_at instanceof Carbon
+            && $this->published_at->isFuture();
+    }
+
+    public function isLive(): bool
+    {
+        return $this->status === ArticleStatus::Published
+            && ($this->published_at === null || $this->published_at->lte(Carbon::now()));
+    }
+
     public function getImageAttribute(): string
     {
         return $this->cover_path ?: 'images/default-cover.jpg';

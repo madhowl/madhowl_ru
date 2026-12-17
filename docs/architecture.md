@@ -116,7 +116,10 @@ graph TD
 | `GET` | `/admin/articles/create`          | `Admin\ArticleController::create`     | Форма новой статьи                                             |
 | `POST`| `/admin/articles`                 | `Admin\ArticleController::store`      | Создание статьи                                                |
 | `GET` | `/admin/articles/{id}/edit`       | `Admin\ArticleController::edit`       | Редактирование статьи                                          |
+| `GET` | `/admin/articles/{id}/preview`    | `Admin\ArticleController::preview`    | Предпросмотр статьи любого статуса (только для админки)        |
 | `POST`| `/admin/articles/{id}`            | `Admin\ArticleController::update`     | Обновление статьи                                              |
+| `POST`| `/admin/articles/{id}/publish`    | `Admin\ArticleController::publish`    | Публикация статьи сейчас                                       |
+| `POST`| `/admin/articles/{id}/unpublish`  | `Admin\ArticleController::unpublish`  | Перевод статьи в черновик                                      |
 | `POST`| `/admin/articles/{id}/delete`     | `Admin\ArticleController::destroy`    | Удаление статьи                                                |
 | `GET` | `/admin/media`                    | `Admin\MediaController::index`        | Страница медиатеки                                             |
 | `GET` | `/admin/media/items`              | `Admin\MediaController::items`        | JSON-список файлов и папок: `scope`, `path`, `q`, `sort`, `dir`, `page`, `per_page`, `unused` |
@@ -303,7 +306,10 @@ $container->add(MediaReferenceService::class)
 - `RssController` — HTML-страница RSS и XML-лента.
 - `AbstractAdminController` — общий контекст админки (`admin_user`, flash).
 - `Admin\DashboardController` — реальные счётчики, последние статьи, черновики, график публикаций за 14 дней.
-- `Admin\ArticleController` — CRUD статей, поиск/фильтры, категории/теги, загрузка обложки.
+- `Admin\ArticleController` — CRUD статей, поиск/фильтры (включая запланированные), предпросмотр любого
+  статуса, быстрые публикация/снятие с публикации, категории/теги, загрузка обложки. `Article::isScheduled()` и
+  `Article::isLive()` отличают запланированные статьи от опубликованных; `ArticleRepository::paginateForAdmin()`
+  разделяет фильтры `published` и `scheduled`, а `publishNow()`/`unpublish()` меняют статус.
 - `Admin\MediaController` — страница медиатеки (`index`) и JSON-API (`items` с пагинацией/поиском/usage,
   `upload`, `deleteFile`, `bulkDelete`/`bulkMove` с лимитами 100/50 и отчётами, `trash`, `trashThumbnail`,
   `restoreTrash`, `deleteTrash`, `emptyTrash`, `renameFile`, `moveFile`, операции с папками) для страницы и

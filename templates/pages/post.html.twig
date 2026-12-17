@@ -2,6 +2,7 @@
 
 {% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
 {% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
+{% block robots %}{% if preview|default(false) %}<meta name="robots" content="noindex,nofollow">{% endif %}{% endblock %}
 
 {% block styles %}
     <link href="{{ assets_base }}/assets/vendors/prismjs/plugins/line-numbers/prism-line-numbers.min.css" rel="stylesheet">
@@ -14,6 +15,12 @@
     </div>
 
     <main class="container my-5">
+        {% if preview|default(false) %}
+            <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2" role="status">
+                <span><i class="bi bi-eye" aria-hidden="true"></i> Предпросмотр статьи. На сайте она пока не опубликована.</span>
+                <a href="/admin/articles/{{ post.id }}/edit" class="btn-outline-custom">Вернуться к редактированию</a>
+            </div>
+        {% endif %}
         {% include 'partials/breadcrumbs.html.twig' with {
             items: breadcrumbs
         } only %}
@@ -79,7 +86,7 @@
                             </div>
                         {% endif %}
 
-                        {% if share_url %}
+                        {% if share_url and not (preview|default(false)) %}
                             <div class="post-share">
                                 <span class="post-share-label">Поделиться:</span>
                                 <a href="https://t.me/share/url?url={{ share_url|url_encode }}&text={{ post.title|url_encode }}"

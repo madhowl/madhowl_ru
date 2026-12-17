@@ -1,0 +1,350 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests;
+
+use App\Controllers\Admin\ArticleController;
+use App\Core\Csrf;
+use App\Core\Flash;
+use App\Core\LoginThrottle;
+use App\Core\Pagination\PaginationPresenter;
+use App\Core\Schema;
+use App\Core\Session;
+use App\Http\Middleware\AuthMiddleware;
+use App\Http\Middleware\CsrfMiddleware;
+use App\Models\Article;
+use App\Models\ArticleStatus;
+use App\Models\Category;
+use App\Models\User;
+use App\Repositories\ArticleRepository;
+use App\Repositories\CategoryRepository;
+use App\Repositories\TagRepository;
+use App\Repositories\UserRepository;
+use App\Security\RedirectValidator;
+use App\Services\AuthService;
+use App\Services\CategoryService;
+use App\Services\ContentSanitizer;
+use App\Services\CoverImageService;
+use App\Services\ImageOptimizationService;
+use App\Services\MediaManagerService;
+use App\Services\MediaMetadataService;
+use App\Services\MediaThumbnailService;
+use App\Services\MediaTrashService;
+use App\Services\SeoService;
+use App\Views\FrontView;
+use Illuminate\Database\Capsule\Manager as Capsule;
+use Illuminate\Support\Carbon;
+use Laminas\Diactoros\ServerRequest;
+use League\Route\Http\Exception\ForbiddenException;
+use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+use Twig\Environment;
+use Twig\Loader\FilesystemLoader;
+
+final class AdminArticleHttpTest extends TestCase
+{
+    private string $projectDir;
+    private string $throttleDir;
+    private Session $session;
+    private Csrf $csrf;
+    private UserRepository $users;
+    private int $userId;
+
+    protected function setUp(): void
+    {
+        $this->projectDir = sys_get_temp_dir() . '/mvc-admin-article-' . bin2hex(random_bytes(6));
+        $this->throttleDir = sys_get_temp_dir() . '/mvc-admin-article-throttle-' . bin2hex(random_bytes(6));
+
+        $capsule = new Capsule();
+        $capsule->addConnection([
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'prefix' => '',
+            'foreign_key_constraints' => true,
+        ]);
+        $capsule->setAsGlobal();
+        $capsule->bootEloquent();
+
+        Schema::create($capsule, true);
+        $_SESSION = [];
+
+        $this->users = new UserRepository();
+        $user = new User([
+            'name' => 'Администратор',
+            'email' => 'admin@example.com',
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+        ]);
+        $this->users->save($user);
+        $this->userId = (int) $user->id;
+
+        $this->session = new Session();
+        $this->csrf = new Csrf($this->session);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeDirectory($this->projectDir);
+        $this->removeDirectory($this->throttleDir);
+        $_SESSION = [];
+    }
+
+    public function testIndexMarksScheduledArticlesAndSeparatesFilters(): void
+    {
+        $this->article('live', 'Опубликованная статья', ArticleStatus::Published, Carbon::now()->subDay());
+        $this->article('scheduled', 'Будущая статья', ArticleStatus::Published, Carbon::now()->addDay());
+        $this->article('draft', 'Черновик статьи', ArticleStatus::Draft, null);
+
+        $scheduled = $this->request('GET', '/admin/articles?status=scheduled', static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request), query: ['status' => 'scheduled']);
+        $scheduledBody = (string) $scheduled->getBody();
+
+        self::assertSame(200, $scheduled->getStatusCode());
+        self::assertStringContainsString('Будущая статья', $scheduledBody);
+        self::assertStringContainsString('Запланирована', $scheduledBody);
+        self::assertStringNotContainsString('Опубликованная статья', $scheduledBody);
+
+        $published = $this->request('GET', '/admin/articles?status=published', static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request), query: ['status' => 'published']);
+        $publishedBody = (string) $published->getBody();
+
+        self::assertSame(200, $published->getStatusCode());
+        self::assertStringContainsString('Опубликованная статья', $publishedBody);
+        self::assertStringNotContainsString('Будущая статья', $publishedBody);
+    }
+
+    public function testPreviewRendersDraftWithoutPublishingIt(): void
+    {
+        $article = $this->article('draft-preview', 'Черновик для предпросмотра', ArticleStatus::Draft, null);
+
+        $response = $this->request(
+            'GET',
+            '/admin/articles/' . $article->id . '/preview',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->preview($request, ['id' => (string) $article->id])
+        );
+        $body = (string) $response->getBody();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('Черновик для предпросмотра', $body);
+        self::assertStringContainsString('Предпросмотр статьи', $body);
+        self::assertStringContainsString('noindex,nofollow', $body);
+        self::assertStringContainsString('/admin/articles/' . $article->id . '/edit', $body);
+
+        $loaded = Article::query()->find($article->id);
+        self::assertSame(ArticleStatus::Draft, $loaded?->status);
+        self::assertNull(Article::query()->where('slug', 'draft-preview')->where('status', ArticleStatus::Published->value)->first());
+    }
+
+    public function testPublishAndUnpublishChangeStatusAndRedirectBack(): void
+    {
+        $draft = $this->article('draft-action', 'Черновик для публикации', ArticleStatus::Draft, null);
+
+        $response = $this->request(
+            'POST',
+            '/admin/articles/' . $draft->id . '/publish',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->publish($request, ['id' => (string) $draft->id]),
+            body: ['redirect' => '/admin/articles?status=draft'],
+            csrf: true
+        );
+
+        self::assertSame(302, $response->getStatusCode());
+        self::assertSame('/admin/articles?status=draft', $response->getHeaderLine('Location'));
+
+        $published = Article::query()->find($draft->id);
+        self::assertSame(ArticleStatus::Published, $published?->status);
+        self::assertNotNull($published?->published_at);
+        self::assertTrue($published?->isLive());
+
+        $scheduledAt = Carbon::now()->addDays(3)->startOfMinute();
+        $scheduled = $this->article('scheduled-action', 'Запланированная статья', ArticleStatus::Published, $scheduledAt);
+
+        $unpublish = $this->request(
+            'POST',
+            '/admin/articles/' . $scheduled->id . '/unpublish',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->unpublish($request, ['id' => (string) $scheduled->id]),
+            body: ['redirect' => '/admin/articles?status=scheduled'],
+            csrf: true
+        );
+
+        self::assertSame(302, $unpublish->getStatusCode());
+        self::assertSame('/admin/articles?status=scheduled', $unpublish->getHeaderLine('Location'));
+
+        $unpublished = Article::query()->find($scheduled->id);
+        self::assertSame(ArticleStatus::Draft, $unpublished?->status);
+        self::assertSame($scheduledAt->format('Y-m-d H:i'), $unpublished?->published_at?->format('Y-m-d H:i'));
+    }
+
+    public function testPublishRejectsRequestWithoutCsrfToken(): void
+    {
+        $draft = $this->article('draft-csrf', 'Черновик без CSRF', ArticleStatus::Draft, null);
+
+        $this->expectException(ForbiddenException::class);
+
+        $this->request(
+            'POST',
+            '/admin/articles/' . $draft->id . '/publish',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->publish($request, ['id' => (string) $draft->id]),
+            body: ['redirect' => '/admin/articles'],
+            csrf: false
+        );
+    }
+
+    private function article(string $slug, string $title, ArticleStatus $status, ?Carbon $publishedAt): Article
+    {
+        $category = Category::query()->firstOrCreate(['slug' => 'news'], ['name' => 'Новости']);
+
+        $article = Article::query()->create([
+            'author_id' => $this->userId,
+            'title' => $title,
+            'slug' => $slug,
+            'content' => '<p>Текст статьи</p>',
+            'status' => $status,
+            'published_at' => $publishedAt,
+        ]);
+        $article->categories()->attach($category->id);
+
+        return $article;
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     * @param array<string, mixed> $body
+     */
+    private function request(
+        string $method,
+        string $uri,
+        callable $action,
+        array $query = [],
+        array $body = [],
+        bool $csrf = true,
+    ): ResponseInterface {
+        $_SESSION['auth_user_id'] = $this->userId;
+
+        $authService = new AuthService(
+            $this->session,
+            $this->users,
+            new LoginThrottle($this->throttleDir)
+        );
+        $flash = new Flash($this->session);
+        $frontView = $this->frontView($flash);
+        $thumbnails = new MediaThumbnailService($this->projectDir);
+        $controller = new ArticleController(
+            $authService,
+            $flash,
+            $frontView,
+            new ArticleRepository(),
+            new CategoryService(new CategoryRepository()),
+            new TagRepository(),
+            new CoverImageService($this->projectDir),
+            new MediaManagerService(
+                $this->projectDir,
+                new CoverImageService($this->projectDir, $thumbnails),
+                $thumbnails,
+                new MediaTrashService($this->projectDir, $thumbnails),
+                new MediaMetadataService($this->projectDir),
+                new ImageOptimizationService()
+            ),
+            new PaginationPresenter(),
+            new ContentSanitizer(),
+            new SeoService([
+                'name' => 'Тестовый блог',
+                'author' => 'Автор',
+                'description' => 'Описание блога',
+                'url' => 'https://example.com',
+                'assets_base' => '',
+            ]),
+            new RedirectValidator()
+        );
+
+        $request = new ServerRequest(
+            method: $method,
+            uri: $uri,
+            queryParams: $query,
+            parsedBody: $method === 'POST' ? $body : null,
+        );
+
+        if ($csrf && $method === 'POST') {
+            $request = $request->withHeader('X-CSRF-Token', $this->csrf->token());
+        }
+
+        $core = new class ($action, $controller) implements RequestHandlerInterface {
+            /** @var callable */
+            private $action;
+
+            public function __construct(callable $action, private ArticleController $controller)
+            {
+                $this->action = $action;
+            }
+
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                return ($this->action)($this->controller, $request);
+            }
+        };
+
+        $authMiddleware = new AuthMiddleware($authService);
+        $withAuth = new class ($authMiddleware, $core) implements RequestHandlerInterface {
+            public function __construct(
+                private AuthMiddleware $middleware,
+                private RequestHandlerInterface $next,
+            ) {}
+
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                return $this->middleware->process($request, $this->next);
+            }
+        };
+
+        return (new CsrfMiddleware($this->csrf))->process($request, $withAuth);
+    }
+
+    private function frontView(Flash $flash): FrontView
+    {
+        $twig = new Environment(new FilesystemLoader(dirname(__DIR__) . '/templates'), [
+            'cache' => false,
+            'debug' => false,
+        ]);
+        $twig->addGlobal('site', [
+            'name' => 'Тестовый блог',
+            'author' => 'Автор',
+            'description' => 'Описание блога',
+            'url' => 'https://example.com',
+        ]);
+        $twig->addGlobal('assets_base', '');
+        $twig->addGlobal('year', 2026);
+        $twig->addGlobal('default_description', 'Описание блога');
+        $twig->addGlobal('nav', []);
+        $twig->addGlobal('socials', []);
+        $twig->addGlobal('footer_links', []);
+        $twig->addGlobal('admin_nav', []);
+        $twig->addGlobal('rss_url', '/rss.xml');
+        $twig->addGlobal('csrf_token', 'token');
+        $twig->addGlobal('csp_nonce', 'nonce');
+        $twig->addGlobal('flash', $flash);
+        $twig->addGlobal('current_user', null);
+
+        return new FrontView($twig);
+    }
+
+    private function removeDirectory(string $directory): void
+    {
+        if (!is_dir($directory)) {
+            return;
+        }
+
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+
+        foreach ($iterator as $entry) {
+            if ($entry->isDir() && !$entry->isLink()) {
+                @rmdir($entry->getPathname());
+            } else {
+                @unlink($entry->getPathname());
+            }
+        }
+
+        @rmdir($directory);
+    }
+}

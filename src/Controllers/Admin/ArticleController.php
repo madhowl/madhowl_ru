@@ -11,11 +11,13 @@ use App\Models\Article;
 use App\Models\ArticleStatus;
 use App\Repositories\ArticleRepository;
 use App\Repositories\TagRepository;
+use App\Security\RedirectValidator;
 use App\Services\AuthService;
 use App\Services\CategoryService;
 use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
+use App\Services\SeoService;
 use App\Views\FrontView;
 use DomainException;
 use Illuminate\Support\Carbon;
@@ -38,6 +40,8 @@ final class ArticleController extends AbstractAdminController
         private readonly MediaManagerService $mediaManagerService,
         private readonly PaginationPresenter $paginationPresenter,
         private readonly ContentSanitizer $contentSanitizer,
+        private readonly SeoService $seoService,
+        private readonly RedirectValidator $redirectValidator,
     ) {
         parent::__construct($authService, $flash, $frontView);
     }
@@ -46,7 +50,10 @@ final class ArticleController extends AbstractAdminController
     {
         $queryParams = $request->getQueryParams();
         $search = is_string($queryParams['q'] ?? null) ? trim($queryParams['q']) : '';
-        $status = is_string($queryParams['status'] ?? null) ? ArticleStatus::tryFrom($queryParams['status']) : null;
+        $scheduled = ($queryParams['status'] ?? null) === 'scheduled';
+        $status = !$scheduled && is_string($queryParams['status'] ?? null)
+            ? ArticleStatus::tryFrom($queryParams['status'])
+            : null;
         $categoryId = isset($queryParams['category']) && is_numeric($queryParams['category'])
             ? (int) $queryParams['category']
             : null;
@@ -56,30 +63,45 @@ final class ArticleController extends AbstractAdminController
             20,
             $search,
             $status,
-            $categoryId
+            $categoryId,
+            $scheduled
         );
 
         $posts = $page->items->map(static function (Article $article): array {
             $status = $article->status;
+            $statusValue = $status instanceof ArticleStatus ? $status->value : (string) $status;
+            $scheduled = $article->isScheduled();
             $category = $article->categories->first();
+            $live = $article->isLive();
 
             return [
                 'id' => (int) $article->id,
                 'title' => (string) $article->title,
                 'slug' => (string) $article->slug,
-                'status' => $status instanceof ArticleStatus ? $status->value : (string) $status,
-                'date' => $article->created_at?->format('d.m.Y') ?? '',
+                'status' => $scheduled ? 'scheduled' : $statusValue,
+                'date' => $scheduled
+                    ? ($article->published_at?->format('d.m.Y') ?? '')
+                    : ($article->created_at?->format('d.m.Y') ?? ''),
                 'category' => $category->name ?? 'Без категории',
                 'edit_url' => '/admin/articles/' . $article->id . '/edit',
+                'preview_url' => '/admin/articles/' . $article->id . '/preview',
                 'view_url' => '/post/' . $article->slug,
+                'is_live' => $live,
+                'can_publish' => !$live,
+                'can_unpublish' => $statusValue === ArticleStatus::Published->value,
             ];
         })->all();
 
         $filters = array_filter([
             'q' => $search !== '' ? $search : null,
-            'status' => $status?->value,
+            'status' => $scheduled ? 'scheduled' : $status?->value,
             'category' => $categoryId,
         ], static fn(mixed $value): bool => $value !== null);
+
+        $currentUrl = '/admin/articles';
+        if ($queryParams !== []) {
+            $currentUrl .= '?' . http_build_query($queryParams);
+        }
 
         return $this->adminView('pages/admin/articles/index.html.twig', [
             'active_nav' => 'articles',
@@ -89,6 +111,7 @@ final class ArticleController extends AbstractAdminController
             'filters' => $filters,
             'category_options' => $this->categoryService->getFlatOptions(),
             'pagination' => $this->paginationPresenter->present($page, '/admin/articles', $filters),
+            'current_url' => $currentUrl,
         ]);
     }
 
@@ -134,6 +157,81 @@ final class ArticleController extends AbstractAdminController
         $article = $this->findArticle((int) ($args['id'] ?? 0));
 
         return $this->formView($article, [], $this->articleToForm($article));
+    }
+
+    public function preview(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $article = $this->findArticle((int) ($args['id'] ?? 0));
+        $this->categoryService->attachCategoryDataToArticles([$article]);
+
+        $categoryIds = $article->categories
+            ->pluck('id')
+            ->map(static fn($id): int => (int) $id)
+            ->all();
+
+        $relatedPosts = $this->articleRepository->findRelatedPublished((int) $article->id, $categoryIds, 3);
+        $this->categoryService->attachCategoryDataToArticles($relatedPosts);
+
+        $breadcrumbs = [
+            ['label' => 'Главная', 'url' => '/'],
+            ['label' => 'Статьи', 'url' => '/admin/articles'],
+            ['label' => (string) $article->title],
+        ];
+
+        $description = trim((string) ($article->excerpt ?? ''));
+
+        if ($description === '') {
+            $description = mb_substr(trim(strip_tags((string) $article->content)), 0, 200);
+        }
+
+        $html = $this->frontView->postPage([
+            'page_meta' => $this->seoService->forPage(
+                $request,
+                $this->seoService->title((string) $article->title),
+                $description,
+                null,
+                'article',
+                $breadcrumbs,
+            ),
+            'post' => $article,
+            'preview' => true,
+            'related_posts' => $relatedPosts,
+            'previous_post' => null,
+            'next_post' => null,
+            'share_url' => '',
+            'breadcrumbs' => $breadcrumbs,
+            'active_nav' => 'blog',
+            'sidebar_categories' => $this->categoryService->getTreeWithUrls(),
+            'tags' => $this->tagRepository->findAll(),
+        ]);
+
+        return $this->responseWrapper($html);
+    }
+
+    public function publish(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $article = $this->findArticle((int) ($args['id'] ?? 0));
+        $this->articleRepository->publishNow($article);
+        $this->flash->add('success', 'Статья опубликована.');
+        $body = $this->body($request);
+
+        return $this->redirect($this->redirectValidator->validate(
+            $body['redirect'] ?? null,
+            '/admin/articles'
+        ));
+    }
+
+    public function unpublish(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $article = $this->findArticle((int) ($args['id'] ?? 0));
+        $this->articleRepository->unpublish($article);
+        $this->flash->add('success', 'Статья снята с публикации.');
+        $body = $this->body($request);
+
+        return $this->redirect($this->redirectValidator->validate(
+            $body['redirect'] ?? null,
+            '/admin/articles'
+        ));
     }
 
     public function update(ServerRequestInterface $request, array $args): ResponseInterface
@@ -319,6 +417,9 @@ final class ArticleController extends AbstractAdminController
             ];
         }
 
+        $currentUrl = $article === null ? '/admin/articles/create' : '/admin/articles/' . $article->id . '/edit';
+        $canUnpublish = $article !== null && $article->status === ArticleStatus::Published;
+
         return $this->adminView('pages/admin/articles/form.html.twig', [
             'active_nav' => 'articles',
             'page_title' => $article === null ? 'Новая статья' : 'Редактирование статьи',
@@ -328,6 +429,9 @@ final class ArticleController extends AbstractAdminController
             'errors' => $errors,
             'category_options' => $this->categoryService->getFlatOptions(),
             'tags' => $this->tagRepository->findAll(),
+            'current_url' => $currentUrl,
+            'can_publish' => $article !== null && !$article->isLive(),
+            'can_unpublish' => $canUnpublish,
         ]);
     }
 

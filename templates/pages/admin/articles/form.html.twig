@@ -51,6 +51,7 @@
             <div class="mb-3">
                 <label for="published_at" class="form-label-custom">Дата публикации</label>
                 <input type="datetime-local" class="form-control form-control-custom" id="published_at" name="published_at" value="{{ form.published_at }}">
+                <div class="form-text">При статусе «Опубликовано» и дате в будущем статья появится на сайте автоматически.</div>
             </div>
 
             <div class="mb-3">
@@ -99,8 +100,21 @@
         </div>
     </div>
 
-    <div class="d-flex gap-2 mt-4">
+    {% if article %}
+        <input type="hidden" name="redirect" value="{{ current_url }}">
+    {% endif %}
+
+    <div class="d-flex flex-wrap gap-2 mt-4">
         <button type="submit" class="btn-custom"><i class="bi bi-check-lg" aria-hidden="true"></i> Сохранить</button>
+        {% if article %}
+            <a href="/admin/articles/{{ article.id }}/preview" class="btn-outline-custom" target="_blank" rel="noopener"><i class="bi bi-eye" aria-hidden="true"></i> Предпросмотр</a>
+            {% if can_publish %}
+                <button type="submit" class="btn-outline-custom" formaction="/admin/articles/{{ article.id }}/publish" formmethod="post"><i class="bi bi-send" aria-hidden="true"></i> Опубликовать</button>
+            {% endif %}
+            {% if can_unpublish %}
+                <button type="submit" class="btn-outline-custom" formaction="/admin/articles/{{ article.id }}/unpublish" formmethod="post"><i class="bi bi-eye-slash" aria-hidden="true"></i> Снять с публикации</button>
+            {% endif %}
+        {% endif %}
         <a href="/admin/articles" class="btn-outline-custom">Отмена</a>
     </div>
 </form>
