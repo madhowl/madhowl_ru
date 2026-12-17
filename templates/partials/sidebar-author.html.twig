@@ -10,4 +10,14 @@
         {% endfor %}
         <a href="/rss" aria-label="RSS-лента"><i class="bi bi-rss"></i></a>
     </div>
+    {% if contacts.email or contacts.text %}
+        <div class="author-contact mt-3">
+            {% if contacts.text %}
+                <p class="author-bio mb-2">{{ contacts.text }}</p>
+            {% endif %}
+            {% if contacts.email %}
+                <a href="mailto:{{ contacts.email }}" class="author-contact-link"><i class="bi bi-envelope" aria-hidden="true"></i> {{ contacts.email }}</a>
+            {% endif %}
+        </div>
+    {% endif %}
 </div>

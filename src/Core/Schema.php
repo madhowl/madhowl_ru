@@ -14,6 +14,8 @@ final class Schema
         'article_tag',
         'articles',
         'categories',
+        'pages',
+        'settings',
         'tags',
         'users',
     ];
@@ -135,6 +137,30 @@ final class Schema
                     ->references('id')
                     ->on('tags')
                     ->cascadeOnDelete();
+            });
+        }
+
+        if (!$schema->hasTable('pages')) {
+            $schema->create('pages', static function (Blueprint $table): void {
+                $table->id();
+                $table->string('title');
+                $table->string('slug')->unique();
+                $table->longText('content')->nullable();
+                $table->string('meta_description', 512)->nullable();
+                $table->boolean('show_in_footer')->default(false);
+                $table->integer('sort_order')->default(0);
+                $table->timestamps();
+
+                $table->index(['show_in_footer', 'sort_order'], 'idx_pages_footer_sort');
+            });
+        }
+
+        if (!$schema->hasTable('settings')) {
+            $schema->create('settings', static function (Blueprint $table): void {
+                $table->id();
+                $table->string('name')->unique();
+                $table->text('value')->nullable();
+                $table->timestamps();
             });
         }
     }

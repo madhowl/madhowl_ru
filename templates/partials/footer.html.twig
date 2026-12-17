@@ -14,7 +14,21 @@
             {% for link in footer_links %}
                 <a href="{{ link.url }}">{{ link.label }}</a>
             {% endfor %}
+            {% for page in footer_pages|default([]) %}
+                <a href="/pages/{{ page.slug }}">{{ page.title }}</a>
+            {% endfor %}
         </nav>
+
+        {% if contacts.email or contacts.text %}
+            <div class="footer-contact mt-3">
+                {% if contacts.text %}
+                    <p class="footer-note mb-2">{{ contacts.text }}</p>
+                {% endif %}
+                {% if contacts.email %}
+                    <a href="mailto:{{ contacts.email }}"><i class="bi bi-envelope" aria-hidden="true"></i> {{ contacts.email }}</a>
+                {% endif %}
+            </div>
+        {% endif %}
 
         <p class="mb-0 small">
             {{ site.author }}. ©2008-{{ year }} Все права защищены.

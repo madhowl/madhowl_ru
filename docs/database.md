@@ -62,7 +62,8 @@ mysql -u admin -p blog-2026 < sql/seed_blog_data_deepseek.sql
 ```
 
 `bin/db-init.php` поддерживает `--fresh` (удалить таблицы), `--driver`, `--database`, `--seed`. Для SQLite сид
-импортируется с преобразованием MySQL-экранирования `\n` в реальные переводы строк.
+импортируется с преобразованием MySQL-экранирования `\n` в реальные переводы строк. Без `--fresh` команда
+идемпотентно добавляет недостающие таблицы (включая `pages` и `settings`) в существующую БД.
 
 Первый администратор создаётся командой:
 
@@ -84,6 +85,8 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 | `articles`         | Статьи                                              |
 | `categories`       | Категории (поддерживают иерархию через `parent_id`) |
 | `tags`             | Теги                                                |
+| `pages`            | Статические страницы (`/pages/{slug}`)              |
+| `settings`         | Настройки сайта (ключ `name` → `value`)             |
 | `article_category` | Pivot статья ↔ категория                            |
 | `article_tag`      | Pivot статья ↔ тег                                  |
 
@@ -197,6 +200,40 @@ class Tag extends Model
 ```
 
 Обратная сторона отношений использует те же pivot-таблицы.
+
+### Page
+
+```php
+class Page extends Model
+{
+    protected $fillable = [
+        'title', 'slug', 'content', 'meta_description', 'show_in_footer', 'sort_order',
+    ];
+
+    protected $casts = [
+        'show_in_footer' => 'boolean',
+        'sort_order' => 'integer',
+    ];
+
+    public function url(): string; // '/pages/' . $slug
+}
+```
+
+`content` очищается `ContentSanitizer` при сохранении из админки. `show_in_footer` управляет ссылкой в футере,
+`sort_order` — порядком в списке и футере.
+
+### Setting
+
+```php
+class Setting extends Model
+{
+    protected $fillable = ['name', 'value'];
+}
+```
+
+Хранит пары ключ–значение для `SettingsService`: `site_name`, `site_author`, `site_description`,
+`contact_email`, `contact_text`, `socials` (JSON-список `[{label, url, icon}]`). Если запись отсутствует,
+пустая или таблица ещё не создана, используются значения из `config/site.php`.
 
 ### User
 
@@ -344,6 +381,8 @@ $category->delete();
 |----------------------|--------------------------------------------------------------------------------------------------------------------------------------|
 | `ArticleRepository`  | `findById`, `findPublishedBySlug`, `findLatestPublished`, `findRelatedPublished`, `findPreviousPublished`, `findNextPublished`, `paginatePublished`, `paginatePublishedByCategoryIds`, `countPublished`, `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `delete` |
 | `CategoryRepository` | `findById`, `findBySlug`, `findByPath`, `findAll`, `getTree`, `findSubtreeById`, `getAncestors`, `findByArticleId`, `save`, `delete` |
+| `PageRepository`     | `findById`, `findBySlug`, `findAll`, `findForFooter`, `slugExists`, `save`, `delete`                                                 |
+| `SettingsRepository` | `all`, `saveMany`                                                                                                                    |
 | `TagRepository`      | `findById`, `findBySlug`, `findAll`, `findByArticleId`, `save`, `delete`                                                             |
 | `UserRepository`     | `findById`, `findByEmail`, `save`, `delete`                                                                                          |
 
