@@ -1,5 +1,8 @@
 # План миграции: PDO DataMapper → Eloquent (illuminate/database standalone)
 
+> **Статус:** исторический документ. Миграция на Eloquent выполнена; план оставлен для справки и не отражает
+> текущие задачи. Актуальная документация — в [`docs/README.md`](docs/README.md).
+
 ## Исходное состояние
 
 - Кастомный MVC: `league/container` + `league/route` + Twig, PHP 8.3. Laravel-скелета нет.

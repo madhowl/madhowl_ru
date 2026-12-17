@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Core\Database;
 use App\Models\Article;
+use App\Models\Page;
 use App\Services\ContentSanitizer;
 use Dotenv\Dotenv;
 use Illuminate\Database\Eloquent\Collection;
@@ -32,41 +33,86 @@ $apply = isset($options['apply']);
 Database::boot($basePath);
 
 $sanitizer = new ContentSanitizer();
-$checked = 0;
-$changed = 0;
-$ids = [];
 
-Article::query()->orderBy('id')->chunkById(100, static function (Collection $articles) use ($sanitizer, $apply, &$checked, &$changed, &$ids): void {
-    /** @var Article $article */
-    foreach ($articles as $article) {
-        ++$checked;
+/** @var array{checked: int, changed: int, ids: list<int>} $articleStats */
+$articleStats = ['checked' => 0, 'changed' => 0, 'ids' => []];
 
-        $content = (string) ($article->content ?? '');
-        $clean = $sanitizer->sanitize($content);
+Article::query()->orderBy('id')->chunkById(
+    100,
+    static function (Collection $batch) use ($sanitizer, $apply, &$articleStats): void {
+        /** @var Article $article */
+        foreach ($batch as $article) {
+            ++$articleStats['checked'];
 
-        if ($clean === $content) {
-            continue;
+            $content = (string) ($article->content ?? '');
+            $clean = $sanitizer->sanitize($content);
+
+            if ($clean === $content) {
+                continue;
+            }
+
+            ++$articleStats['changed'];
+            $articleStats['ids'][] = (int) $article->id;
+
+            if ($apply) {
+                $article->timestamps = false;
+                $article->content = $clean;
+                $article->save();
+            }
         }
+    },
+);
 
-        ++$changed;
-        $ids[] = (int) $article->id;
+/** @var array{checked: int, changed: int, ids: list<int>} $pageStats */
+$pageStats = ['checked' => 0, 'changed' => 0, 'ids' => []];
 
-        if ($apply) {
-            $article->timestamps = false;
-            $article->content = $clean;
-            $article->save();
+Page::query()->orderBy('id')->chunkById(
+    100,
+    static function (Collection $batch) use ($sanitizer, $apply, &$pageStats): void {
+        /** @var Page $page */
+        foreach ($batch as $page) {
+            ++$pageStats['checked'];
+
+            $content = (string) ($page->content ?? '');
+            $clean = $sanitizer->sanitize($content);
+
+            if ($clean === $content) {
+                continue;
+            }
+
+            ++$pageStats['changed'];
+            $pageStats['ids'][] = (int) $page->id;
+
+            if ($apply) {
+                $page->timestamps = false;
+                $page->content = $clean;
+                $page->save();
+            }
         }
-    }
-});
+    },
+);
+
+$checked = $articleStats['checked'] + $pageStats['checked'];
+$changed = $articleStats['changed'] + $pageStats['changed'];
 
 if ($changed === 0) {
-    echo "Проверено статей: {$checked}. Опасной разметки не найдено.\n";
+    echo "Проверено записей: {$checked} (статьи: {$articleStats['checked']}, страницы: {$pageStats['checked']}). Опасной разметки не найдено.\n";
     exit(0);
 }
 
+$details = [];
+
+if ($articleStats['changed'] > 0) {
+    $details[] = "статьи: {$articleStats['changed']} (ID: " . implode(', ', $articleStats['ids']) . ')';
+}
+
+if ($pageStats['changed'] > 0) {
+    $details[] = "страницы: {$pageStats['changed']} (ID: " . implode(', ', $pageStats['ids']) . ')';
+}
+
 if ($apply) {
-    echo "Проверено статей: {$checked}. Очищено: {$changed} (ID: " . implode(', ', $ids) . ").\n";
+    echo "Проверено записей: {$checked} (статьи: {$articleStats['checked']}, страницы: {$pageStats['checked']}). Очищено: {$changed} (" . implode('; ', $details) . ").\n";
 } else {
-    echo "Проверено статей: {$checked}. Требуют очистки: {$changed} (ID: " . implode(', ', $ids) . ").\n";
+    echo "Проверено записей: {$checked} (статьи: {$articleStats['checked']}, страницы: {$pageStats['checked']}). Требуют очистки: {$changed} (" . implode('; ', $details) . ").\n";
     echo "Запустите с --apply, чтобы сохранить изменения.\n";
 }

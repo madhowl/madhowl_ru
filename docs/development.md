@@ -117,8 +117,8 @@ php -S localhost:8000 -t public public/router.php
 | Первый администратор         | `php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'` |
 | Ключ установщика             | `php bin/install-key.php`                                                 |
 | Мастер установки             | `php install/install.php`                                                 |
-| Аудит HTML статей            | `php bin/sanitize-content.php --dry-run`                                  |
-| Очистка HTML статей          | `php bin/sanitize-content.php --apply`                                    |
+| Аудит HTML статей и страниц   | `php bin/sanitize-content.php --dry-run`                                  |
+| Очистка HTML статей и страниц | `php bin/sanitize-content.php --apply`                                    |
 | Очистка корзины медиатеки    | `php bin/cleanup-media-trash.php --dry-run` / без флага — удалить просроченные |
 | Пересборка автозагрузки      | `composer dump-autoload`                                                  |
 
@@ -265,6 +265,9 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/blog.sqlite php -S localhost:8000 -t publi
   в футере, `sitemap.xml` и санитайзер HTML; в `/admin/settings` сохранить контакты, соцсети и название сайта —
   проверить футер/сайдбар, `<title>` и фолбэк на `config/site.php` после очистки полей. Для существующей БД
   предварительно выполнить `php bin/db-init.php` без `--fresh`, чтобы добавить таблицы `pages` и `settings`.
+- Очистка контента: `php bin/sanitize-content.php --dry-run` показывает ID статей и страниц с опасной разметкой,
+  `--apply` перезаписывает только изменённые записи; повторный `--dry-run` должен сообщить об отсутствии
+  опасной разметки.
 
 Подробнее: [Установка](installation.md), [Авторизация](auth.md), [Админка](admin.md), [RSS](rss.md),
 [Подсветка кода](code-highlighting.md), [Безопасность](security.md).
@@ -302,6 +305,8 @@ composer test
   страницы футера и работа при отсутствующих таблицах;
 - `PagesAndSettingsHttpTest` — CRUD страниц с санитайзером и CSRF, настройки сайта с валидацией, публичная
   страница (SEO, контакты, футер, соцсети), 404 и включение страниц в `sitemap.xml`;
+- `SanitizeContentCommandTest` — CLI-очистка HTML статей и статических страниц: отчёт `--dry-run`, применение
+  `--apply`, сохранение безопасного контента и повторная проверка;
 - `AuthServiceTest` — вход, выход, блокировка после 5 ошибок;
 - `CsrfMiddlewareTest` — проверка токена из формы и заголовка `X-CSRF-Token`;
 - `CoverImageServiceTest` — валидация (включая фактический размер содержимого), перекодирование и лимит веса,
