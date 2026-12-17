@@ -35,9 +35,14 @@ graph TD
     S --> SEO[SeoService]
     C --> AR[ArticleRepository]
     C --> CR[CategoryRepository]
+    C --> PR[PageRepository]
     C --> TR[TagRepository]
     C --> V[FrontView / Twig]
     S --> CR
+    S --> SR[SettingsService]
+    SR --> STR[SettingsRepository]
+    SR --> PR
+    SR --> CFG[config/site.php fallback]
     S --> UR[UserRepository]
     S --> CI[CoverImageService]
     S --> MM[MediaManagerService]
@@ -71,7 +76,9 @@ graph TD
     - создаёт `league/container` и инициализирует Capsule через `Database::boot()`;
     - запускает сессию для web-запросов, регистрирует `Session`, `Csrf`, `Flash`, `AuthService`;
     - регистрирует репозитории, сервисы, middleware, контроллеры и Twig;
-    - настраивает Twig-глобалы (`site`, `nav`, `current_user`, `csrf_token`, `flash`, `rss_url` и др.);
+    - настраивает Twig-глобалы (`site`, `nav`, `socials`, `contacts`, `footer_pages`, `current_user`,
+      `csrf_token`, `flash`, `rss_url` и др.); значения `site`, `socials`, `contacts` и `footer_pages` берутся из
+      `SettingsService` (БД с фолбэком на `config/site.php`);
     - регистрирует маршруты и middleware в `league/route`.
 3. `public/index.php` создаёт PSR-7 `ServerRequestInterface` и вызывает `$router->dispatch($request)`.
 4. Глобальный `CsrfMiddleware` проверяет `_token` у `POST`, `PUT`, `PATCH`, `DELETE`; для AJAX допускается заголовок
@@ -99,8 +106,9 @@ graph TD
 | `GET` | `/coming-soon`                    | `HomeController::comingSoon`          | Страница-заглушка                                              |
 | `GET` | `/blog`                           | `BlogController::index`               | Список опубликованных статей с пагинацией                      |
 | `GET` | `/search`                         | `SearchController::index`             | Поиск по опубликованным статьям (`title`, `excerpt`, `content`) |
-| `GET` | `/sitemap.xml`                    | `SitemapController::sitemap`          | XML-карта сайта: страницы, статьи, категории, теги             |
+| `GET` | `/sitemap.xml`                    | `SitemapController::sitemap`          | XML-карта сайта: статьи, категории, теги и статические страницы |
 | `GET` | `/robots.txt`                     | `SitemapController::robots`           | Правила обхода и ссылка на карту сайта                         |
+| `GET` | `/pages/{slug}`                   | `PageController::show`                | Статическая страница по безопасному slug                       |
 | `GET` | `/post/{slug}`                    | `PostController::show`                | Детальная страница статьи                                      |
 | `GET` | `/tags/{slug}`                    | `TagController::show`                 | Статьи по тегу                                                 |
 | `GET` | `/tag/{slug}`                     | `TagController::legacyRedirect`       | 301-редирект на `/tags/{slug}`                                 |
@@ -152,6 +160,14 @@ graph TD
 | `GET` | `/admin/tags/{id}/edit`           | `Admin\TagController::edit`           | Редактирование тега                                            |
 | `POST`| `/admin/tags/{id}`                | `Admin\TagController::update`         | Обновление тега                                                |
 | `POST`| `/admin/tags/{id}/delete`         | `Admin\TagController::destroy`        | Удаление тега                                                  |
+| `GET` | `/admin/pages`                    | `Admin\PageController::index`         | Список статических страниц                                     |
+| `GET` | `/admin/pages/create`             | `Admin\PageController::create`        | Форма новой страницы                                           |
+| `POST`| `/admin/pages`                    | `Admin\PageController::store`         | Создание страницы                                              |
+| `GET` | `/admin/pages/{id}/edit`          | `Admin\PageController::edit`          | Редактирование страницы                                        |
+| `POST`| `/admin/pages/{id}`               | `Admin\PageController::update`        | Обновление страницы                                            |
+| `POST`| `/admin/pages/{id}/delete`        | `Admin\PageController::destroy`       | Удаление страницы                                              |
+| `GET` | `/admin/settings`                 | `Admin\SettingsController::edit`      | Форма настроек сайта (контакты, соцсети, название)             |
+| `POST`| `/admin/settings`                 | `Admin\SettingsController::update`    | Сохранение настроек сайта                                      |
 
 > Статичные маршруты (`/`, `/coming-soon`, `/blog`, `/sitemap.xml`, `/robots.txt`, `/rss`,
 > `/admin/articles/create`) регистрируются выше маршрутов с регулярными выражениями.
@@ -259,7 +275,12 @@ $container->add(MediaReferenceService::class)
   плоский список с URL для карты сайта, общее количество категорий, кэш `findAll()` на время запроса,
   удаление и инвалидация кэша.
 - `SeoService` — canonical и абсолютные URL, Open Graph/Twitter-метаданные, JSON-LD (`WebSite`,
-  `BreadcrumbList`, `Article`) и адреса изображений с учётом `assets_base`/CDN.
+  `BreadcrumbList`, `Article`) и адреса изображений с учётом `assets_base`/CDN; берёт название/описание/автора
+  из `SettingsService` (или массива конфигурации в тестах).
+- `SettingsService` — настройки сайта (`site_name`, `site_author`, `site_description`, `contact_email`,
+  `contact_text`, `socials` JSON): чтение из БД с фолбэком на `config/site.php` при пустых значениях или
+  отсутствующей таблице, кэш на время запроса, валидация JSON-списка соцсетей (`label`, `url`, `icon`),
+  список страниц для футера из `PageRepository`.
 - `AuthService` — `attempt()`, `login()`, `logout()`, `user()`, `check()`, `isLocked()`, `retryAfter()`;
   `password_verify()`, `password_needs_rehash()` и интеграция с `LoginThrottle`.
 - `ContentSanitizer` — allowlist-очистка HTML статьи перед сохранением (`symfony/html-sanitizer`).
@@ -300,7 +321,8 @@ $container->add(MediaReferenceService::class)
 - `PostController` — страница статьи: публикация по slug, хлебные крошки, похожие статьи
   (`ArticleRepository::findRelatedPublished()` по категориям), ссылки на предыдущую и следующую статьи
   (`findPreviousPublished()`/`findNextPublished()`), абсолютный URL для шаринга и схема `Article`.
-- `SitemapController` — XML-карта сайта и `robots.txt`.
+- `PageController` — публичная статическая страница `/pages/{slug}` с хлебными крошками, сайдбаром и SEO.
+- `SitemapController` — XML-карта сайта (включая статические страницы) и `robots.txt`.
 - `AuthController` — вход/выход, безопасный `redirect` (`RedirectValidator`), блокировка после 5 неудачных попыток,
   ответ `429` с `Retry-After`.
 - `RssController` — HTML-страница RSS и XML-лента.
@@ -316,6 +338,9 @@ $container->add(MediaReferenceService::class)
   модального окна в форме статьи.
 - `Admin\CategoryController` — CRUD категорий, защита от циклов.
 - `Admin\TagController` — CRUD тегов.
+- `Admin\PageController` — CRUD статических страниц: заголовок, slug, HTML-контент через `ContentSanitizer`,
+  meta description, флаг `show_in_footer` и порядок сортировки.
+- `Admin\SettingsController` — редактирование настроек сайта: основные данные, контакты и JSON-список соцсетей.
 
 ## Каталог `src/Security`
 
@@ -334,7 +359,8 @@ $container->add(MediaReferenceService::class)
 
 - `FrontView` — тонкая обёртка над `Twig\Environment`, возвращающая строку:
     - `render(string $template, array $context = [])` — универсальный рендер;
-    - `homePage()`, `comingSoon()`, `blogPage()`, `categoryPage()`, `tagPage()`, `postPage()`, `sitemap()`;
+    - `homePage()`, `comingSoon()`, `blogPage()`, `categoryPage()`, `tagPage()`, `postPage()`, `staticPage()`,
+      `sitemap()`;
     - `error404()`, `errorPage(int $status, string $message)`.
 - Шаблоны публичных страниц — `templates/pages/`.
 - Layouts — `templates/layouts/` (`base`, `auth`, `admin`).
