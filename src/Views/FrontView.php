@@ -84,6 +84,14 @@ class FrontView
         return $this->twig->render('pages/search.html.twig', $context);
     }
 
+    /**
+     * @param array<string, mixed> $context
+     */
+    public function staticPage(array $context): string
+    {
+        return $this->twig->render('pages/page.html.twig', $context);
+    }
+
     public function error404(): string
     {
         return $this->twig->render('pages/page-404.html.twig');

@@ -27,5 +27,7 @@ return [
         ['key' => 'media', 'label' => 'Медиатека', 'url' => '/admin/media', 'icon' => 'bi-images'],
         ['key' => 'categories', 'label' => 'Категории', 'url' => '/admin/categories', 'icon' => 'bi-folder2-open'],
         ['key' => 'tags', 'label' => 'Теги', 'url' => '/admin/tags', 'icon' => 'bi-tags'],
+        ['key' => 'pages', 'label' => 'Страницы', 'url' => '/admin/pages', 'icon' => 'bi-file-earmark-richtext'],
+        ['key' => 'settings', 'label' => 'Настройки', 'url' => '/admin/settings', 'icon' => 'bi-gear'],
     ],
 ];

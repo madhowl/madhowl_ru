@@ -6,11 +6,14 @@ use App\Controllers\Admin\ArticleController as AdminArticleController;
 use App\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Controllers\Admin\MediaController as AdminMediaController;
+use App\Controllers\Admin\PageController as AdminPageController;
+use App\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Controllers\Admin\TagController as AdminTagController;
 use App\Controllers\AuthController;
 use App\Controllers\BlogController;
 use App\Controllers\CategoryController;
 use App\Controllers\HomeController;
+use App\Controllers\PageController;
 use App\Controllers\PostController;
 use App\Controllers\RssController;
 use App\Controllers\SearchController;
@@ -27,6 +30,8 @@ use App\Http\Middleware\AuthMiddleware;
 use App\Http\Middleware\CsrfMiddleware;
 use App\Repositories\ArticleRepository;
 use App\Repositories\CategoryRepository;
+use App\Repositories\PageRepository;
+use App\Repositories\SettingsRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Security\RedirectValidator;
@@ -42,6 +47,7 @@ use App\Services\MediaThumbnailService;
 use App\Services\MediaTrashService;
 use App\Services\SearchService;
 use App\Services\SeoService;
+use App\Services\SettingsService;
 use App\Views\FrontView;
 use Dotenv\Dotenv;
 use Illuminate\Database\Capsule\Manager as Capsule;
@@ -84,6 +90,8 @@ $container->addShared(Flash::class, new Flash($session));
 
 $container->add(ArticleRepository::class);
 $container->add(CategoryRepository::class);
+$container->add(PageRepository::class);
+$container->add(SettingsRepository::class);
 $container->add(TagRepository::class);
 $container->add(UserRepository::class);
 $container->add(PaginationPresenter::class);
@@ -104,10 +112,17 @@ $container->add(CategoryService::class)
 
 $container->add(ContentSanitizer::class);
 
+$container->add(SettingsService::class)
+    ->addArguments([
+        SettingsRepository::class,
+        PageRepository::class,
+        $siteConfig,
+    ]);
+
 $container->add(SearchService::class);
 
 $container->add(SeoService::class)
-    ->addArgument($siteConfig);
+    ->addArgument(SettingsService::class);
 
 $container->add(MediaThumbnailService::class)
     ->addArgument($basePath);
@@ -180,17 +195,18 @@ $container->addShared(Environment::class, function () use ($container, $basePath
 
     $user = $auth->user();
 
-    $twig->addGlobal('site', [
-        'name' => $siteConfig['name'],
-        'author' => $siteConfig['author'],
-        'description' => $siteConfig['description'],
-        'url' => $siteConfig['url'],
-    ]);
+    /** @var SettingsService $settings */
+    $settings = $container->get(SettingsService::class);
+    $site = $settings->site();
+
+    $twig->addGlobal('site', $site);
     $twig->addGlobal('assets_base', $siteConfig['assets_base']);
     $twig->addGlobal('year', date('Y'));
-    $twig->addGlobal('default_description', $siteConfig['description']);
+    $twig->addGlobal('default_description', $site['description']);
     $twig->addGlobal('nav', $siteConfig['nav']);
-    $twig->addGlobal('socials', $siteConfig['socials']);
+    $twig->addGlobal('socials', $settings->socials());
+    $twig->addGlobal('contacts', $settings->contacts());
+    $twig->addGlobal('footer_pages', $settings->footerPages());
     $twig->addGlobal('footer_links', $siteConfig['footer_links']);
     $twig->addGlobal('admin_nav', $siteConfig['admin_nav']);
     $twig->addGlobal('rss_url', $siteConfig['rss_path']);
@@ -269,9 +285,19 @@ $container->add(TagController::class)
         SeoService::class,
     ]);
 
+$container->add(PageController::class)
+    ->addArguments([
+        PageRepository::class,
+        CategoryService::class,
+        TagRepository::class,
+        FrontView::class,
+        SeoService::class,
+    ]);
+
 $container->add(SitemapController::class)
     ->addArguments([
         ArticleRepository::class,
+        PageRepository::class,
         CategoryService::class,
         TagRepository::class,
         FrontView::class,
@@ -293,7 +319,7 @@ $container->add(RssController::class)
         TagRepository::class,
         FrontView::class,
         SeoService::class,
-        $siteConfig,
+        SettingsService::class,
     ]);
 
 $container->add(AdminDashboardController::class)
@@ -348,6 +374,23 @@ $container->add(AdminTagController::class)
         TagRepository::class,
     ]);
 
+$container->add(AdminPageController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        PageRepository::class,
+        ContentSanitizer::class,
+    ]);
+
+$container->add(AdminSettingsController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        SettingsService::class,
+    ]);
+
 $strategy = new ApplicationStrategy();
 $strategy->setContainer($container);
 $router = new Router();
@@ -359,6 +402,7 @@ $router->get('/blog', [BlogController::class, 'index']);
 $router->get('/search', [SearchController::class, 'index']);
 $router->get('/sitemap.xml', [SitemapController::class, 'sitemap']);
 $router->get('/robots.txt', [SitemapController::class, 'robots']);
+$router->get('/pages/{slug:[a-z0-9\-]+}', [PageController::class, 'show']);
 $router->get('/post/{slug:[a-z0-9\-]+}', [PostController::class, 'show']);
 $router->get('/tags/{slug:[a-z0-9\-]+}', [TagController::class, 'show']);
 $router->get('/tag/{slug:[a-z0-9\-]+}', [TagController::class, 'legacyRedirect']);
@@ -417,6 +461,16 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/tags/{id:\d+}/edit', [AdminTagController::class, 'edit']);
     $group->post('/tags/{id:\d+}', [AdminTagController::class, 'update']);
     $group->post('/tags/{id:\d+}/delete', [AdminTagController::class, 'destroy']);
+
+    $group->get('/pages', [AdminPageController::class, 'index']);
+    $group->get('/pages/create', [AdminPageController::class, 'create']);
+    $group->post('/pages', [AdminPageController::class, 'store']);
+    $group->get('/pages/{id:\d+}/edit', [AdminPageController::class, 'edit']);
+    $group->post('/pages/{id:\d+}', [AdminPageController::class, 'update']);
+    $group->post('/pages/{id:\d+}/delete', [AdminPageController::class, 'destroy']);
+
+    $group->get('/settings', [AdminSettingsController::class, 'edit']);
+    $group->post('/settings', [AdminSettingsController::class, 'update']);
 })->middleware($container->get(AuthMiddleware::class));
 
 $router->middleware($container->get(CsrfMiddleware::class));

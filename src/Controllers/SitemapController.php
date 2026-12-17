@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Repositories\ArticleRepository;
+use App\Repositories\PageRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
 use App\Services\SeoService;
@@ -17,6 +18,7 @@ final class SitemapController extends AbstractController
 {
     public function __construct(
         private readonly ArticleRepository $articleRepository,
+        private readonly PageRepository $pageRepository,
         private readonly CategoryService $categoryService,
         private readonly TagRepository $tagRepository,
         private readonly FrontView $frontView,
@@ -52,6 +54,14 @@ final class SitemapController extends AbstractController
                 $request,
                 '/tags/' . $tag->slug,
                 $tag->updated_at?->toIso8601String(),
+            );
+        }
+
+        foreach ($this->pageRepository->findAll() as $page) {
+            $entries[] = $this->entry(
+                $request,
+                '/pages/' . $page->slug,
+                $page->updated_at?->toIso8601String(),
             );
         }
 

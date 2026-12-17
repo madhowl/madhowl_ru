@@ -10,10 +10,10 @@ use Psr\Http\Message\ServerRequestInterface;
 final class SeoService
 {
     /**
-     * @param array<string, mixed> $siteConfig
+     * @param array<string, mixed>|SettingsService $siteConfig
      */
     public function __construct(
-        private readonly array $siteConfig,
+        private readonly array|SettingsService $siteConfig,
     ) {}
 
     /**
@@ -116,7 +116,7 @@ final class SeoService
 
     public function siteDescription(): string
     {
-        return (string) ($this->siteConfig['description'] ?? '');
+        return (string) ($this->siteConfig()['description'] ?? '');
     }
 
     /**
@@ -144,7 +144,7 @@ final class SeoService
 
     public function baseUrl(ServerRequestInterface $request): string
     {
-        $configured = rtrim((string) ($this->siteConfig['url'] ?? ''), '/');
+        $configured = rtrim((string) ($this->siteConfig()['url'] ?? ''), '/');
 
         if ($configured !== '') {
             return $configured;
@@ -175,7 +175,7 @@ final class SeoService
             return $path;
         }
 
-        $assetsBase = rtrim((string) ($this->siteConfig['assets_base'] ?? ''), '/');
+        $assetsBase = rtrim((string) ($this->siteConfig()['assets_base'] ?? ''), '/');
         $relative = ltrim($assetsBase . '/' . ltrim($path, '/'), '/');
 
         if ($this->isAbsoluteUrl($relative)) {
@@ -187,12 +187,22 @@ final class SeoService
 
     private function siteName(): string
     {
-        return (string) ($this->siteConfig['name'] ?? 'MADHOWL');
+        return (string) ($this->siteConfig()['name'] ?? 'MADHOWL');
     }
 
     private function siteAuthor(): string
     {
-        return (string) ($this->siteConfig['author'] ?? $this->siteName());
+        return (string) ($this->siteConfig()['author'] ?? $this->siteName());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function siteConfig(): array
+    {
+        return $this->siteConfig instanceof SettingsService
+            ? $this->siteConfig->site()
+            : $this->siteConfig;
     }
 
     private function normalizeDescription(string $description): string

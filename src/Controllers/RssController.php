@@ -9,6 +9,7 @@ use App\Repositories\ArticleRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
 use App\Services\SeoService;
+use App\Services\SettingsService;
 use App\Views\FrontView;
 use Laminas\Diactoros\Response;
 use Psr\Http\Message\ResponseInterface;
@@ -16,16 +17,13 @@ use Psr\Http\Message\ServerRequestInterface;
 
 final class RssController extends AbstractFrontController
 {
-    /**
-     * @param array<string, mixed> $siteConfig
-     */
     public function __construct(
         private readonly ArticleRepository $articleRepository,
         CategoryService $categoryService,
         TagRepository $tagRepository,
         FrontView $frontView,
         SeoService $seoService,
-        private readonly array $siteConfig,
+        private readonly SettingsService $settingsService,
     ) {
         parent::__construct($categoryService, $tagRepository, $frontView, $seoService);
     }
@@ -34,11 +32,12 @@ final class RssController extends AbstractFrontController
     {
         $siteUrl = rtrim($this->seoService->baseUrl($request), '/');
         $items = $this->feedItems($siteUrl, true);
+        $site = $this->settingsService->site();
 
         $xml = $this->frontView->render('rss/feed.xml.twig', [
             'site_url' => $siteUrl,
-            'site_name' => (string) $this->siteConfig['name'],
-            'site_description' => (string) $this->siteConfig['description'],
+            'site_name' => $site['name'],
+            'site_description' => $site['description'],
             'items' => $items,
             'last_build_date' => date(DATE_RSS),
         ]);
@@ -76,7 +75,7 @@ final class RssController extends AbstractFrontController
      */
     private function feedItems(string $siteUrl, bool $forXml): array
     {
-        $fallbackAuthor = (string) $this->siteConfig['author'];
+        $fallbackAuthor = $this->settingsService->site()['author'];
         $articles = $this->articleRepository->findLatestPublished(20);
 
         return $articles->map(static function (Article $article) use ($siteUrl, $fallbackAuthor, $forXml): array {
