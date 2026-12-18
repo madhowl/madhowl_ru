@@ -7,6 +7,10 @@ namespace Tests;
 use App\Core\Schema;
 use App\Models\Article;
 use App\Models\ArticleStatus;
+use App\Models\Book;
+use App\Models\BookChapter;
+use App\Models\BookStatus;
+use App\Models\BookType;
 use App\Models\Page;
 use App\Models\User;
 use App\Services\ContentSanitizer;
@@ -70,7 +74,7 @@ final class SanitizeContentCommandTest extends TestCase
 
         self::assertSame(0, $result['exit']);
         self::assertStringContainsString(
-            'Проверено записей: 2 (статьи: 1, страницы: 1). Требуют очистки: 2',
+            'Проверено записей: 2 (статьи: 1, страницы: 1, главы: 0). Требуют очистки: 2',
             $result['output'],
         );
         self::assertStringContainsString('статьи: 1 (ID: ' . $article->id . ')', $result['output']);
@@ -97,7 +101,7 @@ final class SanitizeContentCommandTest extends TestCase
 
         self::assertSame(0, $result['exit']);
         self::assertStringContainsString(
-            'Проверено записей: 4 (статьи: 2, страницы: 2). Очищено: 2',
+            'Проверено записей: 4 (статьи: 2, страницы: 2, главы: 0). Очищено: 2',
             $result['output'],
         );
         self::assertStringContainsString('статьи: 1 (ID: ' . $dirtyArticle->id . ')', $result['output']);
@@ -130,7 +134,90 @@ final class SanitizeContentCommandTest extends TestCase
 
         self::assertSame(0, $clean['exit']);
         self::assertStringContainsString(
-            'Проверено записей: 4 (статьи: 2, страницы: 2). Опасной разметки не найдено.',
+            'Проверено записей: 4 (статьи: 2, страницы: 2, главы: 0). Опасной разметки не найдено.',
+            $clean['output'],
+        );
+    }
+
+    public function testApplySanitizesChaptersIncludingTrashed(): void
+    {
+        $author = User::query()->firstOrCreate(
+            ['email' => 'author@example.com'],
+            [
+                'name' => 'Автор',
+                'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+            ],
+        );
+
+        $book = Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $author->id,
+            'title' => 'Книга',
+            'slug' => 'book',
+            'status' => BookStatus::Draft,
+        ]);
+
+        $active = BookChapter::query()->create([
+            'book_id' => $book->id,
+            'title' => 'Активная глава',
+            'slug' => 'active',
+            'content' => '<p>Текст</p><script>alert(1)</script>',
+            'sort_order' => 1,
+        ]);
+
+        $trashed = BookChapter::query()->create([
+            'book_id' => $book->id,
+            'title' => 'Удалённая глава',
+            'slug' => 'trashed',
+            'content' => '<p>Текст</p><a href="javascript:alert(2)">ссылка</a>',
+            'sort_order' => 2,
+        ]);
+        $trashed->delete();
+
+        BookChapter::withTrashed()->whereKey($trashed->id)->update([
+            'updated_at' => Carbon::parse('2025-01-01 00:00:00')->toDateTimeString(),
+        ]);
+
+        $dryRun = $this->runCommand(['--dry-run']);
+
+        self::assertSame(0, $dryRun['exit']);
+        self::assertStringContainsString(
+            'Проверено записей: 2 (статьи: 0, страницы: 0, главы: 2). Требуют очистки: 2',
+            $dryRun['output'],
+        );
+        self::assertStringContainsString(
+            'главы: 2 (ID: ' . $active->id . ', ' . $trashed->id . ' (в корзине))',
+            $dryRun['output'],
+        );
+
+        $apply = $this->runCommand(['--apply']);
+
+        self::assertSame(0, $apply['exit']);
+        self::assertStringContainsString(
+            'Проверено записей: 2 (статьи: 0, страницы: 0, главы: 2). Очищено: 2',
+            $apply['output'],
+        );
+
+        $sanitizer = new ContentSanitizer();
+        $savedActive = BookChapter::query()->find($active->id);
+        $savedTrashed = BookChapter::withTrashed()->find($trashed->id);
+
+        self::assertSame(
+            $sanitizer->sanitize('<p>Текст</p><script>alert(1)</script>'),
+            (string) $savedActive?->content,
+        );
+        self::assertSame(
+            $sanitizer->sanitize('<p>Текст</p><a href="javascript:alert(2)">ссылка</a>'),
+            (string) $savedTrashed?->content,
+        );
+        self::assertNotNull($savedTrashed?->deleted_at);
+        self::assertSame('2025-01-01 00:00:00', $savedTrashed?->updated_at?->toDateTimeString());
+
+        $clean = $this->runCommand(['--dry-run']);
+
+        self::assertSame(0, $clean['exit']);
+        self::assertStringContainsString(
+            'Проверено записей: 2 (статьи: 0, страницы: 0, главы: 2). Опасной разметки не найдено.',
             $clean['output'],
         );
     }
