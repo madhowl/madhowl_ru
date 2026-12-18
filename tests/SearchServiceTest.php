@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests;
 
 use App\Models\Article;
+use App\Models\Book;
+use App\Models\BookChapter;
 use App\Services\SearchService;
 use PHPUnit\Framework\TestCase;
 
@@ -54,10 +56,52 @@ final class SearchServiceTest extends TestCase
         $snippet = (new SearchService())->snippet($article, 'поиск');
 
         self::assertSame('поиск', $snippet['match']);
+        self::assertSame('Первая строка ', $snippet['before']);
+        self::assertSame(' и хвост', $snippet['after']);
         self::assertStringNotContainsString('<', $snippet['before'] . $snippet['after']);
-        self::assertStringNotContainsString('  ', $snippet['before'] . $snippet['after']);
+        self::assertStringNotContainsString('  ', $snippet['before']);
+        self::assertStringNotContainsString('  ', $snippet['after']);
         self::assertStringContainsString('Первая строка', $snippet['before']);
         self::assertStringContainsString('и хвост', $snippet['after']);
+    }
+
+    public function testSnippetSupportsBooksChaptersAndPlainStrings(): void
+    {
+        $book = new Book([
+            'title' => 'Книга о PHP',
+            'annotation' => '<p>Подробная аннотация про Eloquent.</p>',
+        ]);
+        $bookSnippet = (new SearchService())->snippet($book, 'Eloquent');
+
+        self::assertSame('Eloquent', $bookSnippet['match']);
+        self::assertStringContainsString('Подробная аннотация про', $bookSnippet['before']);
+        self::assertStringNotContainsString('<', $bookSnippet['before']);
+
+        $fallbackBook = new Book(['title' => 'Книга', 'subtitle' => 'Подзаголовок про поиск']);
+        $fallbackSnippet = (new SearchService())->snippet($fallbackBook, 'поиск');
+        self::assertSame('поиск', $fallbackSnippet['match']);
+        self::assertStringContainsString('Подзаголовок про', $fallbackSnippet['before']);
+
+        $chapter = new BookChapter(['content' => '<p>Текст главы про Eloquent.</p>']);
+        $chapterSnippet = (new SearchService())->snippet($chapter, 'Eloquent');
+        self::assertSame('Eloquent', $chapterSnippet['match']);
+        self::assertStringContainsString('Текст главы про', $chapterSnippet['before']);
+
+        $stringSnippet = (new SearchService())->snippet('<p>Строка про Eloquent.</p>', 'Eloquent');
+        self::assertSame('Eloquent', $stringSnippet['match']);
+        self::assertStringContainsString('Строка про', $stringSnippet['before']);
+    }
+
+    public function testSnippetAddsSpaceBetweenBlocksAndPreservesSpaceBeforeMatch(): void
+    {
+        $chapter = new BookChapter([
+            'content' => '<h2>Введение</h2><p>Текст главы про Eloquent и ORM.</p>',
+        ]);
+        $snippet = (new SearchService())->snippet($chapter, 'Eloquent');
+
+        self::assertSame('Eloquent', $snippet['match']);
+        self::assertSame('Введение Текст главы про ', $snippet['before']);
+        self::assertSame(' и ORM.', $snippet['after']);
     }
 
     public function testLongTextIsTruncatedWithEllipsis(): void

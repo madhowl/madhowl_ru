@@ -103,12 +103,14 @@ final class SearchRepository
             ];
         }
 
-        $chapters = BookChapter::query()
-            ->whereHas('book', static fn(Builder $query): Builder => $query->published())
-            ->where(static function (Builder $query) use ($like): void {
-                $query->where('title', 'like', $like)
-                    ->orWhere('content', 'like', $like);
-            })
+        $chaptersQuery = BookChapter::query();
+        $chaptersQuery->whereIn('book_id', Book::published()->select('id'));
+        $chaptersQuery->where(static function (Builder $query) use ($like): void {
+            $query->where('title', 'like', $like)
+                ->orWhere('content', 'like', $like);
+        });
+
+        $chapters = $chaptersQuery
             ->with(['book:id,slug,title'])
             ->get(['id', 'book_id', 'slug', 'title', 'content', 'created_at']);
 

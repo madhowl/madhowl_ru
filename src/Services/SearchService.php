@@ -52,8 +52,6 @@ final class SearchService
             }
 
             $before = '…' . ltrim($before);
-        } else {
-            $before = rtrim($before);
         }
 
         if ($end < $textLength) {
@@ -64,8 +62,6 @@ final class SearchService
             }
 
             $after = rtrim($after) . '…';
-        } else {
-            $after = ltrim($after);
         }
 
         return [
@@ -123,6 +119,11 @@ final class SearchService
 
     private function plainText(string $text): string
     {
+        $text = (string) preg_replace(
+            '#</?(?:p|div|br|h[1-6]|li|ul|ol|pre|blockquote|tr|td|th|table|figure|figcaption)\b[^>]*>#i',
+            ' ',
+            $text,
+        );
         $text = strip_tags($text);
         $text = (string) preg_replace('/\s+/u', ' ', $text);
 
