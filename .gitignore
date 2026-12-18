@@ -12,6 +12,7 @@
 /storage/sessions/
 /storage/install.key
 /storage/installed.lock
+/public/images/
 /public/uploads/editor/*
 !/public/uploads/editor/.gitkeep
 /public/uploads/thumbs/
