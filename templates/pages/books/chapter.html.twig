@@ -1,0 +1,62 @@
+{% extends 'layouts/base.html.twig' %}
+
+{% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
+{% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
+
+{% block styles %}
+    <link href="{{ assets_base }}/assets/vendors/prismjs/plugins/line-numbers/prism-line-numbers.min.css" rel="stylesheet">
+    <link href="{{ assets_base }}/assets/css/prism-theme.css" rel="stylesheet">
+{% endblock %}
+
+{% block content %}
+    <main class="container my-5">
+        {% include 'partials/breadcrumbs.html.twig' with {
+            items: breadcrumbs
+        } only %}
+
+        <div class="row">
+            <div class="col-lg-8">
+                <article class="post-card post-article">
+                    <header class="post-header">
+                        <div class="post-kicker">
+                            <a href="/books/{{ book.slug }}" class="category-badge">{{ book.type.label }}: {{ book.title }}</a>
+                            {% if book.author %}
+                                <span class="post-kicker-meta"><i class="bi bi-person" aria-hidden="true"></i> {{ book.author.name }}</span>
+                            {% endif %}
+                        </div>
+                        <h1>{{ chapter.title }}</h1>
+                    </header>
+
+                    <div class="post-body article-content">
+                        {{ chapter.content|raw }}
+                    </div>
+
+                    <footer class="post-footer">
+                        <a href="/books/{{ book.slug }}" class="btn-outline-custom">
+                            <i class="bi bi-arrow-left" aria-hidden="true"></i> К оглавлению
+                        </a>
+                    </footer>
+                </article>
+
+                {% include 'partials/book-chapter-navigation.html.twig' with {
+                    book: book,
+                    previous_chapter: previous_chapter,
+                    next_chapter: next_chapter
+                } only %}
+            </div>
+
+            <div class="col-lg-4">
+                {% include 'partials/book-toc.html.twig' with {book: book, chapters: chapters, current_chapter: chapter} only %}
+                {% include 'partials/sidebar-categories.html.twig' with {categories: sidebar_categories} only %}
+                {% include 'partials/sidebar-tags.html.twig' with {tags: tags} only %}
+            </div>
+        </div>
+    </main>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ assets_base }}/assets/vendors/prismjs/prism-bundle.min.js" defer></script>
+    <script src="{{ assets_base }}/assets/vendors/prismjs/plugins/line-numbers/prism-line-numbers.min.js" defer></script>
+    <script src="{{ assets_base }}/assets/js/prism-article.js" defer></script>
+    <script src="{{ assets_base }}/assets/js/article.js" defer></script>
+{% endblock %}

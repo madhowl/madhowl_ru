@@ -12,18 +12,21 @@ return [
     'nav' => [
         ['key' => 'home', 'label' => 'Главная', 'url' => '/'],
         ['key' => 'blog', 'label' => 'Блог', 'url' => '/blog'],
+        ['key' => 'books', 'label' => 'Книги', 'url' => '/books'],
         ['key' => 'rss', 'label' => 'RSS', 'url' => '/rss'],
     ],
     'socials' => [],
     'footer_links' => [
         ['label' => 'Главная', 'url' => '/'],
         ['label' => 'Блог', 'url' => '/blog'],
+        ['label' => 'Книги', 'url' => '/books'],
         ['label' => 'RSS', 'url' => '/rss'],
         ['label' => 'RSS XML', 'url' => '/rss.xml'],
     ],
     'admin_nav' => [
         ['key' => 'dashboard', 'label' => 'Дашборд', 'url' => '/admin', 'icon' => 'bi-speedometer2'],
         ['key' => 'articles', 'label' => 'Статьи', 'url' => '/admin/articles', 'icon' => 'bi-file-earmark-text'],
+        ['key' => 'books', 'label' => 'Книги', 'url' => '/admin/books', 'icon' => 'bi-book'],
         ['key' => 'media', 'label' => 'Медиатека', 'url' => '/admin/media', 'icon' => 'bi-images'],
         ['key' => 'categories', 'label' => 'Категории', 'url' => '/admin/categories', 'icon' => 'bi-folder2-open'],
         ['key' => 'tags', 'label' => 'Теги', 'url' => '/admin/tags', 'icon' => 'bi-tags'],

@@ -6,8 +6,7 @@ namespace App\Controllers;
 
 use App\Core\Pagination\Page;
 use App\Core\Pagination\PaginationPresenter;
-use App\Models\Article;
-use App\Repositories\ArticleRepository;
+use App\Repositories\SearchRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
 use App\Services\SearchService;
@@ -23,7 +22,7 @@ final class SearchController extends AbstractFrontController
     private const int MAX_TERM_LENGTH = 100;
 
     public function __construct(
-        private readonly ArticleRepository $articleRepository,
+        private readonly SearchRepository $searchRepository,
         private readonly PaginationPresenter $paginationPresenter,
         private readonly SearchService $searchService,
         CategoryService $categoryService,
@@ -39,20 +38,16 @@ final class SearchController extends AbstractFrontController
         $term = $this->searchTerm($request);
         $isSearch = mb_strlen($term) >= self::MIN_TERM_LENGTH;
         $resultsPage = $isSearch
-            ? $this->articleRepository->paginatePublishedBySearch($term, $this->currentPage($request), 10)
+            ? $this->searchRepository->paginatePublished($term, $this->currentPage($request), 10)
             : new Page(new Collection(), 0, 10, 1);
-
-        if ($resultsPage->items->isNotEmpty()) {
-            $this->categoryService->attachCategoryDataToArticles($resultsPage->items);
-        }
 
         $results = [];
 
-        /** @var Article $article */
-        foreach ($resultsPage->items as $article) {
+        /** @var array<string, mixed> $item */
+        foreach ($resultsPage->items as $item) {
             $results[] = [
-                'post' => $article,
-                'snippet' => $this->searchService->snippet($article, $term),
+                'item' => $item,
+                'snippet' => $this->searchService->snippet((string) ($item['text'] ?? ''), $term),
             ];
         }
 
@@ -71,7 +66,7 @@ final class SearchController extends AbstractFrontController
             'page_meta' => $this->seoService->forPage(
                 $request,
                 $this->seoService->title($term === '' ? 'Поиск' : 'Поиск: ' . $term),
-                'Поиск по опубликованным статьям блога: заголовки, описания и текст.',
+                'Поиск по опубликованным статьям, книгам и главам блога: заголовки, описания и текст.',
                 null,
                 'website',
                 $breadcrumbs,

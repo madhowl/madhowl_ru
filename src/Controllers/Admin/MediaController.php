@@ -38,7 +38,7 @@ final class MediaController extends AbstractAdminController
         return $this->adminView('pages/admin/media/index.html.twig', [
             'active_nav' => 'media',
             'page_title' => 'Медиатека',
-            'page_subtitle' => 'Обложки статей и изображения из контента',
+            'page_subtitle' => 'Обложки статей и книг, изображения из контента',
         ]);
     }
 
@@ -566,9 +566,9 @@ final class MediaController extends AbstractAdminController
 
     private function usageMessage(int $count): string
     {
-        $word = $count % 10 === 1 && $count % 100 !== 11 ? 'статье' : 'статьях';
+        $word = $count % 10 === 1 && $count % 100 !== 11 ? 'материале' : 'материалах';
 
-        return sprintf('Файл используется в %d %s. Сначала удалите его из статей.', $count, $word);
+        return sprintf('Файл используется в %d %s. Сначала удалите его из материалов.', $count, $word);
     }
 
     /**

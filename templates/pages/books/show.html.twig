@@ -1,0 +1,64 @@
+{% extends 'layouts/base.html.twig' %}
+
+{% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
+{% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
+
+{% block content %}
+    <main class="container my-5">
+        {% include 'partials/breadcrumbs.html.twig' with {
+            items: breadcrumbs
+        } only %}
+
+        <div class="row">
+            <div class="col-lg-8">
+                <article class="post-card book-detail">
+                    <div class="row g-0">
+                        <div class="col-md-5">
+                            <div class="book-detail-cover">
+                                <img src="{{ assets_base }}/{{ book.image }}" alt="{{ book.alt }}">
+                            </div>
+                        </div>
+                        <div class="col-md-7">
+                            <div class="post-body">
+                                <div class="post-meta">
+                                    <span class="category-badge">{{ book.type.label }}</span>
+                                    {% if book.date %}
+                                        <span><i class="bi bi-calendar3" aria-hidden="true"></i> {{ book.date }}</span>
+                                    {% endif %}
+                                    <span><i class="bi bi-journal-text" aria-hidden="true"></i> глав: {{ chapters|length }}</span>
+                                </div>
+                                <h1 class="book-detail-title">{{ book.title }}</h1>
+                                {% if book.subtitle %}
+                                    <p class="book-subtitle">{{ book.subtitle }}</p>
+                                {% endif %}
+                                {% if book.author %}
+                                    <p class="book-author"><i class="bi bi-person" aria-hidden="true"></i> {{ book.author.name }}</p>
+                                {% endif %}
+                                {% if book.annotation %}
+                                    <div class="book-annotation">
+                                        {{ book.annotation|nl2br }}
+                                    </div>
+                                {% endif %}
+                                {% if first_chapter %}
+                                    <div class="mt-4">
+                                        <a href="/books/{{ book.slug }}/chapters/{{ first_chapter.slug }}" class="btn-details">
+                                            <i class="bi bi-book" aria-hidden="true"></i> Читать с первой главы
+                                        </a>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </article>
+
+                {% include 'partials/book-toc.html.twig' with {book: book, chapters: chapters} only %}
+            </div>
+
+            <div class="col-lg-4">
+                {% include 'partials/sidebar-categories.html.twig' with {categories: sidebar_categories} only %}
+                {% include 'partials/sidebar-author.html.twig' %}
+                {% include 'partials/sidebar-tags.html.twig' with {tags: tags} only %}
+            </div>
+        </div>
+    </main>
+{% endblock %}

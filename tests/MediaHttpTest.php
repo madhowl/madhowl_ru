@@ -15,6 +15,7 @@ use App\Http\Middleware\CsrfMiddleware;
 use App\Models\Article;
 use App\Models\User;
 use App\Repositories\ArticleRepository;
+use App\Repositories\BookRepository;
 use App\Repositories\UserRepository;
 use App\Services\AuthService;
 use App\Services\CoverImageService;
@@ -88,7 +89,7 @@ final class MediaHttpTest extends TestCase
             new MediaMetadataService($this->projectDir),
             new ImageOptimizationService()
         );
-        $this->references = new MediaReferenceService(new ArticleRepository());
+        $this->references = new MediaReferenceService(new ArticleRepository(), new BookRepository());
     }
 
     protected function tearDown(): void
@@ -288,7 +289,7 @@ final class MediaHttpTest extends TestCase
 
         self::assertSame(422, $blocked->getStatusCode());
         self::assertSame(
-            'Файл используется в 1 статье. Сначала удалите его из статей.',
+            'Файл используется в 1 материале. Сначала удалите его из материалов.',
             $this->json($blocked)['error'] ?? null
         );
         self::assertFileExists($this->projectDir . '/public/' . $used);

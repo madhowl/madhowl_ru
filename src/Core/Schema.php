@@ -13,6 +13,8 @@ final class Schema
         'article_category',
         'article_tag',
         'articles',
+        'book_chapters',
+        'books',
         'categories',
         'pages',
         'settings',
@@ -89,6 +91,54 @@ final class Schema
                 $table->foreign('author_id')
                     ->references('id')
                     ->on('users');
+            });
+        }
+
+        if (!$schema->hasTable('books')) {
+            $schema->create('books', static function (Blueprint $table): void {
+                $table->id();
+                $table->string('type', 20);
+                $table->unsignedBigInteger('author_id');
+                $table->string('title');
+                $table->string('slug');
+                $table->string('subtitle')->nullable();
+                $table->text('annotation')->nullable();
+                $table->string('cover_path', 512)->nullable();
+                $table->string('status', 20);
+                $table->dateTime('published_at')->nullable();
+                $table->integer('sort_order')->default(0);
+                $table->string('meta_description', 512)->nullable();
+                $table->timestamps();
+                $table->softDeletes();
+
+                $table->index('slug', 'idx_books_slug');
+                $table->index(['type', 'status', 'published_at'], 'idx_books_type_status_published');
+                $table->index(['status', 'published_at'], 'idx_books_status_published');
+                $table->index('deleted_at', 'idx_books_deleted_at');
+                $table->foreign('author_id')
+                    ->references('id')
+                    ->on('users');
+            });
+        }
+
+        if (!$schema->hasTable('book_chapters')) {
+            $schema->create('book_chapters', static function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('book_id');
+                $table->string('title');
+                $table->string('slug');
+                $table->longText('content')->nullable();
+                $table->integer('sort_order')->default(0);
+                $table->timestamps();
+                $table->softDeletes();
+
+                $table->index(['book_id', 'sort_order'], 'idx_book_chapters_book_sort');
+                $table->index(['book_id', 'slug'], 'idx_book_chapters_book_slug');
+                $table->index('deleted_at', 'idx_book_chapters_deleted_at');
+                $table->foreign('book_id')
+                    ->references('id')
+                    ->on('books')
+                    ->cascadeOnDelete();
             });
         }
 

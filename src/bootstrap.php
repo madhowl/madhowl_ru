@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Controllers\Admin\ArticleController as AdminArticleController;
+use App\Controllers\Admin\BookChapterController as AdminBookChapterController;
+use App\Controllers\Admin\BookController as AdminBookController;
 use App\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Controllers\Admin\MediaController as AdminMediaController;
@@ -11,6 +13,7 @@ use App\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Controllers\Admin\TagController as AdminTagController;
 use App\Controllers\AuthController;
 use App\Controllers\BlogController;
+use App\Controllers\BookController;
 use App\Controllers\CategoryController;
 use App\Controllers\HomeController;
 use App\Controllers\PageController;
@@ -29,13 +32,18 @@ use App\Core\Session;
 use App\Http\Middleware\AuthMiddleware;
 use App\Http\Middleware\CsrfMiddleware;
 use App\Repositories\ArticleRepository;
+use App\Repositories\BookChapterRepository;
+use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\PageRepository;
+use App\Repositories\SearchRepository;
 use App\Repositories\SettingsRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Security\RedirectValidator;
 use App\Services\AuthService;
+use App\Services\BookCoverService;
+use App\Services\BookService;
 use App\Services\CategoryService;
 use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
@@ -89,6 +97,8 @@ $container->addShared(Csrf::class, new Csrf($session));
 $container->addShared(Flash::class, new Flash($session));
 
 $container->add(ArticleRepository::class);
+$container->add(BookRepository::class);
+$container->add(BookChapterRepository::class);
 $container->add(CategoryRepository::class);
 $container->add(PageRepository::class);
 $container->add(SettingsRepository::class);
@@ -120,9 +130,23 @@ $container->add(SettingsService::class)
     ]);
 
 $container->add(SearchService::class);
+$container->add(SearchRepository::class);
 
 $container->add(SeoService::class)
     ->addArgument(SettingsService::class);
+
+$container->add(BookService::class)
+    ->addArguments([
+        BookRepository::class,
+        BookChapterRepository::class,
+    ]);
+
+$container->add(BookCoverService::class)
+    ->addArguments([
+        $basePath,
+        MediaThumbnailService::class,
+        ImageOptimizationService::class,
+    ]);
 
 $container->add(MediaThumbnailService::class)
     ->addArgument($basePath);
@@ -156,7 +180,10 @@ $container->add(MediaManagerService::class)
     ]);
 
 $container->add(MediaReferenceService::class)
-    ->addArgument(ArticleRepository::class);
+    ->addArguments([
+        ArticleRepository::class,
+        BookRepository::class,
+    ]);
 
 $container->addShared(CsrfMiddleware::class)
     ->addArgument(Csrf::class);
@@ -246,7 +273,7 @@ $container->add(BlogController::class)
 
 $container->add(SearchController::class)
     ->addArguments([
-        ArticleRepository::class,
+        SearchRepository::class,
         PaginationPresenter::class,
         SearchService::class,
         CategoryService::class,
@@ -297,6 +324,7 @@ $container->add(PageController::class)
 $container->add(SitemapController::class)
     ->addArguments([
         ArticleRepository::class,
+        BookRepository::class,
         PageRepository::class,
         CategoryService::class,
         TagRepository::class,
@@ -315,6 +343,7 @@ $container->add(AuthController::class)
 $container->add(RssController::class)
     ->addArguments([
         ArticleRepository::class,
+        BookRepository::class,
         CategoryService::class,
         TagRepository::class,
         FrontView::class,
@@ -346,6 +375,41 @@ $container->add(AdminArticleController::class)
         ContentSanitizer::class,
         SeoService::class,
         RedirectValidator::class,
+    ]);
+
+$container->add(BookController::class)
+    ->addArguments([
+        BookRepository::class,
+        BookChapterRepository::class,
+        PaginationPresenter::class,
+        CategoryService::class,
+        TagRepository::class,
+        FrontView::class,
+        SeoService::class,
+    ]);
+
+$container->add(AdminBookController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        BookRepository::class,
+        BookService::class,
+        BookCoverService::class,
+        MediaManagerService::class,
+        MediaReferenceService::class,
+        PaginationPresenter::class,
+    ]);
+
+$container->add(AdminBookChapterController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        BookRepository::class,
+        BookChapterRepository::class,
+        BookService::class,
+        ContentSanitizer::class,
     ]);
 
 $container->add(AdminMediaController::class)
@@ -399,6 +463,9 @@ $router->setStrategy($strategy);
 $router->get('/', [HomeController::class, 'index']);
 $router->get('/coming-soon', [HomeController::class, 'comingSoon']);
 $router->get('/blog', [BlogController::class, 'index']);
+$router->get('/books', [BookController::class, 'index']);
+$router->get('/books/{bookSlug:[a-z0-9\-]+}/chapters/{chapterSlug:[a-z0-9\-]+}', [BookController::class, 'chapter']);
+$router->get('/books/{slug:[a-z0-9\-]+}', [BookController::class, 'show']);
 $router->get('/search', [SearchController::class, 'index']);
 $router->get('/sitemap.xml', [SitemapController::class, 'sitemap']);
 $router->get('/robots.txt', [SitemapController::class, 'robots']);
@@ -427,6 +494,25 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->post('/articles/{id:\d+}/publish', [AdminArticleController::class, 'publish']);
     $group->post('/articles/{id:\d+}/unpublish', [AdminArticleController::class, 'unpublish']);
     $group->post('/articles/{id:\d+}/delete', [AdminArticleController::class, 'destroy']);
+
+    $group->get('/books', [AdminBookController::class, 'index']);
+    $group->get('/books/create', [AdminBookController::class, 'create']);
+    $group->post('/books', [AdminBookController::class, 'store']);
+    $group->get('/books/{id:\d+}/edit', [AdminBookController::class, 'edit']);
+    $group->post('/books/{id:\d+}', [AdminBookController::class, 'update']);
+    $group->post('/books/{id:\d+}/publish', [AdminBookController::class, 'publish']);
+    $group->post('/books/{id:\d+}/unpublish', [AdminBookController::class, 'unpublish']);
+    $group->post('/books/{id:\d+}/delete', [AdminBookController::class, 'destroy']);
+    $group->post('/books/{id:\d+}/restore', [AdminBookController::class, 'restore']);
+    $group->post('/books/{id:\d+}/force-delete', [AdminBookController::class, 'forceDelete']);
+    $group->get('/books/{bookId:\d+}/chapters', [AdminBookChapterController::class, 'index']);
+    $group->get('/books/{bookId:\d+}/chapters/create', [AdminBookChapterController::class, 'create']);
+    $group->post('/books/{bookId:\d+}/chapters', [AdminBookChapterController::class, 'store']);
+    $group->get('/books/{bookId:\d+}/chapters/{id:\d+}/edit', [AdminBookChapterController::class, 'edit']);
+    $group->post('/books/{bookId:\d+}/chapters/{id:\d+}', [AdminBookChapterController::class, 'update']);
+    $group->post('/books/{bookId:\d+}/chapters/{id:\d+}/delete', [AdminBookChapterController::class, 'destroy']);
+    $group->post('/books/{bookId:\d+}/chapters/{id:\d+}/restore', [AdminBookChapterController::class, 'restore']);
+    $group->post('/books/{bookId:\d+}/chapters/{id:\d+}/force-delete', [AdminBookChapterController::class, 'forceDelete']);
 
     $group->get('/media', [AdminMediaController::class, 'index']);
     $group->get('/media/items', [AdminMediaController::class, 'items']);

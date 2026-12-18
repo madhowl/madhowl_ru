@@ -18,6 +18,7 @@ use App\Http\Middleware\CsrfMiddleware;
 use App\Models\Page;
 use App\Models\User;
 use App\Repositories\ArticleRepository;
+use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\PageRepository;
 use App\Repositories\SettingsRepository;
@@ -342,6 +343,7 @@ final class PagesAndSettingsHttpTest extends TestCase
         $frontView = $this->frontView($flash, $this->settingsService());
         $controller = new SitemapController(
             new ArticleRepository(),
+            new BookRepository(),
             new PageRepository(),
             new CategoryService(new CategoryRepository()),
             new TagRepository(),

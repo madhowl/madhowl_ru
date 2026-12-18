@@ -1,0 +1,522 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers\Admin;
+
+use App\Controllers\AbstractAdminController;
+use App\Core\Flash;
+use App\Core\Pagination\PaginationPresenter;
+use App\Models\Book;
+use App\Models\BookStatus;
+use App\Models\BookType;
+use App\Repositories\BookRepository;
+use App\Services\AuthService;
+use App\Services\BookCoverService;
+use App\Services\BookService;
+use App\Services\MediaManagerService;
+use App\Services\MediaReferenceService;
+use App\Views\FrontView;
+use DomainException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+use League\Route\Http\Exception\NotFoundException;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\UploadedFileInterface;
+
+final class BookController extends AbstractAdminController
+{
+    public function __construct(
+        AuthService $authService,
+        Flash $flash,
+        FrontView $frontView,
+        private readonly BookRepository $bookRepository,
+        private readonly BookService $bookService,
+        private readonly BookCoverService $bookCoverService,
+        private readonly MediaManagerService $mediaManagerService,
+        private readonly MediaReferenceService $mediaReferenceService,
+        private readonly PaginationPresenter $paginationPresenter,
+    ) {
+        parent::__construct($authService, $flash, $frontView);
+    }
+
+    public function index(ServerRequestInterface $request): ResponseInterface
+    {
+        $query = $request->getQueryParams();
+        $search = is_string($query['q'] ?? null) ? trim($query['q']) : '';
+        $type = is_string($query['type'] ?? null) ? BookType::tryFrom($query['type']) : null;
+        $status = is_string($query['status'] ?? null) ? BookStatus::tryFrom($query['status']) : null;
+        $trashed = ($query['trashed'] ?? null) === '1';
+
+        $page = $this->bookRepository->paginateForAdmin(
+            $this->currentPage($request),
+            20,
+            $search,
+            $type,
+            $status,
+            $trashed,
+        );
+
+        $books = $page->items->map(static function (Book $book): array {
+            $status = $book->status;
+            $statusValue = $status instanceof BookStatus ? $status->value : (string) $status;
+            $type = $book->type instanceof BookType ? $book->type : BookType::Book;
+            $scheduled = $book->isScheduled();
+            $isTrashed = $book->trashed();
+
+            return [
+                'id' => (int) $book->id,
+                'title' => (string) $book->title,
+                'slug' => (string) $book->slug,
+                'type' => $type->value,
+                'type_label' => $type->label(),
+                'status' => $scheduled ? 'scheduled' : $statusValue,
+                'date' => $isTrashed
+                    ? ($book->deleted_at?->format('d.m.Y H:i') ?? '')
+                    : ($scheduled
+                        ? ($book->published_at?->format('d.m.Y H:i') ?? '')
+                        : ($book->created_at?->format('d.m.Y') ?? '')),
+                'chapters_count' => (int) ($book->chapters_count ?? 0),
+                'author' => (string) ($book->author->name ?? ''),
+                'edit_url' => '/admin/books/' . $book->id . '/edit',
+                'chapters_url' => '/admin/books/' . $book->id . '/chapters',
+                'view_url' => '/books/' . $book->slug,
+                'is_live' => $book->isLive() && !$isTrashed,
+                'is_trashed' => $isTrashed,
+                'can_publish' => !$isTrashed && !$book->isLive() && $statusValue !== BookStatus::Published->value,
+                'can_unpublish' => !$isTrashed && $statusValue === BookStatus::Published->value,
+            ];
+        })->all();
+
+        $filters = array_filter([
+            'q' => $search !== '' ? $search : null,
+            'type' => $type?->value,
+            'status' => $status?->value,
+            'trashed' => $trashed ? '1' : null,
+        ], static fn(mixed $value): bool => $value !== null);
+
+        $currentUrl = '/admin/books';
+
+        if ($filters !== []) {
+            $currentUrl .= '?' . http_build_query($filters);
+        }
+
+        return $this->adminView('pages/admin/books/index.html.twig', [
+            'active_nav' => 'books',
+            'page_title' => $trashed ? 'Корзина книг' : 'Книги и учебники',
+            'page_subtitle' => 'Управление книгами, учебниками и главами',
+            'books' => $books,
+            'filters' => $filters,
+            'trashed' => $trashed,
+            'pagination' => $this->paginationPresenter->present($page, '/admin/books', $filters),
+            'current_url' => $currentUrl,
+        ]);
+    }
+
+    public function create(): ResponseInterface
+    {
+        return $this->formView(null, [], []);
+    }
+
+    public function store(ServerRequestInterface $request): ResponseInterface
+    {
+        $form = $this->formInput($this->body($request));
+        $errors = $this->validate($form, null);
+
+        if ($errors !== []) {
+            return $this->formView(null, $errors, $form);
+        }
+
+        $user = $this->authService->user();
+        $book = new Book();
+        $book->author_id = (int) $user?->id;
+        $this->fill($book, $form);
+
+        try {
+            $cover = $this->resolveCoverPath($request, (string) $form['cover_path']);
+
+            if ($cover !== null) {
+                $book->cover_path = $cover;
+            }
+
+            $this->bookRepository->save($book);
+        } catch (DomainException $exception) {
+            return $this->formView(null, [$exception->getMessage()], $form);
+        }
+
+        $this->flash->add('success', 'Книга создана. Добавьте главы.');
+
+        return $this->redirect('/admin/books/' . $book->id . '/chapters');
+    }
+
+    public function edit(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $book = $this->findBook((int) ($args['id'] ?? 0));
+
+        return $this->formView($book, [], $this->bookToForm($book));
+    }
+
+    public function update(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $book = $this->findBook((int) ($args['id'] ?? 0));
+        $body = $this->body($request);
+        $form = $this->formInput($body);
+        $errors = $this->validate($form, (int) $book->id);
+
+        if ($errors !== []) {
+            return $this->formView($book, $errors, $form);
+        }
+
+        $oldCover = (string) ($book->cover_path ?? '');
+        $removeCover = !empty($body['remove_cover']);
+
+        $this->fill($book, $form);
+
+        try {
+            $newCover = $removeCover ? null : $this->resolveCoverPath($request, (string) $form['cover_path']);
+
+            if ($removeCover) {
+                $book->cover_path = null;
+            } elseif ($newCover !== null) {
+                $book->cover_path = $newCover;
+            }
+
+            $this->bookRepository->save($book);
+        } catch (DomainException $exception) {
+            return $this->formView($book, [$exception->getMessage()], $form);
+        }
+
+        $this->deleteReplacedCover($oldCover, (string) ($book->cover_path ?? ''));
+        $this->flash->add('success', 'Книга обновлена.');
+
+        return $this->redirect('/admin/books/' . $book->id . '/edit');
+    }
+
+    public function publish(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $book = $this->findBook((int) ($args['id'] ?? 0));
+
+        try {
+            $this->bookService->publish($book);
+            $this->flash->add('success', 'Книга опубликована.');
+        } catch (DomainException $exception) {
+            $this->flash->add('error', $exception->getMessage());
+        }
+
+        return $this->redirect('/admin/books/' . $book->id . '/edit');
+    }
+
+    public function unpublish(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $book = $this->findBook((int) ($args['id'] ?? 0));
+        $this->bookService->unpublish($book);
+        $this->flash->add('success', 'Книга снята с публикации.');
+
+        return $this->redirect('/admin/books/' . $book->id . '/edit');
+    }
+
+    public function destroy(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $book = $this->findBook((int) ($args['id'] ?? 0));
+        $this->bookRepository->delete($book);
+        $this->flash->add('success', 'Книга перемещена в корзину.');
+
+        return $this->redirect('/admin/books');
+    }
+
+    public function restore(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $book = $this->findBookWithTrashed((int) ($args['id'] ?? 0));
+
+        if (!$book->trashed()) {
+            throw new NotFoundException('Книга не найдена в корзине.');
+        }
+
+        $slugChanged = false;
+
+        if ($this->bookRepository->slugExists((string) $book->slug, (int) $book->id)) {
+            $book->slug = $this->uniqueSlug((string) $book->slug, (int) $book->id);
+            $book->save();
+            $slugChanged = true;
+        }
+
+        $this->bookRepository->restore($book);
+
+        $this->flash->add(
+            'success',
+            $slugChanged
+                ? 'Книга восстановлена. Новый slug: ' . $book->slug . '.'
+                : 'Книга восстановлена.'
+        );
+
+        return $this->redirect('/admin/books');
+    }
+
+    public function forceDelete(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $book = $this->findBookWithTrashed((int) ($args['id'] ?? 0));
+
+        if (!$book->trashed()) {
+            throw new NotFoundException('Книга не найдена в корзине.');
+        }
+
+        $cover = (string) ($book->cover_path ?? '');
+        $this->bookRepository->forceDelete($book);
+        $this->deleteReplacedCover($cover, '');
+        $this->flash->add('success', 'Книга удалена окончательно.');
+
+        return $this->redirect('/admin/books?trashed=1');
+    }
+
+    private function findBook(int $id): Book
+    {
+        $book = $this->bookRepository->findById($id);
+
+        if ($book === null) {
+            throw new NotFoundException('Книга не найдена.');
+        }
+
+        return $book;
+    }
+
+    private function findBookWithTrashed(int $id): Book
+    {
+        $book = $this->bookRepository->findByIdWithTrashed($id);
+
+        if ($book === null) {
+            throw new NotFoundException('Книга не найдена.');
+        }
+
+        return $book;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @return array<string, mixed>
+     */
+    private function formInput(array $body): array
+    {
+        $sortOrder = is_string($body['sort_order'] ?? null) ? trim($body['sort_order']) : '';
+
+        return [
+            'type' => is_string($body['type'] ?? null) ? trim($body['type']) : BookType::Book->value,
+            'title' => is_string($body['title'] ?? null) ? trim($body['title']) : '',
+            'slug' => is_string($body['slug'] ?? null) ? trim($body['slug']) : '',
+            'subtitle' => is_string($body['subtitle'] ?? null) ? trim($body['subtitle']) : '',
+            'annotation' => is_string($body['annotation'] ?? null) ? trim($body['annotation']) : '',
+            'meta_description' => is_string($body['meta_description'] ?? null) ? trim($body['meta_description']) : '',
+            'cover_path' => is_string($body['cover_path'] ?? null) ? trim($body['cover_path']) : '',
+            'status' => is_string($body['status'] ?? null) ? $body['status'] : BookStatus::Draft->value,
+            'published_at' => is_string($body['published_at'] ?? null) ? trim($body['published_at']) : '',
+            'sort_order' => $sortOrder === '' ? '0' : $sortOrder,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $form
+     * @return array<int, string>
+     */
+    private function validate(array &$form, ?int $bookId): array
+    {
+        $errors = [];
+
+        if ((string) $form['title'] === '') {
+            $errors[] = 'Укажите заголовок книги.';
+        } elseif (mb_strlen((string) $form['title']) > 255) {
+            $errors[] = 'Заголовок не должен превышать 255 символов.';
+        }
+
+        if (BookType::tryFrom((string) $form['type']) === null) {
+            $errors[] = 'Выберите корректный тип книги.';
+        }
+
+        $status = BookStatus::tryFrom((string) $form['status']);
+
+        if ($status === null) {
+            $errors[] = 'Выберите корректный статус книги.';
+        }
+
+        if (mb_strlen((string) $form['subtitle']) > 255) {
+            $errors[] = 'Подзаголовок не должен превышать 255 символов.';
+        }
+
+        if (mb_strlen((string) $form['meta_description']) > 512) {
+            $errors[] = 'Meta description не должен превышать 512 символов.';
+        }
+
+        if (preg_match('/^-?\d+$/', (string) $form['sort_order']) !== 1) {
+            $errors[] = 'Порядок должен быть целым числом.';
+        }
+
+        if ((string) $form['published_at'] !== '') {
+            try {
+                Carbon::createFromFormat('Y-m-d\TH:i', (string) $form['published_at']);
+            } catch (\Throwable) {
+                $errors[] = 'Укажите корректную дату публикации.';
+            }
+        }
+
+        if ($status === BookStatus::Published && !$this->bookService->canPublish($bookId !== null ? $this->bookRepository->findById($bookId) : null)) {
+            $errors[] = 'Нельзя опубликовать книгу без глав.';
+        }
+
+        $slugSource = (string) ($form['slug'] !== '' ? $form['slug'] : $form['title']);
+        $slug = Str::slug($slugSource);
+
+        if ($slug === '') {
+            $errors[] = 'Не удалось сформировать slug книги.';
+            $form['slug'] = '';
+        } else {
+            $form['slug'] = $this->uniqueSlug($slug, $bookId);
+        }
+
+        return $errors;
+    }
+
+    /**
+     * @param array<string, mixed> $form
+     */
+    private function fill(Book $book, array $form): void
+    {
+        $type = BookType::tryFrom((string) $form['type']) ?? BookType::Book;
+        $status = BookStatus::tryFrom((string) $form['status']) ?? BookStatus::Draft;
+        $publishedAt = (string) $form['published_at'];
+        $subtitle = (string) $form['subtitle'];
+        $annotation = (string) $form['annotation'];
+        $metaDescription = (string) $form['meta_description'];
+
+        $book->type = $type;
+        $book->title = (string) $form['title'];
+        $book->slug = (string) $form['slug'];
+        $book->subtitle = $subtitle !== '' ? $subtitle : null;
+        $book->annotation = $annotation !== '' ? $annotation : null;
+        $book->meta_description = $metaDescription !== '' ? $metaDescription : null;
+        $book->status = $status;
+        $book->sort_order = (int) $form['sort_order'];
+
+        if ($publishedAt !== '') {
+            $book->published_at = Carbon::createFromFormat('Y-m-d\TH:i', $publishedAt);
+        } elseif ($status === BookStatus::Published) {
+            $book->published_at = Carbon::now();
+        } else {
+            $book->published_at = null;
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function bookToForm(Book $book): array
+    {
+        $type = $book->type;
+        $status = $book->status;
+
+        return [
+            'type' => $type instanceof BookType ? $type->value : BookType::Book->value,
+            'title' => (string) $book->title,
+            'slug' => (string) $book->slug,
+            'subtitle' => (string) ($book->subtitle ?? ''),
+            'annotation' => (string) ($book->annotation ?? ''),
+            'meta_description' => (string) ($book->meta_description ?? ''),
+            'cover_path' => (string) ($book->cover_path ?? ''),
+            'status' => $status instanceof BookStatus ? $status->value : BookStatus::Draft->value,
+            'published_at' => $book->published_at?->format('Y-m-d\TH:i') ?? '',
+            'sort_order' => (string) $book->sort_order,
+        ];
+    }
+
+    /**
+     * @param array<int, string> $errors
+     * @param array<string, mixed> $form
+     */
+    private function formView(?Book $book, array $errors, array $form): ResponseInterface
+    {
+        if ($form === []) {
+            $form = $book !== null ? $this->bookToForm($book) : [
+                'type' => BookType::Book->value,
+                'title' => '',
+                'slug' => '',
+                'subtitle' => '',
+                'annotation' => '',
+                'meta_description' => '',
+                'cover_path' => '',
+                'status' => BookStatus::Draft->value,
+                'published_at' => '',
+                'sort_order' => '0',
+            ];
+        }
+
+        return $this->adminView('pages/admin/books/form.html.twig', [
+            'active_nav' => 'books',
+            'page_title' => $book === null ? 'Новая книга' : 'Редактирование книги',
+            'page_subtitle' => $book === null ? 'Создание книги или учебника' : (string) $book->title,
+            'book' => $book,
+            'book_live' => $book !== null && $book->isLive(),
+            'form' => $form,
+            'errors' => $errors,
+            'can_publish' => $book !== null && !$book->isLive(),
+            'can_unpublish' => $book !== null && $book->status === BookStatus::Published,
+        ]);
+    }
+
+    private function uniqueSlug(string $slug, ?int $bookId): string
+    {
+        $base = $slug !== '' ? $slug : 'book';
+        $candidate = $base;
+        $suffix = 2;
+
+        while ($this->bookRepository->slugExists($candidate, $bookId)) {
+            $candidate = $base . '-' . $suffix;
+            $suffix++;
+        }
+
+        return $candidate;
+    }
+
+    private function coverFile(ServerRequestInterface $request): ?UploadedFileInterface
+    {
+        $file = $this->uploadedFile($request, 'cover');
+
+        return $file;
+    }
+
+    /**
+     * @throws DomainException
+     */
+    private function resolveCoverPath(ServerRequestInterface $request, string $selectedPath): ?string
+    {
+        $uploaded = $this->bookCoverService->store($this->coverFile($request));
+
+        if ($uploaded !== null) {
+            return $uploaded;
+        }
+
+        if ($selectedPath === '') {
+            return null;
+        }
+
+        $normalized = $this->mediaManagerService->normalizeCoverPath($selectedPath);
+
+        if ($normalized === null) {
+            throw new DomainException('Выбранная обложка не найдена в медиатеке.');
+        }
+
+        return $normalized;
+    }
+
+    private function deleteReplacedCover(string $oldCover, string $newCover): void
+    {
+        if ($oldCover === '' || $oldCover === $newCover) {
+            return;
+        }
+
+        if (preg_match('#^images/posts/books/[a-f0-9]{24}\.jpg$#', $oldCover) !== 1) {
+            return;
+        }
+
+        if ($this->mediaReferenceService->countUsages('covers', $oldCover) === 0) {
+            $this->bookCoverService->delete($oldCover);
+        }
+    }
+}

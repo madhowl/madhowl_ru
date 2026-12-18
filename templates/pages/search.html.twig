@@ -12,7 +12,7 @@
 
         <div class="page-header">
             <h1>Поиск</h1>
-            <p>Ищем по заголовкам, описаниям и тексту опубликованных статей.</p>
+            <p>Ищем по заголовкам, описаниям и тексту опубликованных статей, книг и глав.</p>
         </div>
 
         <div class="row">
@@ -30,7 +30,7 @@
                 {% if is_search %}
                     <p class="search-summary">
                         {% if total > 0 %}
-                            Найдено статей: <strong>{{ total }}</strong>
+                            Найдено материалов: <strong>{{ total }}</strong>
                             {% if search_query is not empty %}по запросу «{{ search_query }}»{% endif %}
                         {% else %}
                             По запросу «{{ search_query }}» ничего не найдено.
@@ -39,13 +39,13 @@
 
                     {% for result in results %}
                         {% include 'partials/search-result.html.twig' with {
-                            post: result.post,
+                            item: result.item,
                             snippet: result.snippet
                         } only %}
                     {% else %}
                         <div class="search-empty">
                             <p>Попробуйте другой запрос или загляните в <a href="/blog">блог</a>.</p>
-                            <p class="text-muted">Поиск не учитывает черновики и статьи с будущей датой публикации.</p>
+                            <p class="text-muted">Поиск не учитывает черновики, архив, корзину и материалы с будущей датой публикации.</p>
                         </div>
                     {% endfor %}
 
