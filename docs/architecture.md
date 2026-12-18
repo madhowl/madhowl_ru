@@ -34,10 +34,16 @@ graph TD
     C --> S[Services]
     S --> SEO[SeoService]
     C --> AR[ArticleRepository]
+    C --> BR[BookRepository]
+    C --> BCR[BookChapterRepository]
+    C --> SRCH[SearchRepository]
     C --> CR[CategoryRepository]
     C --> PR[PageRepository]
     C --> TR[TagRepository]
     C --> V[FrontView / Twig]
+    S --> BS[BookService]
+    S --> BCS[BookCoverService]
+    C --> BCS
     S --> CR
     S --> SR[SettingsService]
     SR --> STR[SettingsRepository]
@@ -56,8 +62,15 @@ graph TD
     MM --> MT
     MM --> MD
     CI --> IO
+    BCS --> IO
     MR --> AR
+    MR --> BR
+    BS --> BR
+    BS --> BCR
     AR --> M[Eloquent Models]
+    BR --> M
+    BCR --> M
+    SRCH --> M
     CR --> M
     TR --> M
     UR --> M
@@ -105,16 +118,19 @@ graph TD
 | `GET` | `/`                               | `HomeController::index`               | Главная: hero, свежие статьи, рубрики, автор и теги            |
 | `GET` | `/coming-soon`                    | `HomeController::comingSoon`          | Страница-заглушка                                              |
 | `GET` | `/blog`                           | `BlogController::index`               | Список опубликованных статей с пагинацией                      |
-| `GET` | `/search`                         | `SearchController::index`             | Поиск по опубликованным статьям (`title`, `excerpt`, `content`) |
-| `GET` | `/sitemap.xml`                    | `SitemapController::sitemap`          | XML-карта сайта: статьи, категории, теги и статические страницы |
+| `GET` | `/books`                          | `BookController::index`               | Каталог опубликованных книг и учебников (фильтр `?type=`)      |
+| `GET` | `/books/{bookSlug}/chapters/{chapterSlug}` | `BookController::chapter`     | Глава книги                                                    |
+| `GET` | `/books/{slug}`                   | `BookController::show`                | Карточка опубликованной книги                                  |
+| `GET` | `/search`                         | `SearchController::index`             | Поиск по опубликованным статьям, книгам и главам (`SearchRepository`) |
+| `GET` | `/sitemap.xml`                    | `SitemapController::sitemap`          | XML-карта сайта: статьи, книги и главы, категории, теги и статические страницы |
 | `GET` | `/robots.txt`                     | `SitemapController::robots`           | Правила обхода и ссылка на карту сайта                         |
 | `GET` | `/pages/{slug}`                   | `PageController::show`                | Статическая страница по безопасному slug                       |
 | `GET` | `/post/{slug}`                    | `PostController::show`                | Детальная страница статьи                                      |
 | `GET` | `/tags/{slug}`                    | `TagController::show`                 | Статьи по тегу                                                 |
 | `GET` | `/tag/{slug}`                     | `TagController::legacyRedirect`       | 301-редирект на `/tags/{slug}`                                 |
 | `GET` | `/categories/{path}`              | `CategoryController::show`            | Категория и её поддерево                                       |
-| `GET` | `/rss`                            | `RssController::page`                 | HTML-страница RSS                                              |
-| `GET` | `/rss.xml`                        | `RssController::show`                 | RSS 2.0 XML                                                    |
+| `GET` | `/rss`                            | `RssController::page`                 | HTML-страница RSS (статьи, книги, главы)                       |
+| `GET` | `/rss.xml`                        | `RssController::show`                 | RSS 2.0 XML (статьи, книги, главы)                             |
 | `GET` | `/login`                          | `AuthController::showLogin`           | Форма входа                                                    |
 | `POST`| `/login`                          | `AuthController::login`               | Проверка пароля и создание сессии                              |
 | `POST`| `/admin/logout`                   | `AuthController::logout`              | Выход                                                          |
@@ -129,6 +145,24 @@ graph TD
 | `POST`| `/admin/articles/{id}/publish`    | `Admin\ArticleController::publish`    | Публикация статьи сейчас                                       |
 | `POST`| `/admin/articles/{id}/unpublish`  | `Admin\ArticleController::unpublish`  | Перевод статьи в черновик                                      |
 | `POST`| `/admin/articles/{id}/delete`     | `Admin\ArticleController::destroy`    | Удаление статьи                                                |
+| `GET` | `/admin/books`                    | `Admin\BookController::index`         | Список книг: поиск, фильтры и корзина                          |
+| `GET` | `/admin/books/create`             | `Admin\BookController::create`        | Форма новой книги                                              |
+| `POST`| `/admin/books`                    | `Admin\BookController::store`         | Создание книги                                                 |
+| `GET` | `/admin/books/{id}/edit`          | `Admin\BookController::edit`          | Редактирование книги                                           |
+| `POST`| `/admin/books/{id}`               | `Admin\BookController::update`        | Обновление книги                                               |
+| `POST`| `/admin/books/{id}/publish`       | `Admin\BookController::publish`       | Публикация книги (нужны главы)                                 |
+| `POST`| `/admin/books/{id}/unpublish`     | `Admin\BookController::unpublish`     | Снятие книги с публикации                                      |
+| `POST`| `/admin/books/{id}/delete`        | `Admin\BookController::destroy`       | Мягкое удаление книги и глав                                   |
+| `POST`| `/admin/books/{id}/restore`       | `Admin\BookController::restore`       | Восстановление книги и глав                                    |
+| `POST`| `/admin/books/{id}/force-delete`  | `Admin\BookController::forceDelete`   | Окончательное удаление книги и глав                            |
+| `GET` | `/admin/books/{bookId}/chapters`  | `Admin\BookChapterController::index`  | Главы книги и корзина глав                                     |
+| `GET` | `/admin/books/{bookId}/chapters/create` | `Admin\BookChapterController::create` | Форма новой главы                                         |
+| `POST`| `/admin/books/{bookId}/chapters`  | `Admin\BookChapterController::store`  | Создание главы                                                 |
+| `GET` | `/admin/books/{bookId}/chapters/{id}/edit` | `Admin\BookChapterController::edit` | Редактирование главы                                    |
+| `POST`| `/admin/books/{bookId}/chapters/{id}` | `Admin\BookChapterController::update` | Обновление главы                                          |
+| `POST`| `/admin/books/{bookId}/chapters/{id}/delete` | `Admin\BookChapterController::destroy` | Мягкое удаление главы                                 |
+| `POST`| `/admin/books/{bookId}/chapters/{id}/restore` | `Admin\BookChapterController::restore` | Восстановление главы                                   |
+| `POST`| `/admin/books/{bookId}/chapters/{id}/force-delete` | `Admin\BookChapterController::forceDelete` | Окончательное удаление главы                     |
 | `GET` | `/admin/media`                    | `Admin\MediaController::index`        | Страница медиатеки                                             |
 | `GET` | `/admin/media/items`              | `Admin\MediaController::items`        | JSON-список файлов и папок: `scope`, `path`, `q`, `sort`, `dir`, `page`, `per_page`, `unused` |
 | `GET` | `/admin/media/folders`            | `Admin\MediaController::folders`      | JSON-дерево папок для перемещения                              |
@@ -169,8 +203,10 @@ graph TD
 | `GET` | `/admin/settings`                 | `Admin\SettingsController::edit`      | Форма настроек сайта (контакты, соцсети, название)             |
 | `POST`| `/admin/settings`                 | `Admin\SettingsController::update`    | Сохранение настроек сайта                                      |
 
-> Статичные маршруты (`/`, `/coming-soon`, `/blog`, `/sitemap.xml`, `/robots.txt`, `/rss`,
-> `/admin/articles/create`) регистрируются выше маршрутов с регулярными выражениями.
+> Статичные маршруты (`/`, `/coming-soon`, `/blog`, `/books`, `/sitemap.xml`, `/robots.txt`, `/rss`,
+> `/admin/articles/create`, `/admin/books/create`, `/admin/books/{bookId}/chapters/create`) регистрируются выше
+> маршрутов с регулярными выражениями. Маршрут главы `/books/{bookSlug}/chapters/{chapterSlug}` объявлен выше
+> `/books/{slug}`, чтобы slug книги не перехватывал главы.
 
 Маршрута `/install` в таблице нет: `public/index.php` перехватывает его до сборки контейнера и подключает
 `install/install.php`. Прямой доступ к файлам `install/` закрыт отдельным `.htaccess`.
@@ -236,8 +272,14 @@ $container->add(MediaManagerService::class)
         ImageOptimizationService::class,
     ]);
 
+$container->add(BookService::class)
+    ->addArguments([BookRepository::class, BookChapterRepository::class]);
+
+$container->add(BookCoverService::class)
+    ->addArguments([$basePath, MediaThumbnailService::class, ImageOptimizationService::class]);
+
 $container->add(MediaReferenceService::class)
-    ->addArgument(ArticleRepository::class);
+    ->addArguments([ArticleRepository::class, BookRepository::class]);
 ```
 
 Правила:
@@ -275,21 +317,27 @@ $container->add(MediaReferenceService::class)
   плоский список с URL для карты сайта, общее количество категорий, кэш `findAll()` на время запроса,
   удаление и инвалидация кэша.
 - `SeoService` — canonical и абсолютные URL, Open Graph/Twitter-метаданные, JSON-LD (`WebSite`,
-  `BreadcrumbList`, `Article`) и адреса изображений с учётом `assets_base`/CDN; берёт название/описание/автора
-  из `SettingsService` (или массива конфигурации в тестах).
+  `BreadcrumbList`, `Article`, `Book`, `Chapter`) и адреса изображений с учётом `assets_base`/CDN; берёт
+  название/описание/автора из `SettingsService` (или массива конфигурации в тестах). Для книг и глав есть
+  `forBook()` и `forBookChapter()`.
 - `SettingsService` — настройки сайта (`site_name`, `site_author`, `site_description`, `contact_email`,
   `contact_text`, `socials` JSON): чтение из БД с фолбэком на `config/site.php` при пустых значениях или
   отсутствующей таблице, кэш на время запроса, валидация JSON-списка соцсетей (`label`, `url`, `icon`),
   список страниц для футера из `PageRepository`.
 - `AuthService` — `attempt()`, `login()`, `logout()`, `user()`, `check()`, `isLocked()`, `retryAfter()`;
   `password_verify()`, `password_needs_rehash()` и интеграция с `LoginThrottle`.
-- `ContentSanitizer` — allowlist-очистка HTML статьи перед сохранением (`symfony/html-sanitizer`).
+- `ContentSanitizer` — allowlist-очистка HTML статей, статических страниц и глав книг перед сохранением
+  (`symfony/html-sanitizer`).
 - `ImageOptimizationService` — кодирование GD с подбором качества под лимит веса: JPEG/WebP 85 → 40, PNG
   compression level 9 и перекодирование крупного PNG в WebP с сохранением прозрачности; лимиты 512 КБ для
   обложек и 1 МБ для изображений статей.
 - `CoverImageService` — валидация размера/пикселей (включая фактический размер содержимого) и перекодирование
-  обложки в JPEG 1360×480 через `ImageOptimizationService`, сохранение в подкаталог, удаление старого файла
-  вместе с превью.
+  обложки статьи в JPEG 1360×480 через `ImageOptimizationService`, сохранение в подкаталог, удаление старого
+  файла вместе с превью.
+- `BookCoverService` — портретная обложка книги 600×900 JPEG (до 512 КБ) в `public/images/posts/books/`;
+  валидация размера/пикселей/MIME и удаление сгенерированного файла.
+- `BookService` — публикация книги только при наличии активной главы (`canPublish()`/`publish()`), снятие с
+  публикации, следующий `sort_order`, URL книги/главы и текстовые описания.
 - `MediaThumbnailService` — ленивая генерация WebP-превью 480 px и 960 px (`*@2x.webp`) в
   `public/uploads/thumbs/{scope}/…` с mtime-инвалидацией, EXIF-поворотом JPEG через `App\Core\ImageOrientation`,
   версионированием URL и удалением превью файла/каталога; ошибки GD не ломают список (используется оригинал).
@@ -303,9 +351,10 @@ $container->add(MediaReferenceService::class)
 - `MediaMetadataService` — alt-текст и подпись файлов медиатеки в `storage/media-meta/{scope}/{path}.json`
   (валидация длины, атомарная запись, перенос при rename/move файлов и папок, удаление).
 - `MediaReferenceService` — карта использования набора файлов (обложки и HTML-контент), перезапись префиксов папок
-  и точная замена пути файла в статьях.
-- `SearchService` — сниппет результата поиска: `before`/`match`/`after`, подсветка без `|raw`,
-  обрезка по границе слова.
+  и точная замена пути файла в статьях, книгах и главах; учитывает мягко удалённые книги и главы через
+  `withTrashed()`.
+- `SearchService` — универсальный сниппет результата поиска для `Article|Book|BookChapter|string`:
+  `before`/`match`/`after`, подсветка без `|raw`, обрезка по границе слова.
 
 ## Каталог `src/Controllers`
 
@@ -316,26 +365,35 @@ $container->add(MediaReferenceService::class)
   `/coming-soon` и редирект `/dashboard`.
 - `BlogController`, `CategoryController`, `TagController` — публичные ленты, пагинация и `page_meta`
   для SEO.
-- `SearchController` — поиск по опубликованным статьям, форма, сниппеты и `noindex` на странице
-  результатов.
+- `SearchController` — единый поиск по опубликованным статьям, книгам и главам через `SearchRepository`,
+  форма, сниппеты и `noindex` на странице результатов.
 - `PostController` — страница статьи: публикация по slug, хлебные крошки, похожие статьи
   (`ArticleRepository::findRelatedPublished()` по категориям), ссылки на предыдущую и следующую статьи
   (`findPreviousPublished()`/`findNextPublished()`), абсолютный URL для шаринга и схема `Article`.
 - `PageController` — публичная статическая страница `/pages/{slug}` с хлебными крошками, сайдбаром и SEO.
-- `SitemapController` — XML-карта сайта (включая статические страницы) и `robots.txt`.
+- `SitemapController` — XML-карта сайта (статьи, книги и главы, категории, теги, статические страницы) и
+  `robots.txt`.
 - `AuthController` — вход/выход, безопасный `redirect` (`RedirectValidator`), блокировка после 5 неудачных попыток,
   ответ `429` с `Retry-After`.
-- `RssController` — HTML-страница RSS и XML-лента.
+- `RssController` — HTML-страница RSS и XML-лента: статьи, опубликованные книги и их главы с общим лимитом
+  20 записей.
+- `BookController` — публичные `/books` (фильтр по типу и пагинация), карточка книги и глава с оглавлением и
+  навигацией; для скрытых и удалённых книг/глав отдаёт 404.
 - `AbstractAdminController` — общий контекст админки (`admin_user`, flash).
 - `Admin\DashboardController` — реальные счётчики, последние статьи, черновики, график публикаций за 14 дней.
 - `Admin\ArticleController` — CRUD статей, поиск/фильтры (включая запланированные), предпросмотр любого
   статуса, быстрые публикация/снятие с публикации, категории/теги, загрузка обложки. `Article::isScheduled()` и
   `Article::isLive()` отличают запланированные статьи от опубликованных; `ArticleRepository::paginateForAdmin()`
   разделяет фильтры `published` и `scheduled`, а `publishNow()`/`unpublish()` меняют статус.
+- `Admin\BookController` — CRUD книг и учебников, фильтры по типу/статусу/корзине, публикация/снятие с
+  публикации (через `BookService`), загрузка/выбор обложки через `BookCoverService` и медиатеку, мягкое удаление,
+  восстановление с проверкой конфликта `slug` и окончательное удаление с очисткой неиспользуемой обложки.
+- `Admin\BookChapterController` — CRUD глав книги с TinyMCE и `ContentSanitizer`, сортировка, защита последней
+  главы опубликованной книги, корзина глав с восстановлением и окончательным удалением.
 - `Admin\MediaController` — страница медиатеки (`index`) и JSON-API (`items` с пагинацией/поиском/usage,
   `upload`, `deleteFile`, `bulkDelete`/`bulkMove` с лимитами 100/50 и отчётами, `trash`, `trashThumbnail`,
   `restoreTrash`, `deleteTrash`, `emptyTrash`, `renameFile`, `moveFile`, операции с папками) для страницы и
-  модального окна в форме статьи.
+  модального окна в форме статьи и книги; учитывает использование файлов в книгах и главах.
 - `Admin\CategoryController` — CRUD категорий, защита от циклов.
 - `Admin\TagController` — CRUD тегов.
 - `Admin\PageController` — CRUD статических страниц: заголовок, slug, HTML-контент через `ContentSanitizer`,
@@ -359,10 +417,11 @@ $container->add(MediaReferenceService::class)
 
 - `FrontView` — тонкая обёртка над `Twig\Environment`, возвращающая строку:
     - `render(string $template, array $context = [])` — универсальный рендер;
-    - `homePage()`, `comingSoon()`, `blogPage()`, `categoryPage()`, `tagPage()`, `postPage()`, `staticPage()`,
-      `sitemap()`;
+    - `homePage()`, `comingSoon()`, `blogPage()`, `booksPage()`, `bookPage()`, `bookChapterPage()`,
+      `categoryPage()`, `tagPage()`, `postPage()`, `staticPage()`, `sitemap()`;
     - `error404()`, `errorPage(int $status, string $message)`.
-- Шаблоны публичных страниц — `templates/pages/`.
+- Шаблоны публичных страниц — `templates/pages/`, книги — `templates/pages/books/` (`index`, `show`, `chapter`);
+  партиалы книг — `book-card.html.twig`, `book-toc.html.twig`, `book-chapter-navigation.html.twig`.
 - Layouts — `templates/layouts/` (`base`, `auth`, `admin`).
 - Переиспользуемые блоки — `templates/partials/`; карточки похожих статей — `related-posts.html.twig`.
 - RSS-шаблон — `templates/rss/feed.xml.twig`, карта сайта — `templates/sitemap.xml.twig`.
@@ -385,5 +444,6 @@ $container->add(MediaReferenceService::class)
 Базовый layout выводит эти теги, а `SitemapController` отдаёт `/sitemap.xml` и `/robots.txt`. В production
 нужно задать `APP_URL`, иначе canonical и карта сайта строятся от хоста текущего запроса.
 
-Подробнее: [База данных](database.md), [Пагинация](pagination.md), [Авторизация](auth.md), [Админка](admin.md),
-[RSS](rss.md), [SEO и метаданные](seo.md), [Подсветка кода](code-highlighting.md), [Безопасность](security.md).
+Подробнее: [База данных](database.md), [Книги и учебники](books.md), [Пагинация](pagination.md), [Авторизация](auth.md),
+[Админка](admin.md), [RSS](rss.md), [SEO и метаданные](seo.md), [Подсветка кода](code-highlighting.md),
+[Безопасность](security.md).

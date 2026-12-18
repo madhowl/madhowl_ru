@@ -63,7 +63,8 @@ mysql -u admin -p blog-2026 < sql/seed_blog_data_deepseek.sql
 
 `bin/db-init.php` поддерживает `--fresh` (удалить таблицы), `--driver`, `--database`, `--seed`. Для SQLite сид
 импортируется с преобразованием MySQL-экранирования `\n` в реальные переводы строк. Без `--fresh` команда
-идемпотентно добавляет недостающие таблицы (включая `pages` и `settings`) в существующую БД.
+идемпотентно добавляет недостающие таблицы (включая `pages`, `settings`, `books` и `book_chapters`) в
+существующую БД.
 
 Первый администратор создаётся командой:
 
@@ -87,12 +88,20 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 | `tags`             | Теги                                                |
 | `pages`            | Статические страницы (`/pages/{slug}`)              |
 | `settings`         | Настройки сайта (ключ `name` → `value`)             |
+| `books`            | Книги и учебники (`type`, `status`, обложка, soft delete) |
+| `book_chapters`    | HTML-главы книг (`book_id` → `books.id` ON DELETE CASCADE) |
 | `article_category` | Pivot статья ↔ категория                            |
 | `article_tag`      | Pivot статья ↔ тег                                  |
 
 Для существующих MySQL-баз без иерархии примените `sql/add_parent_id_in_to_categories.sql`. В `sql/create.sql`
 колонки `parent_id`/`sort_order`, внешний ключ и индекс `idx_categories_parent_sort` уже присутствуют. Для статей
 добавлен индекс `idx_articles_status_published (status, published_at)`.
+
+`books` содержит портретную обложку `cover_path`, статус (`draft`/`published`/`archived`), дату публикации,
+сортировку, `meta_description` (до 512) и `deleted_at` (`SoftDeletes`). Для выборок добавлены индексы
+`(type, status, published_at)`, `(status, published_at)` и `deleted_at`. `book_chapters` хранит HTML-контент
+главы, `sort_order`, timestamps и `deleted_at`, связан с книгой внешним ключом `ON DELETE CASCADE`, уникальность
+`(book_id, slug)` и сортировка обеспечиваются репозиториями среди активных записей.
 
 У всех таблиц есть `created_at` и `updated_at`, поэтому `$timestamps = true` (по умолчанию) работает без настройки.
 Формат дат по умолчанию — `Y-m-d H:i:s`, совпадает с БД.
@@ -145,6 +154,80 @@ class Article extends Model
 - `author()` — `belongsTo(User::class, 'author_id')`;
 - `categories()` — `belongsToMany(Category::class, 'article_category', 'article_id', 'category_id')`;
 - `tags()` — `belongsToMany(Tag::class, 'article_tag', 'article_id', 'tag_id')`.
+
+### Book
+
+```php
+class Book extends Model
+{
+    use SoftDeletes;
+
+    protected $fillable = [
+        'type', 'author_id', 'title', 'slug', 'subtitle', 'annotation',
+        'cover_path', 'status', 'published_at', 'sort_order', 'meta_description',
+    ];
+
+    protected $casts = [
+        'type' => BookType::class,
+        'status' => BookStatus::class,
+        'published_at' => 'datetime',
+        'sort_order' => 'integer',
+    ];
+
+    public function author(): BelongsTo;
+    public function chapters(): HasMany; // orderBy sort_order, id
+    public function scopePublished(Builder $query): Builder;
+
+    public function isScheduled(): bool;
+    public function isLive(): bool;
+    public function url(): string; // '/books/' . $slug
+
+    // Аксессоры для карточки книги
+    public function getImageAttribute(): string; // cover_path или images/default-cover.jpg
+    public function getAltAttribute(): string;   // title
+    public function getDateAttribute(): string;  // published_at->format('d.m.Y') или ''
+}
+```
+
+Типы и статусы — enum в `App\Models`:
+
+```php
+enum BookType: string
+{
+    case Book = 'book';
+    case Textbook = 'textbook';
+}
+
+enum BookStatus: string
+{
+    case Draft = 'draft';
+    case Published = 'published';
+    case Archived = 'archived';
+}
+```
+
+`scopePublished()` отбирает только `status = published` и (`published_at IS NULL` или `<= now()`). Книги в
+`draft`, `archived`, запланированные на будущее и мягко удалённые скрыты на сайте вместе с главами.
+
+### BookChapter
+
+```php
+class BookChapter extends Model
+{
+    use SoftDeletes;
+
+    protected $fillable = ['book_id', 'title', 'slug', 'content', 'sort_order'];
+
+    protected $casts = ['sort_order' => 'integer'];
+
+    public function book(): BelongsTo;
+}
+```
+
+Главы не имеют собственного статуса: они видны только когда опубликована и доступна их книга. `content`
+очищается `ContentSanitizer` при сохранении из админки. Сортировка — `sort_order ASC, id ASC`; активная глава
+уникальна по `(book_id, slug)`. При мягком удалении книги главы также помечаются удалёнными; восстановление
+возвращает их, окончательное удаление удаляет строки каскадом внешнего ключа.
 
 ### Category
 
@@ -293,6 +376,9 @@ Article::published()->orderByDesc('published_at')->get();
 
 > В standalone `illuminate/database` глобального хелпера `now()` нет — используется `Illuminate\Support\Carbon::now()`.
 
+`Book::published()` устроен аналогично; главы публично доступны только через связь с опубликованной книгой
+(`whereHas('book', fn ($q) => $q->published())`), а мягко удалённые записи отсекает `SoftDeletes`.
+
 ## Примеры работы
 
 ### Выборка с отношениями
@@ -380,6 +466,9 @@ $category->delete();
 | Репозиторий          | Основные методы                                                                                                                      |
 |----------------------|--------------------------------------------------------------------------------------------------------------------------------------|
 | `ArticleRepository`  | `findById`, `findPublishedBySlug`, `findLatestPublished`, `findRelatedPublished`, `findPreviousPublished`, `findNextPublished`, `paginatePublished`, `paginatePublishedByCategoryIds`, `countPublished`, `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `delete` |
+| `BookRepository`     | `findById`, `findByIdWithTrashed`, `findByIdWithChapters`, `findPublishedBySlug`, `paginatePublished`, `paginateForAdmin`, `findPublishedForFeed`, `findLatestChaptersForFeed`, `findPublishedForSitemap`, `slugExists`, `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `delete`, `restore`, `forceDelete` |
+| `BookChapterRepository` | `findById`, `findByIdWithTrashed`, `findBySlug`, `findAllByBook` (с корзиной), `findPrevious`, `findNext`, `countActiveByBook`, `maxSortOrder`, `slugExists`, `save`, `delete`, `restore`, `forceDelete` |
+| `SearchRepository`   | `paginatePublished` — единая выдача статей, книг и глав с релевантностью и пагинацией |
 | `CategoryRepository` | `findById`, `findBySlug`, `findByPath`, `findAll`, `getTree`, `findSubtreeById`, `getAncestors`, `findByArticleId`, `save`, `delete` |
 | `PageRepository`     | `findById`, `findBySlug`, `findAll`, `findForFooter`, `slugExists`, `save`, `delete`                                                 |
 | `SettingsRepository` | `all`, `saveMany`                                                                                                                    |
