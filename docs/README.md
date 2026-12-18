@@ -33,6 +33,7 @@
 - [SEO и метаданные](seo.md) — canonical, Open Graph, JSON-LD, sitemap и robots.
 - [Подсветка кода](code-highlighting.md) — локальный Prism, номера строк, копирование и код-блоки TinyMCE.
 - [Разработка](development.md) — установка, команды, проверки, gitflow.
+- [План пакета 5: книги и учебники](plan-package-5.md) — рабочий план следующего пакета.
 
 ## Быстрый старт
 
