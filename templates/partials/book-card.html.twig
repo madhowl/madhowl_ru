@@ -1,0 +1,27 @@
+<article class="post-card book-card">
+    <a href="/books/{{ book.slug }}" class="post-image-link book-cover-link" tabindex="-1" aria-hidden="true">
+        <img src="{{ assets_base }}/{{ book.image }}" class="post-image book-cover-image" alt="{{ book.alt }}" loading="lazy">
+    </a>
+    <div class="post-body">
+        <div class="post-meta">
+            <span class="category-badge">{{ book.type.label }}</span>
+            {% if book.date %}
+                <span><i class="bi bi-calendar3" aria-hidden="true"></i> {{ book.date }}</span>
+            {% endif %}
+            <span><i class="bi bi-journal-text" aria-hidden="true"></i> глав: {{ book.chapters_count|default(0) }}</span>
+        </div>
+        <h2 class="post-title">
+            <a href="/books/{{ book.slug }}">{{ book.title }}</a>
+        </h2>
+        {% if book.subtitle %}
+            <p class="book-subtitle">{{ book.subtitle }}</p>
+        {% endif %}
+        {% set annotation = book.annotation|default('')|striptags|trim %}
+        {% if annotation %}
+            <p class="post-excerpt">{{ annotation|length > 220 ? annotation|slice(0, 220) ~ '…' : annotation }}</p>
+        {% endif %}
+        <div class="text-center">
+            <a href="/books/{{ book.slug }}" class="btn-details">Открыть книгу</a>
+        </div>
+    </div>
+</article>

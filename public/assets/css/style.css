@@ -4257,3 +4257,103 @@ select.form-control-custom[size] {
         justify-content: center;
     }
 }
+
+/* Книги и учебники */
+.book-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.book-filter .btn-outline-custom.active {
+    background-color: var(--brand);
+    color: var(--on-solid);
+}
+
+.book-card {
+    height: calc(100% - 2rem);
+}
+
+.book-cover-image {
+    height: 360px;
+    object-fit: cover;
+}
+
+.book-subtitle {
+    font-weight: 700;
+    color: var(--text-dim);
+    margin-bottom: 0.75rem;
+}
+
+.book-detail-cover {
+    height: 100%;
+    min-height: 280px;
+    border-bottom: 3px solid var(--border);
+    background-color: var(--bg-surface-2);
+}
+
+.book-detail-cover img {
+    width: 100%;
+    height: 100%;
+    min-height: 280px;
+    object-fit: cover;
+    display: block;
+}
+
+@media (min-width: 768px) {
+    .book-detail-cover {
+        border-bottom: 0;
+        border-right: 3px solid var(--border);
+    }
+}
+
+.book-detail-title {
+    font-weight: 800;
+    font-size: 2rem;
+    margin-bottom: 0.5rem;
+}
+
+.book-author {
+    color: var(--text-dim);
+    margin-bottom: 1rem;
+}
+
+.book-annotation {
+    font-size: 1.05rem;
+    line-height: 1.65;
+}
+
+.book-toc-card {
+    background-color: var(--bg-surface);
+    border: 3px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.5rem;
+    margin-bottom: 2rem;
+    box-shadow: 8px 8px 0 var(--shadow);
+}
+
+.book-toc-list {
+    margin: 0;
+    padding-left: 1.25rem;
+}
+
+.book-toc-list li {
+    margin-bottom: 0.5rem;
+}
+
+.book-toc-link {
+    color: var(--link);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.book-toc-link:hover,
+.book-toc-link:focus {
+    color: var(--link-hover);
+    text-decoration: underline;
+}
+
+.book-toc-link.active {
+    color: var(--text);
+    text-decoration: underline;
+}
