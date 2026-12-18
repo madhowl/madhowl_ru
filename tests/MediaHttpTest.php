@@ -289,7 +289,7 @@ final class MediaHttpTest extends TestCase
 
         self::assertSame(422, $blocked->getStatusCode());
         self::assertSame(
-            'Файл используется в 1 статье. Сначала удалите его из статей.',
+            'Файл используется в 1 материале. Сначала удалите его из материалов.',
             $this->json($blocked)['error'] ?? null
         );
         self::assertFileExists($this->projectDir . '/public/' . $used);
