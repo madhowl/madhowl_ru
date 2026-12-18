@@ -15,6 +15,7 @@ use App\Http\Middleware\CsrfMiddleware;
 use App\Models\Article;
 use App\Models\User;
 use App\Repositories\ArticleRepository;
+use App\Repositories\BookRepository;
 use App\Repositories\UserRepository;
 use App\Services\AuthService;
 use App\Services\CoverImageService;
@@ -88,7 +89,7 @@ final class MediaHttpTest extends TestCase
             new MediaMetadataService($this->projectDir),
             new ImageOptimizationService()
         );
-        $this->references = new MediaReferenceService(new ArticleRepository());
+        $this->references = new MediaReferenceService(new ArticleRepository(), new BookRepository());
     }
 
     protected function tearDown(): void

@@ -29,13 +29,18 @@ use App\Core\Session;
 use App\Http\Middleware\AuthMiddleware;
 use App\Http\Middleware\CsrfMiddleware;
 use App\Repositories\ArticleRepository;
+use App\Repositories\BookChapterRepository;
+use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\PageRepository;
+use App\Repositories\SearchRepository;
 use App\Repositories\SettingsRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Security\RedirectValidator;
 use App\Services\AuthService;
+use App\Services\BookCoverService;
+use App\Services\BookService;
 use App\Services\CategoryService;
 use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
@@ -89,6 +94,8 @@ $container->addShared(Csrf::class, new Csrf($session));
 $container->addShared(Flash::class, new Flash($session));
 
 $container->add(ArticleRepository::class);
+$container->add(BookRepository::class);
+$container->add(BookChapterRepository::class);
 $container->add(CategoryRepository::class);
 $container->add(PageRepository::class);
 $container->add(SettingsRepository::class);
@@ -120,9 +127,23 @@ $container->add(SettingsService::class)
     ]);
 
 $container->add(SearchService::class);
+$container->add(SearchRepository::class);
 
 $container->add(SeoService::class)
     ->addArgument(SettingsService::class);
+
+$container->add(BookService::class)
+    ->addArguments([
+        BookRepository::class,
+        BookChapterRepository::class,
+    ]);
+
+$container->add(BookCoverService::class)
+    ->addArguments([
+        $basePath,
+        MediaThumbnailService::class,
+        ImageOptimizationService::class,
+    ]);
 
 $container->add(MediaThumbnailService::class)
     ->addArgument($basePath);
@@ -156,7 +177,10 @@ $container->add(MediaManagerService::class)
     ]);
 
 $container->add(MediaReferenceService::class)
-    ->addArgument(ArticleRepository::class);
+    ->addArguments([
+        ArticleRepository::class,
+        BookRepository::class,
+    ]);
 
 $container->addShared(CsrfMiddleware::class)
     ->addArgument(Csrf::class);

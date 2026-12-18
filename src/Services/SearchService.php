@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Article;
+use App\Models\Book;
+use App\Models\BookChapter;
 
 /**
  * Готовит текстовый сниппет результата поиска с безопасной подсветкой.
@@ -18,15 +20,9 @@ final class SearchService
     /**
      * @return array{before: string, match: string, after: string}
      */
-    public function snippet(Article $article, string $term): array
+    public function snippet(Article|Book|BookChapter|string $source, string $term): array
     {
-        $text = trim((string) ($article->excerpt ?? ''));
-
-        if ($text === '') {
-            $text = (string) $article->content;
-        }
-
-        $text = $this->plainText($text);
+        $text = $this->plainText($this->sourceText($source));
         $term = trim($term);
 
         if ($text === '' || $term === '') {
@@ -77,6 +73,33 @@ final class SearchService
             'match' => $match,
             'after' => $after,
         ];
+    }
+
+    private function sourceText(Article|Book|BookChapter|string $source): string
+    {
+        if (is_string($source)) {
+            return $source;
+        }
+
+        if ($source instanceof Article) {
+            $text = trim((string) ($source->excerpt ?? ''));
+
+            return $text !== '' ? $text : (string) $source->content;
+        }
+
+        if ($source instanceof Book) {
+            foreach ([$source->annotation, $source->subtitle, $source->meta_description, $source->title] as $candidate) {
+                $text = trim((string) ($candidate ?? ''));
+
+                if ($text !== '') {
+                    return $text;
+                }
+            }
+
+            return '';
+        }
+
+        return (string) ($source->content ?? '');
     }
 
     /**
