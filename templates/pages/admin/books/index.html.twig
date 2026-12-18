@@ -1,0 +1,132 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — {{ trashed ? 'Корзина книг' : 'Книги' }}{% endblock %}
+{% block description %}Управление книгами, учебниками и главами {{ site.name }}.{% endblock %}
+
+{% block content %}
+<div class="panel-card">
+    <div class="panel-header">
+        <span>{{ trashed ? 'Корзина книг' : 'Все книги и учебники' }}</span>
+        <div class="d-flex flex-wrap gap-2">
+            {% if trashed %}
+                <a href="/admin/books" class="btn-outline-custom"><i class="bi bi-arrow-left" aria-hidden="true"></i> К списку книг</a>
+            {% else %}
+                <a href="/admin/books?trashed=1" class="btn-outline-custom"><i class="bi bi-trash" aria-hidden="true"></i> Корзина</a>
+                <a href="/admin/books/create" class="btn-custom"><i class="bi bi-plus-lg" aria-hidden="true"></i> Новая книга</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <form action="/admin/books" method="get" class="table-toolbar">
+        {% if trashed %}<input type="hidden" name="trashed" value="1">{% endif %}
+        <div class="table-search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <label class="visually-hidden" for="q">Поиск</label>
+            <input type="search" class="input-custom" id="q" name="q" value="{{ filters.q|default('') }}" placeholder="Поиск по заголовку или slug...">
+        </div>
+        <select class="form-select form-control-custom" name="type" aria-label="Тип">
+            <option value="">Все типы</option>
+            <option value="book"{% if filters.type|default('') == 'book' %} selected{% endif %}>Книга</option>
+            <option value="textbook"{% if filters.type|default('') == 'textbook' %} selected{% endif %}>Учебник</option>
+        </select>
+        <select class="form-select form-control-custom" name="status" aria-label="Статус">
+            <option value="">Все статусы</option>
+            <option value="draft"{% if filters.status|default('') == 'draft' %} selected{% endif %}>Черновики</option>
+            <option value="published"{% if filters.status|default('') == 'published' %} selected{% endif %}>Опубликованные</option>
+            <option value="archived"{% if filters.status|default('') == 'archived' %} selected{% endif %}>Архив</option>
+        </select>
+        <button type="submit" class="btn-custom">Найти</button>
+        {% if filters is not empty %}
+            <a href="/admin/books{% if trashed %}?trashed=1{% endif %}" class="btn-outline-custom">Сбросить</a>
+        {% endif %}
+    </form>
+
+    {% if books is empty %}
+        <div class="p-4 text-muted-custom">{{ trashed ? 'В корзине книг нет.' : 'Книг пока нет.' }}</div>
+    {% else %}
+        <div class="table-responsive">
+            <table class="table-custom">
+                <thead>
+                <tr>
+                    <th scope="col">Заголовок</th>
+                    <th scope="col">Тип</th>
+                    <th scope="col">Глав</th>
+                    <th scope="col">Дата</th>
+                    <th scope="col">Статус</th>
+                    <th scope="col" class="text-end">Действия</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for book in books %}
+                    <tr>
+                        <td>
+                            <a href="{{ book.is_trashed or not book.is_live ? book.edit_url : book.view_url }}" class="post-row-title">{{ book.title }}</a>
+                            <div class="small text-muted-custom"><code>{{ book.slug }}</code>{% if book.author %} · {{ book.author }}{% endif %}</div>
+                        </td>
+                        <td>{{ book.type_label }}</td>
+                        <td>{{ book.chapters_count }}</td>
+                        <td>{{ book.date }}</td>
+                        <td>
+                            {% if book.is_trashed %}
+                                <span class="badge-custom danger">В корзине</span>
+                            {% elseif book.status == 'published' %}
+                                <span class="badge-custom success">Опубликовано</span>
+                            {% elseif book.status == 'scheduled' %}
+                                <span class="badge-custom warning">Запланирована</span>
+                            {% elseif book.status == 'draft' %}
+                                <span class="badge-custom secondary">Черновик</span>
+                            {% else %}
+                                <span class="badge-custom secondary">Архив</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="row-actions">
+                                {% if book.is_trashed %}
+                                    <form action="/admin/books/{{ book.id }}/restore" method="post" class="d-inline m-0">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn" title="Восстановить" aria-label="Восстановить «{{ book.title }}»"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
+                                    </form>
+                                    <form action="/admin/books/{{ book.id }}/force-delete" method="post" class="d-inline m-0" data-confirm="Удалить книгу «{{ book.title }}» окончательно? Главы также будут удалены.">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn danger" title="Удалить окончательно" aria-label="Удалить окончательно «{{ book.title }}»"><i class="bi bi-x-octagon" aria-hidden="true"></i></button>
+                                    </form>
+                                {% else %}
+                                    <a href="{{ book.edit_url }}" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ book.title }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                    <a href="{{ book.chapters_url }}" class="icon-btn" title="Главы" aria-label="Главы книги «{{ book.title }}»"><i class="bi bi-list-ol" aria-hidden="true"></i></a>
+                                    {% if book.can_publish %}
+                                        <form action="/admin/books/{{ book.id }}/publish" method="post" class="d-inline m-0">
+                                            <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                            <button type="submit" class="icon-btn" title="Опубликовать" aria-label="Опубликовать «{{ book.title }}»"><i class="bi bi-send" aria-hidden="true"></i></button>
+                                        </form>
+                                    {% endif %}
+                                    {% if book.can_unpublish %}
+                                        <form action="/admin/books/{{ book.id }}/unpublish" method="post" class="d-inline m-0">
+                                            <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                            <button type="submit" class="icon-btn" title="Снять с публикации" aria-label="Снять с публикации «{{ book.title }}»"><i class="bi bi-eye-slash" aria-hidden="true"></i></button>
+                                        </form>
+                                    {% endif %}
+                                    {% if book.is_live %}
+                                        <a href="{{ book.view_url }}" class="icon-btn" title="Открыть" aria-label="Открыть «{{ book.title }}»" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                                    {% endif %}
+                                    <form action="/admin/books/{{ book.id }}/delete" method="post" class="d-inline m-0" data-confirm="Переместить книгу «{{ book.title }}» в корзину?">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn danger" title="В корзину" aria-label="Удалить «{{ book.title }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if pagination.last_page > 1 %}
+            <div class="table-pagination">
+                <span class="pagination-info">Показано {{ pagination.from }}–{{ pagination.to }} из {{ pagination.total }}</span>
+                {% include 'partials/pagination.html.twig' with {pagination: pagination} only %}
+            </div>
+        {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,691 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests;
+
+use App\Controllers\Admin\BookChapterController;
+use App\Controllers\Admin\BookController;
+use App\Core\Csrf;
+use App\Core\Flash;
+use App\Core\LoginThrottle;
+use App\Core\Pagination\PaginationPresenter;
+use App\Core\Schema;
+use App\Core\Session;
+use App\Http\Middleware\AuthMiddleware;
+use App\Http\Middleware\CsrfMiddleware;
+use App\Models\Book;
+use App\Models\BookChapter;
+use App\Models\BookStatus;
+use App\Models\BookType;
+use App\Models\User;
+use App\Repositories\ArticleRepository;
+use App\Repositories\BookChapterRepository;
+use App\Repositories\BookRepository;
+use App\Repositories\UserRepository;
+use App\Services\AuthService;
+use App\Services\BookCoverService;
+use App\Services\BookService;
+use App\Services\ContentSanitizer;
+use App\Services\CoverImageService;
+use App\Services\ImageOptimizationService;
+use App\Services\MediaManagerService;
+use App\Services\MediaMetadataService;
+use App\Services\MediaReferenceService;
+use App\Services\MediaThumbnailService;
+use App\Services\MediaTrashService;
+use App\Views\FrontView;
+use Illuminate\Database\Capsule\Manager as Capsule;
+use Laminas\Diactoros\ServerRequest;
+use Laminas\Diactoros\UploadedFile;
+use League\Route\Http\Exception\ForbiddenException;
+use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+use Twig\Environment;
+use Twig\Loader\FilesystemLoader;
+
+final class AdminBookHttpTest extends TestCase
+{
+    private string $projectDir;
+    private string $throttleDir;
+    private Session $session;
+    private Csrf $csrf;
+    private UserRepository $users;
+    private int $userId;
+
+    protected function setUp(): void
+    {
+        $this->projectDir = sys_get_temp_dir() . '/mvc-admin-book-' . bin2hex(random_bytes(6));
+        $this->throttleDir = sys_get_temp_dir() . '/mvc-admin-book-throttle-' . bin2hex(random_bytes(6));
+
+        $capsule = new Capsule();
+        $capsule->addConnection([
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'prefix' => '',
+            'foreign_key_constraints' => true,
+        ]);
+        $capsule->setAsGlobal();
+        $capsule->bootEloquent();
+
+        Schema::create($capsule, true);
+        $_SESSION = [];
+
+        $this->users = new UserRepository();
+        $user = new User([
+            'name' => 'Администратор',
+            'email' => 'admin@example.com',
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+        ]);
+        $this->users->save($user);
+        $this->userId = (int) $user->id;
+
+        $this->session = new Session();
+        $this->csrf = new Csrf($this->session);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeDirectory($this->projectDir);
+        $this->removeDirectory($this->throttleDir);
+        $_SESSION = [];
+    }
+
+    public function testBookAndChapterCrudSanitizesContent(): void
+    {
+        $create = $this->request(
+            'POST',
+            '/admin/books',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->store($request),
+            body: [
+                'type' => 'textbook',
+                'title' => 'PHP для профи',
+                'slug' => 'php-pro',
+                'subtitle' => 'Практический курс',
+                'annotation' => 'Учебник о современном PHP.',
+                'meta_description' => 'Описание учебника',
+                'status' => 'draft',
+                'published_at' => '',
+                'sort_order' => '3',
+            ],
+        );
+
+        self::assertSame(302, $create->getStatusCode());
+        $book = Book::query()->where('slug', 'php-pro')->first();
+        self::assertNotNull($book);
+        self::assertSame('/admin/books/' . $book->id . '/chapters', $create->getHeaderLine('Location'));
+        self::assertSame(BookType::Textbook, $book->type);
+        self::assertSame(BookStatus::Draft, $book->status);
+        self::assertSame($this->userId, (int) $book->author_id);
+        self::assertSame('Практический курс', $book->subtitle);
+        self::assertSame('Учебник о современном PHP.', $book->annotation);
+        self::assertSame('Описание учебника', $book->meta_description);
+        self::assertSame(3, $book->sort_order);
+
+        $duplicate = $this->request(
+            'POST',
+            '/admin/books',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->store($request),
+            body: [
+                'type' => 'book',
+                'title' => 'PHP для профи',
+                'slug' => 'php-pro',
+                'status' => 'draft',
+                'sort_order' => '0',
+            ],
+        );
+        self::assertSame(302, $duplicate->getStatusCode());
+        self::assertNotNull(Book::query()->where('slug', 'php-pro-2')->first());
+
+        $chapterCreate = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/chapters',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->store($request, ['bookId' => (string) $book->id]),
+            body: [
+                'title' => 'Введение',
+                'slug' => '',
+                'content' => '<p>Текст</p><script>alert(1)</script><a href="javascript:alert(2)">bad</a>',
+                'sort_order' => '1',
+            ],
+        );
+
+        self::assertSame(302, $chapterCreate->getStatusCode());
+        $chapter = BookChapter::query()->where('book_id', $book->id)->first();
+        self::assertNotNull($chapter);
+        self::assertSame('Введение', $chapter->title);
+        self::assertSame('vvedenie', $chapter->slug);
+        self::assertStringContainsString('<p>Текст</p>', (string) $chapter->content);
+        self::assertStringNotContainsString('<script', (string) $chapter->content);
+        self::assertStringNotContainsString('javascript:', (string) $chapter->content);
+
+        $chapterDuplicate = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/chapters',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->store($request, ['bookId' => (string) $book->id]),
+            body: [
+                'title' => 'Введение',
+                'slug' => 'vvedenie',
+                'content' => '<p>Ещё глава</p>',
+                'sort_order' => '2',
+            ],
+        );
+        self::assertSame(302, $chapterDuplicate->getStatusCode());
+        self::assertNotNull(BookChapter::query()->where('book_id', $book->id)->where('slug', 'vvedenie-2')->first());
+
+        $edit = $this->request(
+            'GET',
+            '/admin/books/' . $book->id . '/edit',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['id' => (string) $book->id]),
+        );
+        $editBody = (string) $edit->getBody();
+
+        self::assertSame(200, $edit->getStatusCode());
+        self::assertStringContainsString('PHP для профи', $editBody);
+        self::assertStringContainsString('Учебник о современном PHP.', $editBody);
+        self::assertStringContainsString('Главы книги', $editBody);
+
+        $update = $this->request(
+            'POST',
+            '/admin/books/' . $book->id,
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->update($request, ['id' => (string) $book->id]),
+            body: [
+                'type' => 'book',
+                'title' => 'PHP для профи. Издание 2',
+                'slug' => 'php-pro',
+                'subtitle' => '',
+                'annotation' => 'Обновлённая аннотация',
+                'meta_description' => '',
+                'status' => 'draft',
+                'published_at' => '',
+                'sort_order' => '5',
+            ],
+        );
+        self::assertSame(302, $update->getStatusCode());
+
+        $updated = Book::query()->find($book->id);
+        self::assertSame('PHP для профи. Издание 2', $updated?->title);
+        self::assertSame(BookType::Book, $updated?->type);
+        self::assertNull($updated?->subtitle);
+        self::assertSame(5, $updated?->sort_order);
+
+        $chaptersIndex = $this->request(
+            'GET',
+            '/admin/books/' . $book->id . '/chapters',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request, ['bookId' => (string) $book->id]),
+        );
+        $chaptersBody = (string) $chaptersIndex->getBody();
+        self::assertSame(200, $chaptersIndex->getStatusCode());
+        self::assertStringContainsString('Введение', $chaptersBody);
+        self::assertStringContainsString('vvedenie-2', $chaptersBody);
+
+        $chapterEdit = $this->request(
+            'GET',
+            '/admin/books/' . $book->id . '/chapters/' . $chapter->id . '/edit',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['bookId' => (string) $book->id, 'id' => (string) $chapter->id]),
+        );
+        self::assertSame(200, $chapterEdit->getStatusCode());
+        self::assertStringContainsString('Введение', (string) $chapterEdit->getBody());
+
+        $chapterUpdate = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/chapters/' . $chapter->id,
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->update($request, ['bookId' => (string) $book->id, 'id' => (string) $chapter->id]),
+            body: [
+                'title' => 'Введение (обновлено)',
+                'slug' => 'vvedenie',
+                'content' => '<p>Новый текст</p><img src="javascript:alert(3)">',
+                'sort_order' => '4',
+            ],
+        );
+        self::assertSame(302, $chapterUpdate->getStatusCode());
+        $updatedChapter = BookChapter::query()->find($chapter->id);
+        self::assertSame('Введение (обновлено)', $updatedChapter?->title);
+        self::assertSame(4, $updatedChapter?->sort_order);
+        self::assertStringNotContainsString('javascript:', (string) $updatedChapter?->content);
+        self::assertStringContainsString('<p>Новый текст</p>', (string) $updatedChapter?->content);
+    }
+
+    public function testPublishRequiresChaptersAndProtectsLastChapter(): void
+    {
+        $book = $this->makeBook('draft-book', 'Черновик книги');
+
+        $publish = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/publish',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->publish($request, ['id' => (string) $book->id]),
+        );
+        self::assertSame(302, $publish->getStatusCode());
+        self::assertSame(BookStatus::Draft, Book::query()->find($book->id)?->status);
+        $flash = (new Flash($this->session))->pull();
+        self::assertSame('Нельзя опубликовать книгу без глав.', $flash[0]['message'] ?? null);
+
+        $chapter = $this->makeChapter($book->id, 'pervaya', 'Первая глава', 1);
+
+        $publishWithChapter = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/publish',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->publish($request, ['id' => (string) $book->id]),
+        );
+        self::assertSame(302, $publishWithChapter->getStatusCode());
+        $published = Book::query()->find($book->id);
+        self::assertSame(BookStatus::Published, $published?->status);
+        self::assertNotNull($published?->published_at);
+        (new Flash($this->session))->pull();
+
+        $deleteLast = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/chapters/' . $chapter->id . '/delete',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['bookId' => (string) $book->id, 'id' => (string) $chapter->id]),
+        );
+        self::assertSame(302, $deleteLast->getStatusCode());
+        self::assertNotNull(BookChapter::query()->find($chapter->id));
+        $flash = (new Flash($this->session))->pull();
+        self::assertSame('Нельзя удалить последнюю главу опубликованной книги.', $flash[0]['message'] ?? null);
+
+        $second = $this->makeChapter($book->id, 'vtoraya', 'Вторая глава', 2);
+
+        $deleteFirst = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/chapters/' . $chapter->id . '/delete',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['bookId' => (string) $book->id, 'id' => (string) $chapter->id]),
+        );
+        self::assertSame(302, $deleteFirst->getStatusCode());
+        self::assertNull(BookChapter::query()->find($chapter->id));
+        self::assertNotNull(BookChapter::withTrashed()->find($chapter->id)?->deleted_at);
+
+        $deleteSecond = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/chapters/' . $second->id . '/delete',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['bookId' => (string) $book->id, 'id' => (string) $second->id]),
+        );
+        self::assertSame(302, $deleteSecond->getStatusCode());
+        self::assertNotNull(BookChapter::query()->find($second->id));
+    }
+
+    public function testTrashRestoreAndSlugConflictsForBookAndChapter(): void
+    {
+        $book = $this->makeBook('guide', 'Руководство');
+        $chapter = $this->makeChapter($book->id, 'intro', 'Введение', 1);
+        $secondChapter = $this->makeChapter($book->id, 'main', 'Основная часть', 2);
+
+        $deleteChapter = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/chapters/' . $chapter->id . '/delete',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['bookId' => (string) $book->id, 'id' => (string) $chapter->id]),
+        );
+        self::assertSame(302, $deleteChapter->getStatusCode());
+        self::assertNull(BookChapter::query()->find($chapter->id));
+
+        $chapterTrash = $this->request(
+            'GET',
+            '/admin/books/' . $book->id . '/chapters?trashed=1',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request, ['bookId' => (string) $book->id]),
+            query: ['trashed' => '1'],
+        );
+        self::assertSame(200, $chapterTrash->getStatusCode());
+        self::assertStringContainsString('Введение', (string) $chapterTrash->getBody());
+
+        $replacementChapter = $this->makeChapter($book->id, 'intro', 'Новое введение', 3);
+
+        $restoreChapter = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/chapters/' . $chapter->id . '/restore',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['bookId' => (string) $book->id, 'id' => (string) $chapter->id]),
+        );
+        self::assertSame(302, $restoreChapter->getStatusCode());
+        $restoredChapter = BookChapter::query()->find($chapter->id);
+        self::assertNotNull($restoredChapter);
+        self::assertSame('intro-2', $restoredChapter?->slug);
+        $flash = (new Flash($this->session))->pull();
+        self::assertStringContainsString('Новый slug: intro-2', $flash[0]['message'] ?? '');
+
+        $deleteBook = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/delete',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['id' => (string) $book->id]),
+        );
+        self::assertSame(302, $deleteBook->getStatusCode());
+        self::assertNull(Book::query()->find($book->id));
+        self::assertNull(BookChapter::query()->find($secondChapter->id));
+        self::assertNotNull(BookChapter::withTrashed()->find($secondChapter->id)?->deleted_at);
+
+        $trash = $this->request(
+            'GET',
+            '/admin/books?trashed=1',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request),
+            query: ['trashed' => '1'],
+        );
+        self::assertSame(200, $trash->getStatusCode());
+        self::assertStringContainsString('Руководство', (string) $trash->getBody());
+        self::assertStringContainsString('В корзине', (string) $trash->getBody());
+
+        $replacementBook = $this->makeBook('guide', 'Новое руководство');
+
+        $restoreBook = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/restore',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['id' => (string) $book->id]),
+        );
+        self::assertSame(302, $restoreBook->getStatusCode());
+        $restoredBook = Book::query()->find($book->id);
+        self::assertNotNull($restoredBook);
+        self::assertSame('guide-2', $restoredBook?->slug);
+        self::assertNotNull(BookChapter::query()->find($secondChapter->id));
+
+        $forceChapter = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/chapters/' . $restoredChapter->id . '/delete',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['bookId' => (string) $book->id, 'id' => (string) $restoredChapter->id]),
+        );
+        self::assertSame(302, $forceChapter->getStatusCode());
+
+        $forceDeleteChapter = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/chapters/' . $chapter->id . '/force-delete',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->forceDelete($request, ['bookId' => (string) $book->id, 'id' => (string) $chapter->id]),
+        );
+        self::assertSame(302, $forceDeleteChapter->getStatusCode());
+        self::assertNull(BookChapter::withTrashed()->find($chapter->id));
+        self::assertNotNull(BookChapter::withTrashed()->find($replacementChapter->id));
+
+        $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/delete',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['id' => (string) $book->id]),
+        );
+        $forceDeleteBook = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/force-delete',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->forceDelete($request, ['id' => (string) $book->id]),
+        );
+        self::assertSame(302, $forceDeleteBook->getStatusCode());
+        self::assertNull(Book::withTrashed()->find($book->id));
+        self::assertNull(BookChapter::withTrashed()->where('book_id', $book->id)->first());
+        self::assertNotNull(Book::query()->find($replacementBook->id));
+    }
+
+    public function testCoverUploadSurvivesSoftDeleteAndIsDeletedAfterForceDeleteWhenUnused(): void
+    {
+        @mkdir($this->projectDir, 0o775, true);
+        $source = $this->projectDir . '/cover.png';
+        $image = imagecreatetruecolor(400, 600);
+        self::assertNotFalse($image);
+        imagefill($image, 0, 0, imagecolorallocate($image, 120, 40, 80));
+        imagepng($image, $source);
+        imagedestroy($image);
+
+        $create = $this->request(
+            'POST',
+            '/admin/books',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->store($request),
+            body: [
+                'type' => 'book',
+                'title' => 'С обложкой',
+                'slug' => 's-obloshkoy',
+                'status' => 'draft',
+                'sort_order' => '0',
+            ],
+            files: [
+                'cover' => new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'cover.png', 'image/png'),
+            ],
+        );
+        self::assertSame(302, $create->getStatusCode());
+
+        $book = Book::query()->where('slug', 's-obloshkoy')->first();
+        self::assertNotNull($book);
+        self::assertNotNull($book->cover_path);
+        $coverAbsolute = $this->projectDir . '/public/' . $book->cover_path;
+        self::assertFileExists($coverAbsolute);
+
+        $other = $this->makeBook('other', 'Другая книга');
+        $other->cover_path = $book->cover_path;
+        $other->save();
+
+        $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/delete',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['id' => (string) $book->id]),
+        );
+        self::assertFileExists($coverAbsolute);
+
+        $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/force-delete',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->forceDelete($request, ['id' => (string) $book->id]),
+        );
+        self::assertFileExists($coverAbsolute);
+
+        $this->request(
+            'POST',
+            '/admin/books/' . $other->id . '/delete',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['id' => (string) $other->id]),
+        );
+        $this->request(
+            'POST',
+            '/admin/books/' . $other->id . '/force-delete',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->forceDelete($request, ['id' => (string) $other->id]),
+        );
+        self::assertFileDoesNotExist($coverAbsolute);
+    }
+
+    public function testValidationAndCsrfProtection(): void
+    {
+        $invalid = $this->request(
+            'POST',
+            '/admin/books',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->store($request),
+            body: [
+                'type' => 'unknown',
+                'title' => '',
+                'slug' => '',
+                'subtitle' => str_repeat('a', 256),
+                'meta_description' => str_repeat('b', 513),
+                'status' => 'invalid',
+                'published_at' => 'not-a-date',
+                'sort_order' => 'abc',
+            ],
+        );
+        $body = (string) $invalid->getBody();
+
+        self::assertSame(200, $invalid->getStatusCode());
+        self::assertStringContainsString('Укажите заголовок книги.', $body);
+        self::assertStringContainsString('Выберите корректный тип книги.', $body);
+        self::assertStringContainsString('Выберите корректный статус книги.', $body);
+        self::assertStringContainsString('Подзаголовок не должен превышать 255 символов.', $body);
+        self::assertStringContainsString('Meta description не должен превышать 512 символов.', $body);
+        self::assertStringContainsString('Порядок должен быть целым числом.', $body);
+        self::assertStringContainsString('Укажите корректную дату публикации.', $body);
+        self::assertSame(0, Book::query()->count());
+
+        $book = $this->makeBook('csrf-book', 'CSRF книга');
+
+        $this->expectException(ForbiddenException::class);
+
+        $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/delete',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['id' => (string) $book->id]),
+            csrf: false,
+        );
+    }
+
+    private function makeBook(string $slug, string $title, BookStatus $status = BookStatus::Draft): Book
+    {
+        return Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $this->userId,
+            'title' => $title,
+            'slug' => $slug,
+            'status' => $status,
+        ]);
+    }
+
+    private function makeChapter(int $bookId, string $slug, string $title, int $sortOrder): BookChapter
+    {
+        return BookChapter::query()->create([
+            'book_id' => $bookId,
+            'title' => $title,
+            'slug' => $slug,
+            'content' => '<p>Текст главы</p>',
+            'sort_order' => $sortOrder,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @param array<string, mixed> $query
+     * @param array<string, UploadedFile> $files
+     */
+    private function request(
+        string $method,
+        string $uri,
+        callable $action,
+        array $body = [],
+        array $query = [],
+        array $files = [],
+        bool $csrf = true,
+    ): ResponseInterface {
+        $_SESSION['auth_user_id'] = $this->userId;
+
+        $authService = new AuthService(
+            $this->session,
+            $this->users,
+            new LoginThrottle($this->throttleDir)
+        );
+        $flash = new Flash($this->session);
+        $frontView = $this->frontView($flash);
+
+        $isChapter = str_contains($uri, '/chapters');
+        $controller = $isChapter
+            ? new BookChapterController(
+                $authService,
+                $flash,
+                $frontView,
+                new BookRepository(),
+                new BookChapterRepository(),
+                new BookService(new BookRepository(), new BookChapterRepository()),
+                new ContentSanitizer(),
+            )
+            : new BookController(
+                $authService,
+                $flash,
+                $frontView,
+                new BookRepository(),
+                new BookService(new BookRepository(), new BookChapterRepository()),
+                new BookCoverService($this->projectDir),
+                $this->mediaManagerService(),
+                new MediaReferenceService(new ArticleRepository(), new BookRepository()),
+                new PaginationPresenter(),
+            );
+
+        $request = new ServerRequest(
+            uri: $uri,
+            method: $method,
+            uploadedFiles: $files,
+            queryParams: $query,
+            parsedBody: $method === 'POST' ? $body : null,
+        );
+
+        if ($csrf && $method === 'POST') {
+            $request = $request->withHeader('X-CSRF-Token', $this->csrf->token());
+        }
+
+        $core = new class ($action, $controller) implements RequestHandlerInterface {
+            /** @var callable */
+            private $action;
+
+            public function __construct(callable $action, private readonly object $controller)
+            {
+                $this->action = $action;
+            }
+
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                return ($this->action)($this->controller, $request);
+            }
+        };
+
+        $authMiddleware = new AuthMiddleware($authService);
+        $withAuth = new class ($authMiddleware, $core) implements RequestHandlerInterface {
+            public function __construct(
+                private readonly AuthMiddleware $middleware,
+                private readonly RequestHandlerInterface $next,
+            ) {}
+
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                return $this->middleware->process($request, $this->next);
+            }
+        };
+
+        return (new CsrfMiddleware($this->csrf))->process($request, $withAuth);
+    }
+
+    private function mediaManagerService(): MediaManagerService
+    {
+        $thumbnails = new MediaThumbnailService($this->projectDir);
+
+        return new MediaManagerService(
+            $this->projectDir,
+            new CoverImageService($this->projectDir, $thumbnails, new ImageOptimizationService()),
+            $thumbnails,
+            new MediaTrashService($this->projectDir, $thumbnails),
+            new MediaMetadataService($this->projectDir),
+            new ImageOptimizationService(),
+        );
+    }
+
+    private function frontView(Flash $flash): FrontView
+    {
+        $twig = new Environment(new FilesystemLoader(dirname(__DIR__) . '/templates'), [
+            'cache' => false,
+            'debug' => false,
+        ]);
+        $twig->addGlobal('site', [
+            'name' => 'Тестовый блог',
+            'author' => 'Автор',
+            'description' => 'Описание блога',
+            'url' => 'https://example.com',
+        ]);
+        $twig->addGlobal('assets_base', '');
+        $twig->addGlobal('year', 2026);
+        $twig->addGlobal('default_description', 'Описание блога');
+        $twig->addGlobal('nav', []);
+        $twig->addGlobal('socials', []);
+        $twig->addGlobal('contacts', []);
+        $twig->addGlobal('footer_pages', []);
+        $twig->addGlobal('footer_links', []);
+        $twig->addGlobal('admin_nav', []);
+        $twig->addGlobal('rss_url', '/rss.xml');
+        $twig->addGlobal('csrf_token', $this->csrf->token());
+        $twig->addGlobal('csp_nonce', 'nonce');
+        $twig->addGlobal('flash', $flash);
+        $twig->addGlobal('current_user', null);
+
+        return new FrontView($twig);
+    }
+
+    private function removeDirectory(string $directory): void
+    {
+        if (!is_dir($directory)) {
+            return;
+        }
+
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+
+        foreach ($iterator as $entry) {
+            if ($entry->isDir() && !$entry->isLink()) {
+                @rmdir($entry->getPathname());
+            } else {
+                @unlink($entry->getPathname());
+            }
+        }
+
+        @rmdir($directory);
+    }
+}
