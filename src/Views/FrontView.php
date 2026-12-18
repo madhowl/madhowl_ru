@@ -79,6 +79,30 @@ class FrontView
     /**
      * @param array<string, mixed> $context
      */
+    public function booksPage(array $context): string
+    {
+        return $this->twig->render('pages/books/index.html.twig', $context);
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    public function bookPage(array $context): string
+    {
+        return $this->twig->render('pages/books/show.html.twig', $context);
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    public function bookChapterPage(array $context): string
+    {
+        return $this->twig->render('pages/books/chapter.html.twig', $context);
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
     public function searchPage(array $context): string
     {
         return $this->twig->render('pages/search.html.twig', $context);

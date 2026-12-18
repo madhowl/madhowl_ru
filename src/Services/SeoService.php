@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Article;
+use App\Models\Book;
+use App\Models\BookChapter;
 use Psr\Http\Message\ServerRequestInterface;
 
 final class SeoService
@@ -97,6 +99,98 @@ final class SeoService
             $article,
             $meta['canonical'],
             $meta['image'],
+            $meta['description'],
+        );
+
+        return $meta;
+    }
+
+    /**
+     * Метаданные книги вместе со схемой Book.
+     *
+     * @param array<int, array{label: string, url?: string}> $breadcrumbs
+     * @return array{
+     *     title: string,
+     *     description: string,
+     *     canonical: string,
+     *     image: string,
+     *     image_alt: string,
+     *     type: string,
+     *     schemas: array<int, array<string, mixed>>
+     * }
+     */
+    public function forBook(
+        ServerRequestInterface $request,
+        Book $book,
+        array $breadcrumbs = [],
+    ): array {
+        $description = '';
+
+        foreach ([$book->annotation, $book->subtitle, $book->meta_description] as $candidate) {
+            $text = trim(strip_tags((string) ($candidate ?? '')));
+
+            if ($text !== '') {
+                $description = mb_substr($text, 0, 200);
+                break;
+            }
+        }
+
+        $meta = $this->forPage(
+            $request,
+            $this->title((string) $book->title),
+            $description,
+            $book->cover_path,
+            'book',
+            $breadcrumbs,
+        );
+
+        $meta['schemas'][] = $this->bookSchema(
+            $request,
+            $book,
+            $meta['canonical'],
+            $meta['image'],
+            $meta['description'],
+        );
+
+        return $meta;
+    }
+
+    /**
+     * Метаданные главы книги вместе со схемой Chapter.
+     *
+     * @param array<int, array{label: string, url?: string}> $breadcrumbs
+     * @return array{
+     *     title: string,
+     *     description: string,
+     *     canonical: string,
+     *     image: string,
+     *     image_alt: string,
+     *     type: string,
+     *     schemas: array<int, array<string, mixed>>
+     * }
+     */
+    public function forBookChapter(
+        ServerRequestInterface $request,
+        Book $book,
+        BookChapter $chapter,
+        array $breadcrumbs = [],
+    ): array {
+        $description = mb_substr(trim(strip_tags((string) ($chapter->content ?? ''))), 0, 200);
+
+        $meta = $this->forPage(
+            $request,
+            $this->title((string) $chapter->title),
+            $description,
+            $book->cover_path,
+            'article',
+            $breadcrumbs,
+        );
+
+        $meta['schemas'][] = $this->bookChapterSchema(
+            $request,
+            $book,
+            $chapter,
+            $meta['canonical'],
             $meta['description'],
         );
 
@@ -295,6 +389,98 @@ final class SeoService
             'author' => [
                 '@type' => 'Person',
                 'name' => (string) ($article->author->name ?? $this->siteAuthor()),
+            ],
+            'publisher' => $this->publisherSchema($request),
+        ];
+
+        if ($published !== null) {
+            $schema['datePublished'] = $published->toIso8601String();
+        }
+
+        if ($modified !== null) {
+            $schema['dateModified'] = $modified->toIso8601String();
+        }
+
+        return $schema;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function bookSchema(
+        ServerRequestInterface $request,
+        Book $book,
+        string $canonical,
+        string $image,
+        string $description,
+    ): array {
+        $published = $book->published_at ?? $book->created_at;
+        $modified = $book->updated_at ?? $published;
+
+        $schema = [
+            '@context' => 'https://schema.org',
+            '@type' => 'Book',
+            '@id' => $canonical . '#book',
+            'name' => (string) $book->title,
+            'url' => $canonical,
+            'description' => $description,
+            'image' => [$image],
+            'bookFormat' => 'https://schema.org/EBook',
+            'inLanguage' => 'ru',
+            'author' => [
+                '@type' => 'Person',
+                'name' => (string) ($book->author->name ?? $this->siteAuthor()),
+            ],
+            'publisher' => $this->publisherSchema($request),
+        ];
+
+        if ($book->subtitle !== null && trim($book->subtitle) !== '') {
+            $schema['alternativeHeadline'] = (string) $book->subtitle;
+        }
+
+        if ($published !== null) {
+            $schema['datePublished'] = $published->toIso8601String();
+        }
+
+        if ($modified !== null) {
+            $schema['dateModified'] = $modified->toIso8601String();
+        }
+
+        return $schema;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function bookChapterSchema(
+        ServerRequestInterface $request,
+        Book $book,
+        BookChapter $chapter,
+        string $canonical,
+        string $description,
+    ): array {
+        $published = $book->published_at ?? $book->created_at;
+        $modified = $chapter->updated_at ?? $chapter->created_at ?? $published;
+
+        $schema = [
+            '@context' => 'https://schema.org',
+            '@type' => 'Chapter',
+            'name' => (string) $chapter->title,
+            'url' => $canonical,
+            'mainEntityOfPage' => [
+                '@type' => 'WebPage',
+                '@id' => $canonical,
+            ],
+            'description' => $description,
+            'inLanguage' => 'ru',
+            'author' => [
+                '@type' => 'Person',
+                'name' => (string) ($book->author->name ?? $this->siteAuthor()),
+            ],
+            'isPartOf' => [
+                '@type' => 'Book',
+                'name' => (string) $book->title,
+                'url' => $this->absoluteUrl($request, '/books/' . $book->slug),
             ],
             'publisher' => $this->publisherSchema($request),
         ];
