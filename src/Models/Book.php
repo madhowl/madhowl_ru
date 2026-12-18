@@ -68,9 +68,11 @@ class Book extends Model
 
     public function chapters(): HasMany
     {
-        return $this->hasMany(BookChapter::class, 'book_id')
-            ->orderBy('sort_order')
-            ->orderBy('id');
+        $relation = $this->hasMany(BookChapter::class, 'book_id');
+        $relation->orderBy('sort_order');
+        $relation->orderBy('id');
+
+        return $relation;
     }
 
     public function scopePublished(Builder $query): Builder

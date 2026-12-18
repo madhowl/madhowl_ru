@@ -11,6 +11,7 @@ use App\Models\BookStatus;
 use App\Models\BookType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 final class BookRepository
 {
@@ -71,7 +72,14 @@ final class BookRepository
     ): Page {
         $perPage = max(1, $perPage);
         $baseQuery = $trashed ? Book::onlyTrashed() : Book::query();
-        $baseQuery->withCount('chapters');
+
+        if ($trashed) {
+            $baseQuery->withCount(['chapters' => static function (Builder $query): void {
+                $query->withoutGlobalScope(SoftDeletingScope::class);
+            }]);
+        } else {
+            $baseQuery->withCount('chapters');
+        }
 
         if ($query !== '') {
             $baseQuery->where(static function (Builder $queryBuilder) use ($query): void {
@@ -135,8 +143,10 @@ final class BookRepository
      */
     public function findLatestChaptersForFeed(int $limit = 20): Collection
     {
-        return BookChapter::query()
-            ->whereHas('book', static fn(Builder $query): Builder => $query->published())
+        $query = BookChapter::query();
+        $query->whereIn('book_id', Book::published()->select('id'));
+
+        return $query
             ->with(['book.author'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -353,7 +363,8 @@ final class BookRepository
 
             BookChapter::onlyTrashed()
                 ->where('book_id', $book->id)
-                ->restore();
+                ->get()
+                ->each(static fn(BookChapter $chapter): bool => (bool) $chapter->restore());
         });
     }
 

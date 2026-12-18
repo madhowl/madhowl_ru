@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repositories;
 
 use App\Models\BookChapter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 final class BookChapterRepository
@@ -49,33 +50,35 @@ final class BookChapterRepository
 
     public function findPrevious(BookChapter $chapter): ?BookChapter
     {
-        return BookChapter::query()
-            ->where('book_id', $chapter->book_id)
-            ->where(static function ($query) use ($chapter): void {
-                $query->where('sort_order', '<', $chapter->sort_order)
-                    ->orWhere(static function ($query) use ($chapter): void {
-                        $query->where('sort_order', '=', $chapter->sort_order)
-                            ->where('id', '<', $chapter->id);
-                    });
-            })
-            ->orderByDesc('sort_order')
-            ->orderByDesc('id')
+        $query = BookChapter::query()->where('book_id', $chapter->book_id);
+        $query->where(static function (Builder $query) use ($chapter): void {
+            $query->where('sort_order', '<', $chapter->sort_order)
+                ->orWhere(static function (Builder $query) use ($chapter): void {
+                    $query->where('sort_order', '=', $chapter->sort_order)
+                        ->where('id', '<', $chapter->id);
+                });
+        });
+
+        return $query
+            ->latest('sort_order')
+            ->latest('id')
             ->first();
     }
 
     public function findNext(BookChapter $chapter): ?BookChapter
     {
-        return BookChapter::query()
-            ->where('book_id', $chapter->book_id)
-            ->where(static function ($query) use ($chapter): void {
-                $query->where('sort_order', '>', $chapter->sort_order)
-                    ->orWhere(static function ($query) use ($chapter): void {
-                        $query->where('sort_order', '=', $chapter->sort_order)
-                            ->where('id', '>', $chapter->id);
-                    });
-            })
-            ->orderBy('sort_order')
-            ->orderBy('id')
+        $query = BookChapter::query()->where('book_id', $chapter->book_id);
+        $query->where(static function (Builder $query) use ($chapter): void {
+            $query->where('sort_order', '>', $chapter->sort_order)
+                ->orWhere(static function (Builder $query) use ($chapter): void {
+                    $query->where('sort_order', '=', $chapter->sort_order)
+                        ->where('id', '>', $chapter->id);
+                });
+        });
+
+        return $query
+            ->oldest('sort_order')
+            ->oldest('id')
             ->first();
     }
 
