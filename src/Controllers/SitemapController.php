@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Repositories\ArticleRepository;
+use App\Repositories\BookRepository;
 use App\Repositories\PageRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
@@ -18,6 +19,7 @@ final class SitemapController extends AbstractController
 {
     public function __construct(
         private readonly ArticleRepository $articleRepository,
+        private readonly BookRepository $bookRepository,
         private readonly PageRepository $pageRepository,
         private readonly CategoryService $categoryService,
         private readonly TagRepository $tagRepository,
@@ -30,6 +32,7 @@ final class SitemapController extends AbstractController
         $entries = [
             $this->entry($request, '/'),
             $this->entry($request, '/blog'),
+            $this->entry($request, '/books'),
             $this->entry($request, '/rss'),
         ];
 
@@ -39,6 +42,22 @@ final class SitemapController extends AbstractController
                 '/post/' . $article->slug,
                 ($article->updated_at ?? $article->published_at)?->toIso8601String(),
             );
+        }
+
+        foreach ($this->bookRepository->findPublishedForSitemap() as $book) {
+            $entries[] = $this->entry(
+                $request,
+                '/books/' . $book->slug,
+                ($book->updated_at ?? $book->published_at)?->toIso8601String(),
+            );
+
+            foreach ($book->chapters as $chapter) {
+                $entries[] = $this->entry(
+                    $request,
+                    '/books/' . $book->slug . '/chapters/' . $chapter->slug,
+                    $chapter->updated_at?->toIso8601String(),
+                );
+            }
         }
 
         foreach ($this->categoryService->getFlatTreeWithUrls() as $category) {
