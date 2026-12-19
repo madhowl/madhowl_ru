@@ -30,6 +30,7 @@
                     <th scope="col">Заголовок</th>
                     <th scope="col">Slug</th>
                     <th scope="col">Дата</th>
+                    <th scope="col">Просмотры</th>
                     <th scope="col" class="text-end">Действия</th>
                 </tr>
                 </thead>
@@ -46,6 +47,7 @@
                         </td>
                         <td><code>{{ chapter.slug }}</code></td>
                         <td>{{ chapter.date }}</td>
+                        <td>{{ chapter.views|number_format(0, ',', ' ') }}</td>
                         <td class="text-end">
                             <div class="row-actions">
                                 {% if chapter.is_trashed %}

@@ -162,4 +162,18 @@ CREATE TABLE `settings` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+CREATE TABLE `content_views` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `viewable_type` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `viewable_id` bigint unsigned NOT NULL,
+  `viewed_on` date NOT NULL,
+  `view_count` int unsigned NOT NULL DEFAULT '0',
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `content_views_target_date_unique` (`viewable_type`,`viewable_id`,`viewed_on`),
+  KEY `content_views_viewed_on_index` (`viewed_on`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 -- 2026-11-20 04:57:26

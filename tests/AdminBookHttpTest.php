@@ -18,11 +18,14 @@ use App\Models\Book;
 use App\Models\BookChapter;
 use App\Models\BookStatus;
 use App\Models\BookType;
+use App\Models\ContentView;
 use App\Models\User;
+use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
 use App\Repositories\BookChapterRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\UserRepository;
+use App\Repositories\ViewRepository;
 use App\Services\AuthService;
 use App\Services\BookCoverService;
 use App\Services\BookService;
@@ -34,8 +37,10 @@ use App\Services\MediaMetadataService;
 use App\Services\MediaReferenceService;
 use App\Services\MediaThumbnailService;
 use App\Services\MediaTrashService;
+use App\Services\ViewService;
 use App\Views\FrontView;
 use Illuminate\Database\Capsule\Manager as Capsule;
+use Illuminate\Support\Carbon;
 use Laminas\Diactoros\ServerRequest;
 use Laminas\Diactoros\UploadedFile;
 use League\Route\Http\Exception\ForbiddenException;
@@ -91,6 +96,47 @@ final class AdminBookHttpTest extends TestCase
         $this->removeDirectory($this->projectDir);
         $this->removeDirectory($this->throttleDir);
         $_SESSION = [];
+    }
+
+    public function testListsShowViewCounters(): void
+    {
+        $book = $this->makeBook('views-book', 'Книга с просмотрами', BookStatus::Published);
+        $chapter = $this->makeChapter($book->id, 'views-chapter', 'Глава с просмотрами', 1);
+
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Book,
+            'viewable_id' => (int) $book->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 1234,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Chapter,
+            'viewable_id' => (int) $chapter->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 2345,
+        ]);
+
+        $books = $this->request(
+            'GET',
+            '/admin/books',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request),
+        );
+        $booksBody = (string) $books->getBody();
+
+        self::assertSame(200, $books->getStatusCode());
+        self::assertStringContainsString('Просмотры', $booksBody);
+        self::assertStringContainsString('1 234', $booksBody);
+
+        $chapters = $this->request(
+            'GET',
+            '/admin/books/' . $book->id . '/chapters',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request, ['bookId' => (string) $book->id]),
+        );
+        $chaptersBody = (string) $chapters->getBody();
+
+        self::assertSame(200, $chapters->getStatusCode());
+        self::assertStringContainsString('Просмотры', $chaptersBody);
+        self::assertStringContainsString('2 345', $chaptersBody);
     }
 
     public function testBookAndChapterCrudSanitizesContent(): void
@@ -567,6 +613,7 @@ final class AdminBookHttpTest extends TestCase
                 new BookChapterRepository(),
                 new BookService(new BookRepository(), new BookChapterRepository()),
                 new ContentSanitizer(),
+                new ViewService(new ViewRepository()),
             )
             : new BookController(
                 $authService,
@@ -578,6 +625,7 @@ final class AdminBookHttpTest extends TestCase
                 $this->mediaManagerService(),
                 new MediaReferenceService(new ArticleRepository(), new BookRepository()),
                 new PaginationPresenter(),
+                new ViewService(new ViewRepository()),
             );
 
         $request = new ServerRequest(

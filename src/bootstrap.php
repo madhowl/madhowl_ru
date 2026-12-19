@@ -42,6 +42,7 @@ use App\Repositories\SearchRepository;
 use App\Repositories\SettingsRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
+use App\Repositories\ViewRepository;
 use App\Security\PasswordPolicy;
 use App\Security\RedirectValidator;
 use App\Services\AuthService;
@@ -60,6 +61,7 @@ use App\Services\SearchService;
 use App\Services\SeoService;
 use App\Services\SettingsService;
 use App\Services\UserService;
+use App\Services\ViewService;
 use App\Views\FrontView;
 use Dotenv\Dotenv;
 use Illuminate\Database\Capsule\Manager as Capsule;
@@ -108,6 +110,7 @@ $container->add(PageRepository::class);
 $container->add(SettingsRepository::class);
 $container->add(TagRepository::class);
 $container->add(UserRepository::class);
+$container->add(ViewRepository::class);
 $container->add(PaginationPresenter::class);
 $container->add(PasswordPolicy::class);
 $container->add(RedirectValidator::class);
@@ -143,6 +146,11 @@ $container->add(UserService::class)
         ArticleRepository::class,
         BookRepository::class,
         PasswordPolicy::class,
+    ]);
+
+$container->add(ViewService::class)
+    ->addArguments([
+        ViewRepository::class,
     ]);
 
 $container->add(SeoService::class)
@@ -313,6 +321,7 @@ $container->add(PostController::class)
         TagRepository::class,
         FrontView::class,
         SeoService::class,
+        ViewService::class,
     ]);
 
 $container->add(TagController::class)
@@ -372,6 +381,7 @@ $container->add(AdminDashboardController::class)
         ArticleRepository::class,
         CategoryRepository::class,
         TagRepository::class,
+        ViewService::class,
     ]);
 
 $container->add(AdminArticleController::class)
@@ -388,6 +398,7 @@ $container->add(AdminArticleController::class)
         ContentSanitizer::class,
         SeoService::class,
         RedirectValidator::class,
+        ViewService::class,
     ]);
 
 $container->add(BookController::class)
@@ -399,6 +410,7 @@ $container->add(BookController::class)
         TagRepository::class,
         FrontView::class,
         SeoService::class,
+        ViewService::class,
     ]);
 
 $container->add(AdminBookController::class)
@@ -412,6 +424,7 @@ $container->add(AdminBookController::class)
         MediaManagerService::class,
         MediaReferenceService::class,
         PaginationPresenter::class,
+        ViewService::class,
     ]);
 
 $container->add(AdminBookChapterController::class)
@@ -423,6 +436,7 @@ $container->add(AdminBookChapterController::class)
         BookChapterRepository::class,
         BookService::class,
         ContentSanitizer::class,
+        ViewService::class,
     ]);
 
 $container->add(AdminMediaController::class)

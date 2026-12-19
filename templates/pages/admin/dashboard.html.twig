@@ -38,6 +38,62 @@
     </div>
 </div>
 
+<div class="panel-card mb-4" id="views">
+    <div class="panel-header">
+        <span>Просмотры за 14 дней</span>
+        <span class="panel-header-meta">{{ view_stats.today|number_format(0, ',', ' ') }} сегодня</span>
+    </div>
+    <div class="panel-body">
+        <div class="views-chart" role="img" aria-label="Количество просмотров за последние 14 дней">
+            {% for item in view_stats.daily %}
+                <span class="views-bar" style="--value: {{ (item.count / view_stats.daily_max * 100)|round }}" title="{{ item.label }}: {{ item.count }}"></span>
+            {% endfor %}
+        </div>
+        <div class="chart-axis" aria-hidden="true">
+            <span>{{ view_stats.daily[0].label }}</span>
+            <span>{{ view_stats.daily[(view_stats.daily|length) - 1].label }}</span>
+        </div>
+    </div>
+</div>
+
+<div class="panel-card mb-4">
+    <div class="panel-header">
+        <span>Топ материалов за {{ view_stats.period_days }} дней</span>
+        <span class="panel-header-meta">{{ view_stats.period|number_format(0, ',', ' ') }} просмотров</span>
+    </div>
+    {% if view_stats.top is empty %}
+        <div class="p-4 text-muted-custom">Просмотров пока нет.</div>
+    {% else %}
+        <div class="table-responsive">
+            <table class="table-custom">
+                <thead>
+                <tr>
+                    <th scope="col">Тип</th>
+                    <th scope="col">Материал</th>
+                    <th scope="col">Просмотры</th>
+                    <th scope="col" class="text-end">Действия</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for item in view_stats.top %}
+                    <tr>
+                        <td>{{ item.type_label }}</td>
+                        <td>
+                            <a href="{{ item.url }}" class="post-row-title">{{ item.title }}</a>
+                            <div class="small text-muted-custom">{{ item.subtitle }}</div>
+                        </td>
+                        <td>{{ item.views|number_format(0, ',', ' ') }}</td>
+                        <td class="text-end">
+                            <a href="{{ item.url }}" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ item.title }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</div>
+
 <div class="row g-4">
     <div class="col-lg-8">
         <div class="panel-card h-100">

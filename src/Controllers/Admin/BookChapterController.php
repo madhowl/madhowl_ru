@@ -9,11 +9,13 @@ use App\Core\Flash;
 use App\Models\Book;
 use App\Models\BookChapter;
 use App\Models\BookStatus;
+use App\Models\ViewTarget;
 use App\Repositories\BookChapterRepository;
 use App\Repositories\BookRepository;
 use App\Services\AuthService;
 use App\Services\BookService;
 use App\Services\ContentSanitizer;
+use App\Services\ViewService;
 use App\Views\FrontView;
 use Illuminate\Support\Str;
 use League\Route\Http\Exception\NotFoundException;
@@ -30,6 +32,7 @@ final class BookChapterController extends AbstractAdminController
         private readonly BookChapterRepository $chapterRepository,
         private readonly BookService $bookService,
         private readonly ContentSanitizer $contentSanitizer,
+        private readonly ViewService $viewService,
     ) {
         parent::__construct($authService, $flash, $frontView);
     }
@@ -40,13 +43,18 @@ final class BookChapterController extends AbstractAdminController
         $query = $request->getQueryParams();
         $trashed = ($query['trashed'] ?? null) === '1';
         $chapters = $this->chapterRepository->findAllByBook((int) $book->id, $trashed);
+        $viewCounts = $this->viewService->totalsFor(
+            ViewTarget::Chapter,
+            $chapters->map(static fn(BookChapter $chapter): int => (int) $chapter->id)->all(),
+        );
 
-        $items = $chapters->map(static function (BookChapter $chapter) use ($book, $trashed): array {
+        $items = $chapters->map(static function (BookChapter $chapter) use ($book, $trashed, $viewCounts): array {
             return [
                 'id' => (int) $chapter->id,
                 'title' => (string) $chapter->title,
                 'slug' => (string) $chapter->slug,
                 'sort_order' => (int) $chapter->sort_order,
+                'views' => $viewCounts[(int) $chapter->id] ?? 0,
                 'date' => $trashed
                     ? ($chapter->deleted_at?->format('d.m.Y H:i') ?? '')
                     : ($chapter->updated_at?->format('d.m.Y H:i') ?? ''),
@@ -180,6 +188,7 @@ final class BookChapterController extends AbstractAdminController
         }
 
         $this->chapterRepository->forceDelete($chapter);
+        $this->viewService->forget(ViewTarget::Chapter, (int) $chapter->id);
         $this->flash->add('success', 'Глава удалена окончательно.');
 
         return $this->redirect('/admin/books/' . $book->id . '/chapters?trashed=1');

@@ -10,6 +10,7 @@ use App\Models\ArticleStatus;
 use App\Repositories\ArticleRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
+use App\Services\ViewService;
 use Psr\Http\Message\ResponseInterface;
 
 final class DashboardController extends AbstractAdminController
@@ -21,6 +22,7 @@ final class DashboardController extends AbstractAdminController
         private readonly ArticleRepository $articleRepository,
         private readonly CategoryRepository $categoryRepository,
         private readonly TagRepository $tagRepository,
+        private readonly ViewService $viewService,
     ) {
         parent::__construct($authService, $flash, $frontView);
     }
@@ -29,6 +31,7 @@ final class DashboardController extends AbstractAdminController
     {
         $latest = $this->articleRepository->findLatestForAdmin(6);
         $drafts = $this->articleRepository->findLatestDrafts(4);
+        $viewStats = $this->viewService->dashboardStats();
 
         $posts = $latest->map(static function (Article $article): array {
             $status = $article->status;
@@ -92,10 +95,23 @@ final class DashboardController extends AbstractAdminController
                     'icon' => 'bi-folder2-open',
                     'href' => '/admin/categories',
                 ],
+                [
+                    'label' => 'Всего просмотров',
+                    'value' => $viewStats['total'],
+                    'icon' => 'bi-eye',
+                    'href' => '#views',
+                ],
+                [
+                    'label' => 'Просмотров за 30 дней',
+                    'value' => $viewStats['period'],
+                    'icon' => 'bi-bar-chart',
+                    'href' => '#views',
+                ],
             ],
             'posts' => $posts,
             'drafts' => $draftItems,
             'tags_count' => $this->tagRepository->findAll()->count(),
+            'view_stats' => $viewStats,
         ]);
     }
 }

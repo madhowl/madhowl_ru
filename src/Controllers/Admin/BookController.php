@@ -10,12 +10,14 @@ use App\Core\Pagination\PaginationPresenter;
 use App\Models\Book;
 use App\Models\BookStatus;
 use App\Models\BookType;
+use App\Models\ViewTarget;
 use App\Repositories\BookRepository;
 use App\Services\AuthService;
 use App\Services\BookCoverService;
 use App\Services\BookService;
 use App\Services\MediaManagerService;
 use App\Services\MediaReferenceService;
+use App\Services\ViewService;
 use App\Views\FrontView;
 use DomainException;
 use Illuminate\Support\Carbon;
@@ -37,6 +39,7 @@ final class BookController extends AbstractAdminController
         private readonly MediaManagerService $mediaManagerService,
         private readonly MediaReferenceService $mediaReferenceService,
         private readonly PaginationPresenter $paginationPresenter,
+        private readonly ViewService $viewService,
     ) {
         parent::__construct($authService, $flash, $frontView);
     }
@@ -58,7 +61,12 @@ final class BookController extends AbstractAdminController
             $trashed,
         );
 
-        $books = $page->items->map(static function (Book $book): array {
+        $viewCounts = $this->viewService->totalsFor(
+            ViewTarget::Book,
+            $page->items->map(static fn(Book $book): int => (int) $book->id)->all(),
+        );
+
+        $books = $page->items->map(static function (Book $book) use ($viewCounts): array {
             $status = $book->status;
             $statusValue = $status instanceof BookStatus ? $status->value : (string) $status;
             $type = $book->type instanceof BookType ? $book->type : BookType::Book;
@@ -78,6 +86,7 @@ final class BookController extends AbstractAdminController
                         ? ($book->published_at?->format('d.m.Y H:i') ?? '')
                         : ($book->created_at?->format('d.m.Y') ?? '')),
                 'chapters_count' => (int) ($book->chapters_count ?? 0),
+                'views' => $viewCounts[(int) $book->id] ?? 0,
                 'author' => (string) ($book->author->name ?? ''),
                 'edit_url' => '/admin/books/' . $book->id . '/edit',
                 'chapters_url' => '/admin/books/' . $book->id . '/chapters',
@@ -262,6 +271,7 @@ final class BookController extends AbstractAdminController
         }
 
         $cover = (string) ($book->cover_path ?? '');
+        $this->viewService->forgetBook((int) $book->id);
         $this->bookRepository->forceDelete($book);
         $this->deleteReplacedCover($cover, '');
         $this->flash->add('success', 'Книга удалена окончательно.');
