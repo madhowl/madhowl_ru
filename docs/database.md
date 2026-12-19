@@ -74,7 +74,8 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 ```
 
 Команда создаёт пользователя или обновляет существующего с тем же email. Пароль проверяется
-`App\Security\PasswordPolicy` (12+ символов, буква и цифра); подробности — в [auth.md](auth.md).
+`App\Security\PasswordPolicy` (12+ символов, буква и цифра); подробности — в [auth.md](auth.md). Те же правила
+действуют в веб-формах `/admin/users` и `/admin/profile`.
 
 ## Схема
 
@@ -327,8 +328,13 @@ class User extends Model
     protected $hidden = ['password_hash'];
 
     public function articles(): HasMany;
+    public function books(): HasMany;
 }
 ```
+
+Связи `articles` и `books` используются для подсчёта материалов автора (`withCount()`), причём книги учитываются
+вместе с мягко удалёнными записями (без `SoftDeletingScope`). Удаление пользователя не каскадируется на контент:
+`UserService` запрещает удалять автора со статьями или книгами, а также себя и последнего пользователя.
 
 > **Важно:** колонка пароля называется `password_hash`, а не стандартная `password` Laravel. Встроенную auth-логику без
 > адаптации не подключать.
@@ -465,15 +471,15 @@ $category->delete();
 
 | Репозиторий          | Основные методы                                                                                                                      |
 |----------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `ArticleRepository`  | `findById`, `findPublishedBySlug`, `findLatestPublished`, `findRelatedPublished`, `findPreviousPublished`, `findNextPublished`, `paginatePublished`, `paginatePublishedByCategoryIds`, `countPublished`, `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `delete` |
-| `BookRepository`     | `findById`, `findByIdWithTrashed`, `findByIdWithChapters`, `findPublishedBySlug`, `paginatePublished`, `paginateForAdmin`, `findPublishedForFeed`, `findLatestChaptersForFeed`, `findPublishedForSitemap`, `slugExists`, `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `delete`, `restore`, `forceDelete` |
+| `ArticleRepository`  | `findById`, `findPublishedBySlug`, `findLatestPublished`, `findRelatedPublished`, `findPreviousPublished`, `findNextPublished`, `paginatePublished`, `paginatePublishedByCategoryIds`, `countPublished`, `countByStatus`, `countByAuthor`, `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `delete` |
+| `BookRepository`     | `findById`, `findByIdWithTrashed`, `findByIdWithChapters`, `findPublishedBySlug`, `paginatePublished`, `paginateForAdmin`, `findPublishedForFeed`, `findLatestChaptersForFeed`, `findPublishedForSitemap`, `slugExists`, `countByAuthor` (с корзиной), `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `delete`, `restore`, `forceDelete` |
 | `BookChapterRepository` | `findById`, `findByIdWithTrashed`, `findBySlug`, `findAllByBook` (с корзиной), `findPrevious`, `findNext`, `countActiveByBook`, `maxSortOrder`, `slugExists`, `save`, `delete`, `restore`, `forceDelete` |
 | `SearchRepository`   | `paginatePublished` — единая выдача статей, книг и глав с релевантностью и пагинацией |
 | `CategoryRepository` | `findById`, `findBySlug`, `findByPath`, `findAll`, `getTree`, `findSubtreeById`, `getAncestors`, `findByArticleId`, `save`, `delete` |
 | `PageRepository`     | `findById`, `findBySlug`, `findAll`, `findForFooter`, `slugExists`, `save`, `delete`                                                 |
 | `SettingsRepository` | `all`, `saveMany`                                                                                                                    |
 | `TagRepository`      | `findById`, `findBySlug`, `findAll`, `findByArticleId`, `save`, `delete`                                                             |
-| `UserRepository`     | `findById`, `findByEmail`, `save`, `delete`                                                                                          |
+| `UserRepository`     | `findById`, `findByEmail`, `findAllWithContentCounts`, `countAll`, `emailExists`, `save`, `delete`                                   |
 
 `ArticleRepository::findRelatedPublished(int $articleId, array $categoryIds, int $limit = 3)` выбирает только
 опубликованные статьи (`published()`), исключает текущую и сортирует по `published_at`/`id`. Если у статьи есть

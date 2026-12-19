@@ -16,7 +16,7 @@ Controller ──▶ Service ──▶ Repository ──▶ Eloquent Model ─�
 |------------|--------------------------|-----------------------------------------------------------------------------------------------------------------|
 | Controller | `src/Controllers`        | Приём PSR-7 запроса, извлечение параметров, координация сервисов/репозиториев, формирование `ResponseInterface` |
 | Middleware | `src/Http/Middleware`    | CSRF-проверка и защита `/admin` авторизацией                                                                    |
-| Service    | `src/Services`           | Бизнес-правила, авторизация, иерархия категорий, загрузка обложек и медиатека                                  |
+| Service    | `src/Services`           | Бизнес-правила, авторизация, авторы и профиль, иерархия категорий, загрузка обложек и медиатека                  |
 | Repository | `src/Repositories`       | Запросы к БД через Eloquent, сборка моделей, коллекций и `Page` DTO                                             |
 | Model      | `src/Models`             | Eloquent-модели, отношения, casts, query scopes, вычисляемые аксессоры                                          |
 | View       | `src/Views`, `templates` | Рендеринг Twig-шаблонов в HTML/XML-строку                                                                       |
@@ -134,6 +134,14 @@ graph TD
 | `GET` | `/login`                          | `AuthController::showLogin`           | Форма входа                                                    |
 | `POST`| `/login`                          | `AuthController::login`               | Проверка пароля и создание сессии                              |
 | `POST`| `/admin/logout`                   | `AuthController::logout`              | Выход                                                          |
+| `GET` | `/admin/profile`                  | `Admin\ProfileController::edit`       | Профиль текущего пользователя                                  |
+| `POST`| `/admin/profile`                  | `Admin\ProfileController::update`     | Сохранение профиля и/или смена пароля                          |
+| `GET` | `/admin/users`                    | `Admin\UserController::index`         | Список авторов с количеством материалов                        |
+| `GET` | `/admin/users/create`             | `Admin\UserController::create`        | Форма нового автора                                            |
+| `POST`| `/admin/users`                    | `Admin\UserController::store`         | Создание автора                                                |
+| `GET` | `/admin/users/{id}/edit`          | `Admin\UserController::edit`          | Редактирование автора                                          |
+| `POST`| `/admin/users/{id}`               | `Admin\UserController::update`        | Обновление автора                                              |
+| `POST`| `/admin/users/{id}/delete`        | `Admin\UserController::destroy`       | Удаление автора с проверкой защит                              |
 | `GET` | `/dashboard`                      | `HomeController::dashboardRedirect`   | 301-редирект на `/admin`                                       |
 | `GET` | `/admin`                          | `Admin\DashboardController::index`    | Дашборд                                                        |
 | `GET` | `/admin/articles`                 | `Admin\ArticleController::index`      | Список статей с поиском и фильтрами                            |
