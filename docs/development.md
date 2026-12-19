@@ -2,7 +2,7 @@
 
 ## Требования
 
-- PHP 8.3+ с расширениями `pdo`, `pdo_mysql` (и/или `pdo_sqlite`), `gd`, `fileinfo`, `dom`, `session`.
+- PHP 8.3+ с расширениями `pdo`, `pdo_mysql` (и/или `pdo_sqlite`), `gd`, `fileinfo`, `dom`, `session`, `zip`.
 - Composer 2.
 - MySQL 8 (основная БД) или SQLite (локальная разработка и тесты).
 
@@ -120,6 +120,7 @@ php -S localhost:8000 -t public public/router.php
 | Аудит HTML статей, страниц и глав | `php bin/sanitize-content.php --dry-run`                              |
 | Очистка HTML статей, страниц и глав | `php bin/sanitize-content.php --apply`                              |
 | Очистка корзины медиатеки    | `php bin/cleanup-media-trash.php --dry-run` / без флага — удалить просроченные |
+| Резервная копия               | `php bin/backup.php --output=storage/backups --keep=7`                    |
 | Пересборка автозагрузки      | `composer dump-autoload`                                                  |
 
 ## Соглашения по коду
@@ -349,6 +350,10 @@ composer test
   страница (SEO, контакты, футер, соцсети), 404 и включение страниц в `sitemap.xml`;
 - `SanitizeContentCommandTest` — CLI-очистка HTML статей, статических страниц и глав книги (включая корзину):
   отчёт `--dry-run`, применение `--apply` без изменения `updated_at`, сохранение безопасного контента;
+- `BackupServiceTest` — SQLite-снимок, состав ZIP и manifest, `--db-only`, ротация архивов и валидация `--keep`;
+- `BackupCommandTest` — запуск `bin/backup.php` через `proc_open`: создание архива, `--quiet`, `BACKUP_DIR`,
+  `--keep`, `--help` и ошибки опций;
+- `MySqlDumpServiceTest` — форматирование SQL-литералов и идентификаторов для MySQL;
 - `AuthServiceTest` — вход, выход, блокировка после 5 ошибок;
 - `UserServiceTest` — создание автора с нормализацией email и хешированием пароля, подсчёт материалов с корзиной,
   смена профиля с проверкой текущего пароля, запреты удаления себя/последнего пользователя/автора с материалами;

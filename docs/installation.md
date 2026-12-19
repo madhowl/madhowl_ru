@@ -5,12 +5,12 @@
 
 ## Требования
 
-- PHP 8.3+ с расширениями `pdo`, `pdo_mysql` или `pdo_sqlite`, `dom`, `gd`, `fileinfo`, `mbstring`, `session`, `json`;
-  для поворота JPEG-превью по EXIF рекомендуется `exif` (без него превью фото с телефона могут быть повёрнуты);
+- PHP 8.3+ с расширениями `pdo`, `pdo_mysql` или `pdo_sqlite`, `dom`, `gd`, `fileinfo`, `mbstring`, `session`, `json`,
+  `zip`; для поворота JPEG-превью по EXIF рекомендуется `exif` (без него превью фото с телефона могут быть повёрнуты);
 - Composer 2 или заранее загруженный каталог `vendor/`;
 - MySQL 8 (рекомендуется) или SQLite;
-- права на запись в `storage/`, `storage/cache/`, `storage/trash/`, `public/images/posts/`, `public/uploads/editor/`,
-  `public/uploads/thumbs/` и корень проекта (для создания `.env`);
+- права на запись в `storage/`, `storage/cache/`, `storage/trash/`, `storage/backups/`, `public/images/posts/`,
+  `public/uploads/editor/`, `public/uploads/thumbs/` и корень проекта (для создания `.env`);
 - HTTPS для веб-режима (исключение — `localhost`).
 
 Проверить окружение можно на первом шаге мастера: все пункты должны быть зелёными.
@@ -74,7 +74,8 @@ CLI-режим также требует `storage/install.key` и отказыв
 
 ## Настройка Beget
 
-1. В панели Beget включите PHP 8.3 и нужные расширения (`pdo_mysql`, `dom`, `gd`, `fileinfo`, `mbstring`, `exif`).
+1. В панели Beget включите PHP 8.3 и нужные расширения (`pdo_mysql`, `dom`, `gd`, `fileinfo`, `mbstring`, `zip`,
+   `exif`).
 2. Создайте базу MySQL и пользователя, запишите имя базы, логин и пароль.
 3. Загрузите проект в каталог сайта. Предпочтительный вариант — направить docroot на `public/`.
    Если панель не позволяет изменить docroot, оставьте корень проекта: сработает корневой `.htaccess`.
@@ -99,11 +100,13 @@ chmod 600 .env
 - `https://example.com/login` пускает созданного администратора;
 - `https://example.com/admin` доступен только после входа;
 - `curl -I https://example.com/` содержит CSP и HSTS;
-- каталоги `storage/cache/`, `storage/logs/`, `storage/trash/`, `public/images/posts/`, `public/uploads/editor/`,
-  `public/uploads/thumbs/` доступны на запись;
+- каталоги `storage/cache/`, `storage/logs/`, `storage/trash/`, `storage/backups/`, `public/images/posts/`,
+  `public/uploads/editor/`, `public/uploads/thumbs/` доступны на запись;
 - `APP_DEBUG=false`, `APP_URL` с `https://`;
 - добавьте в cron очистку корзины медиатеки, например раз в сутки:
-  `php /путь/к/сайту/bin/cleanup-media-trash.php`.
+  `php /путь/к/сайту/bin/cleanup-media-trash.php`;
+- настройте cron резервного копирования (архивы и восстановление — в [backup.md](backup.md)), например раз в
+  сутки: `php /путь/к/сайту/bin/backup.php --quiet`.
 
 Полный чек-лист безопасности — в [security.md](security.md).
 
