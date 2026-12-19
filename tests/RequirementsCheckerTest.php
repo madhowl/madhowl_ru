@@ -64,6 +64,14 @@ final class RequirementsCheckerTest extends TestCase
         self::assertFalse($item['ok']);
     }
 
+    public function testCheckIncludesZipExtensionForBackups(): void
+    {
+        $item = $this->findItem((new RequirementsChecker())->check($this->basePath), 'ZIP');
+
+        self::assertTrue($item['ok']);
+        self::assertStringContainsString('резервных копий', $item['hint']);
+    }
+
     public function testWritableProjectPathsPassCheck(): void
     {
         $this->createProjectStructure();
