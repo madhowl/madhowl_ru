@@ -28,7 +28,8 @@
     "ext-session": "*",
     "illuminate/database": "^12.0",
     "symfony/html-sanitizer": "^7.4",
-    "ext-dom": "*"
+    "ext-dom": "*",
+    "ext-zip": "*"
   },
   "require-dev": {
     "friendsofphp/php-cs-fixer": "^3.95",
