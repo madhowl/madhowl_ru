@@ -16,7 +16,7 @@ Controller ──▶ Service ──▶ Repository ──▶ Eloquent Model ─�
 |------------|--------------------------|-----------------------------------------------------------------------------------------------------------------|
 | Controller | `src/Controllers`        | Приём PSR-7 запроса, извлечение параметров, координация сервисов/репозиториев, формирование `ResponseInterface` |
 | Middleware | `src/Http/Middleware`    | CSRF-проверка и защита `/admin` авторизацией                                                                    |
-| Service    | `src/Services`           | Бизнес-правила, авторизация, авторы и профиль, иерархия категорий, загрузка обложек и медиатека                  |
+| Service    | `src/Services`           | Бизнес-правила, авторизация, авторы и профиль, иерархия категорий, загрузка обложек, медиатека и учёт просмотров |
 | Repository | `src/Repositories`       | Запросы к БД через Eloquent, сборка моделей, коллекций и `Page` DTO                                             |
 | Model      | `src/Models`             | Eloquent-модели, отношения, casts, query scopes, вычисляемые аксессоры                                          |
 | View       | `src/Views`, `templates` | Рендеринг Twig-шаблонов в HTML/XML-строку                                                                       |
@@ -57,6 +57,9 @@ graph TD
     S --> MR[MediaReferenceService]
     S --> CS[ContentSanitizer]
     S --> LT[LoginThrottle]
+    S --> VS[ViewService]
+    VS --> VR[ViewRepository]
+    VR --> M
     MM --> CI
     MM --> IO[ImageOptimizationService]
     MM --> MT
