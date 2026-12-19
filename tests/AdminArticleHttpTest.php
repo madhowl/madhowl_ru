@@ -16,11 +16,14 @@ use App\Http\Middleware\CsrfMiddleware;
 use App\Models\Article;
 use App\Models\ArticleStatus;
 use App\Models\Category;
+use App\Models\ContentView;
 use App\Models\User;
+use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
+use App\Repositories\ViewRepository;
 use App\Security\RedirectValidator;
 use App\Services\AuthService;
 use App\Services\CategoryService;
@@ -32,6 +35,7 @@ use App\Services\MediaMetadataService;
 use App\Services\MediaThumbnailService;
 use App\Services\MediaTrashService;
 use App\Services\SeoService;
+use App\Services\ViewService;
 use App\Views\FrontView;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Support\Carbon;
@@ -133,6 +137,25 @@ final class AdminArticleHttpTest extends TestCase
         $loaded = Article::query()->find($article->id);
         self::assertSame(ArticleStatus::Draft, $loaded?->status);
         self::assertNull(Article::query()->where('slug', 'draft-preview')->where('status', ArticleStatus::Published->value)->first());
+    }
+
+    public function testIndexShowsViewCounters(): void
+    {
+        $article = $this->article('views', 'Статья с просмотрами', ArticleStatus::Published, Carbon::now()->subDay());
+
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $article->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 1234,
+        ]);
+
+        $response = $this->request('GET', '/admin/articles', static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request));
+        $body = (string) $response->getBody();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('Просмотры', $body);
+        self::assertStringContainsString('1 234', $body);
     }
 
     public function testPublishAndUnpublishChangeStatusAndRedirectBack(): void
@@ -253,7 +276,8 @@ final class AdminArticleHttpTest extends TestCase
                 'url' => 'https://example.com',
                 'assets_base' => '',
             ]),
-            new RedirectValidator()
+            new RedirectValidator(),
+            new ViewService(new ViewRepository()),
         );
 
         $request = new ServerRequest(
