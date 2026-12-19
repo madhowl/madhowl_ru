@@ -1855,6 +1855,29 @@ a.category-badge:hover {
     border-top: 1px solid var(--admin-sidebar-line);
 }
 
+.admin-user-profile {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex: 1;
+    min-width: 0;
+    padding: 0.25rem;
+    border-radius: 10px;
+    color: inherit;
+    text-decoration: none;
+    transition: background-color 0.2s ease;
+}
+
+.admin-user-profile:hover {
+    background-color: var(--admin-sidebar-hover);
+    color: var(--admin-sidebar-text);
+}
+
+.admin-user-profile:focus-visible {
+    outline: 2px solid var(--admin-sidebar-accent);
+    outline-offset: 2px;
+}
+
 .admin-user img {
     width: 38px;
     height: 38px;
@@ -2702,6 +2725,13 @@ select.form-control-custom[size] {
         align-items: center;
         gap: 0.5rem;
         padding-top: 0.75rem;
+    }
+
+    [data-admin-sidebar="collapsed"] .admin-user-profile {
+        flex-direction: column;
+        justify-content: center;
+        width: 100%;
+        padding: 0;
     }
 
     [data-admin-sidebar="collapsed"] .admin-user img {

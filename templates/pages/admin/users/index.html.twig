@@ -1,0 +1,61 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — Авторы{% endblock %}
+{% block description %}Управление авторами и пользователями админки {{ site.name }}.{% endblock %}
+
+{% block content %}
+<div class="panel-card">
+    <div class="panel-header">
+        <span>Все авторы</span>
+        <a href="/admin/users/create" class="btn-custom"><i class="bi bi-plus-lg" aria-hidden="true"></i> Новый автор</a>
+    </div>
+
+    {% if authors is empty %}
+        <div class="p-4 text-muted-custom">Пользователей пока нет.</div>
+    {% else %}
+        <div class="table-responsive">
+            <table class="table-custom">
+                <thead>
+                <tr>
+                    <th scope="col">Автор</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Статей</th>
+                    <th scope="col">Книг</th>
+                    <th scope="col">Создан</th>
+                    <th scope="col" class="text-end">Действия</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for author in authors %}
+                    <tr>
+                        <td>
+                            {{ author.user.name }}
+                            {% if author.user.id == current_user_id %}
+                                <span class="badge-custom secondary">Это вы</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ author.user.email }}</td>
+                        <td>{{ author.articles_count }}</td>
+                        <td>{{ author.books_count }}</td>
+                        <td>{{ author.user.created_at ? author.user.created_at|date('d.m.Y') : '—' }}</td>
+                        <td class="text-end">
+                            <div class="row-actions">
+                                <a href="/admin/users/{{ author.user.id }}/edit" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ author.user.name }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                {% if author.can_delete %}
+                                    <form action="/admin/users/{{ author.user.id }}/delete" method="post" class="d-inline m-0" data-confirm="Удалить автора «{{ author.user.name }}»?">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn danger" title="Удалить" aria-label="Удалить «{{ author.user.name }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                    </form>
+                                {% else %}
+                                    <button type="button" class="icon-btn" disabled title="{{ author.delete_reason }}" aria-label="{{ author.delete_reason }}"><i class="bi bi-lock" aria-hidden="true"></i></button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
