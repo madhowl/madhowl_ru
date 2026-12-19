@@ -1,0 +1,182 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests;
+
+use App\Core\Schema;
+use App\Models\Article;
+use App\Models\ArticleStatus;
+use App\Models\Book;
+use App\Models\BookChapter;
+use App\Models\BookStatus;
+use App\Models\BookType;
+use App\Models\ContentView;
+use App\Models\User;
+use App\Models\ViewTarget;
+use App\Repositories\ViewRepository;
+use App\Services\ViewService;
+use Illuminate\Database\Capsule\Manager as Capsule;
+use Illuminate\Support\Carbon;
+use Laminas\Diactoros\ServerRequest;
+use PHPUnit\Framework\TestCase;
+
+final class ViewServiceTest extends TestCase
+{
+    private ViewService $views;
+    private ViewRepository $repository;
+    private User $author;
+    private Article $article;
+    private Book $book;
+    private BookChapter $chapter;
+
+    protected function setUp(): void
+    {
+        $capsule = new Capsule();
+        $capsule->addConnection([
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'prefix' => '',
+            'foreign_key_constraints' => true,
+        ]);
+        $capsule->setAsGlobal();
+        $capsule->bootEloquent();
+
+        Schema::create($capsule, true);
+        $_SESSION = [];
+
+        $this->repository = new ViewRepository();
+        $this->views = new ViewService($this->repository);
+
+        $this->author = User::query()->create([
+            'name' => 'Автор',
+            'email' => 'author@example.com',
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+        ]);
+
+        $this->article = Article::query()->create([
+            'author_id' => $this->author->id,
+            'title' => 'Статья',
+            'slug' => 'article',
+            'content' => '<p>Текст</p>',
+            'status' => ArticleStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+
+        $this->book = Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $this->author->id,
+            'title' => 'Книга',
+            'slug' => 'book',
+            'status' => BookStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+
+        $this->chapter = BookChapter::query()->create([
+            'book_id' => $this->book->id,
+            'title' => 'Глава',
+            'slug' => 'chapter',
+            'content' => '<p>Текст главы</p>',
+            'sort_order' => 1,
+        ]);
+    }
+
+    public function testTrackCountsOncePerSessionAndIgnoresBotsAndPrefetch(): void
+    {
+        $request = $this->request();
+
+        $this->views->track($request, ViewTarget::Article, (int) $this->article->id);
+        $this->views->track($request, ViewTarget::Article, (int) $this->article->id);
+
+        self::assertSame(1, $this->repository->totalsFor(ViewTarget::Article, [(int) $this->article->id])[(int) $this->article->id] ?? 0);
+
+        $this->views->track(
+            $this->request('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'),
+            ViewTarget::Article,
+            (int) $this->article->id,
+        );
+        $this->views->track(
+            $this->request(headers: ['Sec-Purpose' => 'prefetch']),
+            ViewTarget::Article,
+            (int) $this->article->id,
+        );
+        $this->views->track(
+            $this->request(''),
+            ViewTarget::Article,
+            (int) $this->article->id,
+        );
+        $this->views->track(
+            new ServerRequest(method: 'POST', uri: '/post/article', headers: ['User-Agent' => 'Mozilla/5.0']),
+            ViewTarget::Article,
+            (int) $this->article->id,
+        );
+
+        self::assertSame(1, $this->repository->totalsFor(ViewTarget::Article, [(int) $this->article->id])[(int) $this->article->id] ?? 0);
+
+        $_SESSION = [];
+        $this->views->track($request, ViewTarget::Article, (int) $this->article->id);
+
+        self::assertSame(2, $this->repository->totalsFor(ViewTarget::Article, [(int) $this->article->id])[(int) $this->article->id] ?? 0);
+    }
+
+    public function testTrackCountsBooksAndChaptersSeparately(): void
+    {
+        $request = $this->request();
+
+        $this->views->track($request, ViewTarget::Book, (int) $this->book->id);
+        $this->views->track($request, ViewTarget::Chapter, (int) $this->chapter->id);
+
+        self::assertSame([(int) $this->book->id => 1], $this->views->totalsFor(ViewTarget::Book, [(int) $this->book->id]));
+        self::assertSame([(int) $this->chapter->id => 1], $this->views->totalsFor(ViewTarget::Chapter, [(int) $this->chapter->id]));
+    }
+
+    public function testDashboardAggregatesTotalsChartAndTopContent(): void
+    {
+        $this->views->track($this->request(), ViewTarget::Article, (int) $this->article->id);
+        $this->views->track($this->request(), ViewTarget::Book, (int) $this->book->id);
+        $this->views->track($this->request(), ViewTarget::Chapter, (int) $this->chapter->id);
+
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $this->article->id,
+            'viewed_on' => Carbon::now()->subDays(2)->toDateString(),
+            'view_count' => 5,
+        ]);
+
+        $stats = $this->views->dashboardStats(30, 14, 10);
+
+        self::assertSame(8, $stats['total']);
+        self::assertSame(8, $stats['period']);
+        self::assertCount(14, $stats['daily']);
+        self::assertSame(8, array_sum(array_column($stats['daily'], 'count')));
+        self::assertSame(3, count($stats['top']));
+        self::assertSame('Статья', $stats['top'][0]['title']);
+        self::assertSame(6, $stats['top'][0]['views']);
+        self::assertSame('/admin/articles/' . $this->article->id . '/edit', $stats['top'][0]['url']);
+        self::assertSame('Глава', $stats['top'][2]['title']);
+        self::assertSame('Книга', $stats['top'][2]['subtitle']);
+    }
+
+    public function testForgetRemovesBookAndChapterCounters(): void
+    {
+        $this->views->track($this->request(), ViewTarget::Book, (int) $this->book->id);
+        $this->views->track($this->request(), ViewTarget::Chapter, (int) $this->chapter->id);
+
+        $this->views->forgetBook((int) $this->book->id);
+
+        self::assertSame([], $this->views->totalsFor(ViewTarget::Book, [(int) $this->book->id]));
+        self::assertSame([], $this->views->totalsFor(ViewTarget::Chapter, [(int) $this->chapter->id]));
+    }
+
+    /**
+     * @param array<string, string> $headers
+     */
+    private function request(string $userAgent = 'Mozilla/5.0', array $headers = []): ServerRequest
+    {
+        return new ServerRequest(
+            method: 'GET',
+            uri: '/post/article',
+            headers: ['User-Agent' => $userAgent] + $headers,
+        );
+    }
+}

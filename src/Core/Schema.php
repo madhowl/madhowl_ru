@@ -16,6 +16,7 @@ final class Schema
         'book_chapters',
         'books',
         'categories',
+        'content_views',
         'pages',
         'settings',
         'tags',
@@ -211,6 +212,23 @@ final class Schema
                 $table->string('name')->unique();
                 $table->text('value')->nullable();
                 $table->timestamps();
+            });
+        }
+
+        if (!$schema->hasTable('content_views')) {
+            $schema->create('content_views', static function (Blueprint $table): void {
+                $table->id();
+                $table->string('viewable_type', 20);
+                $table->unsignedBigInteger('viewable_id');
+                $table->date('viewed_on');
+                $table->unsignedInteger('view_count')->default(0);
+                $table->timestamps();
+
+                $table->unique(
+                    ['viewable_type', 'viewable_id', 'viewed_on'],
+                    'content_views_target_date_unique',
+                );
+                $table->index('viewed_on', 'content_views_viewed_on_index');
             });
         }
     }
