@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
 use App\Services\SeoService;
+use App\Services\ViewService;
 use App\Views\FrontView;
 use League\Route\Http\Exception\NotFoundException;
 use Psr\Http\Message\ResponseInterface;
@@ -21,6 +23,7 @@ final class PostController extends AbstractFrontController
         TagRepository $tagRepository,
         FrontView $frontView,
         SeoService $seoService,
+        private readonly ViewService $viewService,
     ) {
         parent::__construct($categoryService, $tagRepository, $frontView, $seoService);
     }
@@ -41,6 +44,7 @@ final class PostController extends AbstractFrontController
             throw new NotFoundException('Статья не найдена.');
         }
 
+        $this->viewService->track($request, ViewTarget::Article, (int) $article->id);
         $this->categoryService->attachCategoryDataToArticles([$article]);
 
         $categoryIds = $article->categories

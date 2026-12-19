@@ -9,6 +9,7 @@ use App\Core\Flash;
 use App\Core\Pagination\PaginationPresenter;
 use App\Models\Article;
 use App\Models\ArticleStatus;
+use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
 use App\Repositories\TagRepository;
 use App\Security\RedirectValidator;
@@ -18,6 +19,7 @@ use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
 use App\Services\SeoService;
+use App\Services\ViewService;
 use App\Views\FrontView;
 use DomainException;
 use Illuminate\Support\Carbon;
@@ -42,6 +44,7 @@ final class ArticleController extends AbstractAdminController
         private readonly ContentSanitizer $contentSanitizer,
         private readonly SeoService $seoService,
         private readonly RedirectValidator $redirectValidator,
+        private readonly ViewService $viewService,
     ) {
         parent::__construct($authService, $flash, $frontView);
     }
@@ -67,7 +70,12 @@ final class ArticleController extends AbstractAdminController
             $scheduled
         );
 
-        $posts = $page->items->map(static function (Article $article): array {
+        $viewCounts = $this->viewService->totalsFor(
+            ViewTarget::Article,
+            $page->items->map(static fn(Article $article): int => (int) $article->id)->all(),
+        );
+
+        $posts = $page->items->map(static function (Article $article) use ($viewCounts): array {
             $status = $article->status;
             $statusValue = $status instanceof ArticleStatus ? $status->value : (string) $status;
             $scheduled = $article->isScheduled();
@@ -78,6 +86,7 @@ final class ArticleController extends AbstractAdminController
                 'id' => (int) $article->id,
                 'title' => (string) $article->title,
                 'slug' => (string) $article->slug,
+                'views' => $viewCounts[(int) $article->id] ?? 0,
                 'status' => $scheduled ? 'scheduled' : $statusValue,
                 'date' => $scheduled
                     ? ($article->published_at?->format('d.m.Y') ?? '')
@@ -276,6 +285,7 @@ final class ArticleController extends AbstractAdminController
         $article = $this->findArticle((int) ($args['id'] ?? 0));
         $cover = (string) ($article->cover_path ?? '');
         $this->articleRepository->delete($article);
+        $this->viewService->forget(ViewTarget::Article, (int) $article->id);
         $this->deleteReplacedCover($cover, '');
 
         $this->flash->add('success', 'Статья удалена.');

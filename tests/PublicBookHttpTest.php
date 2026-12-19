@@ -24,8 +24,10 @@ use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\PageRepository;
 use App\Repositories\TagRepository;
+use App\Repositories\ViewRepository;
 use App\Services\CategoryService;
 use App\Services\SeoService;
+use App\Services\ViewService;
 use App\Views\FrontView;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Support\Carbon;
@@ -276,6 +278,7 @@ final class PublicBookHttpTest extends TestCase
             new TagRepository(),
             $this->frontView(),
             new SeoService($this->siteConfig),
+            new ViewService(new ViewRepository()),
         );
     }
 

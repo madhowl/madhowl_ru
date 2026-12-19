@@ -7,11 +7,13 @@ namespace App\Controllers;
 use App\Core\Pagination\PaginationPresenter;
 use App\Models\Book;
 use App\Models\BookType;
+use App\Models\ViewTarget;
 use App\Repositories\BookChapterRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\TagRepository;
 use App\Services\CategoryService;
 use App\Services\SeoService;
+use App\Services\ViewService;
 use App\Views\FrontView;
 use League\Route\Http\Exception\NotFoundException;
 use Psr\Http\Message\ResponseInterface;
@@ -27,6 +29,7 @@ final class BookController extends AbstractFrontController
         TagRepository $tagRepository,
         FrontView $frontView,
         SeoService $seoService,
+        private readonly ViewService $viewService,
     ) {
         parent::__construct($categoryService, $tagRepository, $frontView, $seoService);
     }
@@ -89,6 +92,7 @@ final class BookController extends AbstractFrontController
     public function show(ServerRequestInterface $request, array $args): ResponseInterface
     {
         $book = $this->findPublishedBook((string) ($args['slug'] ?? ''));
+        $this->viewService->track($request, ViewTarget::Book, (int) $book->id);
         $chapters = $book->chapters;
 
         $breadcrumbs = [
@@ -127,6 +131,7 @@ final class BookController extends AbstractFrontController
             throw new NotFoundException('Глава не найдена.');
         }
 
+        $this->viewService->track($request, ViewTarget::Chapter, (int) $chapter->id);
         $chapters = $book->chapters;
         $previousChapter = $this->chapterRepository->findPrevious($chapter);
         $nextChapter = $this->chapterRepository->findNext($chapter);
