@@ -9,8 +9,10 @@ use App\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Controllers\Admin\MediaController as AdminMediaController;
 use App\Controllers\Admin\PageController as AdminPageController;
+use App\Controllers\Admin\ProfileController as AdminProfileController;
 use App\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Controllers\Admin\TagController as AdminTagController;
+use App\Controllers\Admin\UserController as AdminUserController;
 use App\Controllers\AuthController;
 use App\Controllers\BlogController;
 use App\Controllers\BookController;
@@ -40,6 +42,7 @@ use App\Repositories\SearchRepository;
 use App\Repositories\SettingsRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
+use App\Security\PasswordPolicy;
 use App\Security\RedirectValidator;
 use App\Services\AuthService;
 use App\Services\BookCoverService;
@@ -56,6 +59,7 @@ use App\Services\MediaTrashService;
 use App\Services\SearchService;
 use App\Services\SeoService;
 use App\Services\SettingsService;
+use App\Services\UserService;
 use App\Views\FrontView;
 use Dotenv\Dotenv;
 use Illuminate\Database\Capsule\Manager as Capsule;
@@ -105,6 +109,7 @@ $container->add(SettingsRepository::class);
 $container->add(TagRepository::class);
 $container->add(UserRepository::class);
 $container->add(PaginationPresenter::class);
+$container->add(PasswordPolicy::class);
 $container->add(RedirectValidator::class);
 
 $container->addShared(AuthService::class)
@@ -131,6 +136,14 @@ $container->add(SettingsService::class)
 
 $container->add(SearchService::class);
 $container->add(SearchRepository::class);
+
+$container->add(UserService::class)
+    ->addArguments([
+        UserRepository::class,
+        ArticleRepository::class,
+        BookRepository::class,
+        PasswordPolicy::class,
+    ]);
 
 $container->add(SeoService::class)
     ->addArgument(SettingsService::class);
@@ -455,6 +468,22 @@ $container->add(AdminSettingsController::class)
         SettingsService::class,
     ]);
 
+$container->add(AdminProfileController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        UserService::class,
+    ]);
+
+$container->add(AdminUserController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        UserService::class,
+    ]);
+
 $strategy = new ApplicationStrategy();
 $strategy->setContainer($container);
 $router = new Router();
@@ -484,6 +513,16 @@ $router->post('/login', [AuthController::class, 'login']);
 $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/', [AdminDashboardController::class, 'index']);
     $group->post('/logout', [AuthController::class, 'logout']);
+
+    $group->get('/profile', [AdminProfileController::class, 'edit']);
+    $group->post('/profile', [AdminProfileController::class, 'update']);
+
+    $group->get('/users', [AdminUserController::class, 'index']);
+    $group->get('/users/create', [AdminUserController::class, 'create']);
+    $group->post('/users', [AdminUserController::class, 'store']);
+    $group->get('/users/{id:\d+}/edit', [AdminUserController::class, 'edit']);
+    $group->post('/users/{id:\d+}', [AdminUserController::class, 'update']);
+    $group->post('/users/{id:\d+}/delete', [AdminUserController::class, 'destroy']);
 
     $group->get('/articles', [AdminArticleController::class, 'index']);
     $group->get('/articles/create', [AdminArticleController::class, 'create']);

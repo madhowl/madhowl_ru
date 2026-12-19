@@ -154,6 +154,13 @@ final class BookRepository
             ->get();
     }
 
+    public function countByAuthor(int $authorId): int
+    {
+        return Book::withTrashed()
+            ->where('author_id', $authorId)
+            ->count();
+    }
+
     public function countByCoverPath(string $coverPath): int
     {
         return Book::withTrashed()

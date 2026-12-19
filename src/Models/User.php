@@ -17,6 +17,9 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, Article> $articles
+ * @property-read Collection<int, Book> $books
+ * @property-read int|null $articles_count
+ * @property-read int|null $books_count
  */
 class User extends Model
 {
@@ -33,5 +36,10 @@ class User extends Model
     public function articles(): HasMany
     {
         return $this->hasMany(Article::class, 'author_id');
+    }
+
+    public function books(): HasMany
+    {
+        return $this->hasMany(Book::class, 'author_id');
     }
 }

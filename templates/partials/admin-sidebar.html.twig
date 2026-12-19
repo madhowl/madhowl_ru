@@ -19,11 +19,13 @@
         {% endfor %}
     </ul>
     <div class="admin-user">
-        <img src="{{ assets_base }}/{{ admin_user.avatar }}" alt="">
-        <div class="admin-user-info">
-            <div class="fw-bold small">{{ admin_user.name }}</div>
-            <div class="small admin-user-role">{{ admin_user.role }}</div>
-        </div>
+        <a href="/admin/profile" class="admin-user-profile" title="Профиль">
+            <img src="{{ assets_base }}/{{ admin_user.avatar }}" alt="">
+            <div class="admin-user-info">
+                <div class="fw-bold small">{{ admin_user.name }}</div>
+                <div class="small admin-user-role">{{ admin_user.role }}</div>
+            </div>
+        </a>
         <form action="/admin/logout" method="post" class="m-0">
             <input type="hidden" name="_token" value="{{ csrf_token }}">
             <button type="submit" class="admin-logout" title="Выйти" aria-label="Выйти">

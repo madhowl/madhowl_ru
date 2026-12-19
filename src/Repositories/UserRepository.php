@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Repositories;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 final class UserRepository
 {
@@ -15,7 +18,39 @@ final class UserRepository
 
     public function findByEmail(string $email): ?User
     {
-        return User::query()->where('email', $email)->first();
+        return User::query()
+            ->where('email', strtolower(trim($email)))
+            ->first();
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function findAllWithContentCounts(): Collection
+    {
+        return User::query()
+            ->withCount('articles')
+            ->withCount(['books' => static function (Builder $query): void {
+                $query->withoutGlobalScope(SoftDeletingScope::class);
+            }])
+            ->orderBy('id')
+            ->get();
+    }
+
+    public function countAll(): int
+    {
+        return User::query()->count();
+    }
+
+    public function emailExists(string $email, ?int $exceptId = null): bool
+    {
+        $query = User::query()->where('email', strtolower(trim($email)));
+
+        if ($exceptId !== null) {
+            $query->where('id', '!=', $exceptId);
+        }
+
+        return $query->exists();
     }
 
     public function save(User $user): void

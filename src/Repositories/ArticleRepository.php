@@ -50,6 +50,13 @@ final class ArticleRepository
             ->count();
     }
 
+    public function countByAuthor(int $authorId): int
+    {
+        return Article::query()
+            ->where('author_id', $authorId)
+            ->count();
+    }
+
     public function countByCoverPath(string $coverPath): int
     {
         return Article::query()
