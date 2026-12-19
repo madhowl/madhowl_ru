@@ -30,6 +30,7 @@ final class RequirementsChecker
                     'Установите pdo_mysql или pdo_sqlite.',
                 ),
                 $this->item('DOM', extension_loaded('dom'), 'Нужен санитайзеру HTML.'),
+                $this->item('ZIP', extension_loaded('zip'), 'Нужен для архивирования резервных копий.'),
                 $this->item('GD', extension_loaded('gd'), 'Нужен для обработки обложек.'),
                 $this->item('fileinfo', extension_loaded('fileinfo'), 'Нужен для проверки MIME загружаемых файлов.'),
                 $this->item('mbstring', extension_loaded('mbstring'), 'Нужен для работы с UTF-8.'),

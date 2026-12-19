@@ -366,6 +366,13 @@ $container->add(MediaReferenceService::class)
   `withTrashed()`.
 - `SearchService` — универсальный сниппет результата поиска для `Article|Book|BookChapter|string`:
   `before`/`match`/`after`, подсветка без `|raw`, обрезка по границе слова.
+- `BackupService` — CLI-архивация в ZIP: снимок SQLite через `VACUUM INTO` или MySQL-дамп через
+  `MySqlDumpService` под именем `database.sqlite`/`database.sql`, файлы `public/images`, `public/uploads`,
+  `storage/media-meta` в `files/...`, `manifest.json`, атомарная запись `.part` и ротация `backup-*.zip` по
+  `--keep`.
+- `MySqlDumpService` — дамп MySQL на чистом PDO: список базовых таблиц через `SHOW FULL TABLES`,
+  `SHOW CREATE TABLE`, пакетные `INSERT` до 100 строк, экранирование литералов и отключение проверки внешних
+  ключей на время импорта.
 
 ## Каталог `src/Controllers`
 

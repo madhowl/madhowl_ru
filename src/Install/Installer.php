@@ -165,6 +165,7 @@ final class Installer
             '/storage/cache/twig',
             '/storage/cache/throttle',
             '/storage/logs',
+            '/storage/backups',
             '/public/images/posts',
             '/public/uploads/editor',
         ];
