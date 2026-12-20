@@ -87,8 +87,26 @@ final class TagController extends AbstractAdminController
     public function destroy(ServerRequestInterface $request, array $args): ResponseInterface
     {
         $tag = $this->findTag((int) ($args['id'] ?? 0));
+        $articleCount = $this->tagRepository->countLinkedArticles($tag);
+
+        if ($articleCount > 0 && ($this->body($request)['confirm_detach'] ?? null) !== '1') {
+            $this->flash->add('warning', sprintf(
+                'Будет отвязано %d %s. Подтвердите удаление тега «%s».',
+                $articleCount,
+                $this->pluralize($articleCount, 'статья', 'статьи', 'статей'),
+                (string) $tag->name,
+            ));
+
+            return $this->redirect('/admin/tags');
+        }
+
         $this->tagRepository->delete($tag);
-        $this->flash->add('success', 'Тег удалён.');
+        $this->flash->add(
+            'success',
+            $articleCount > 0
+                ? sprintf('Тег удалён. Отвязано статей: %d.', $articleCount)
+                : 'Тег удалён.',
+        );
 
         return $this->redirect('/admin/tags');
     }
