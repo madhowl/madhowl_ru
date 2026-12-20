@@ -162,6 +162,7 @@ graph TD
 | `GET` | `/admin/books/create`             | `Admin\BookController::create`        | Форма новой книги                                              |
 | `POST`| `/admin/books`                    | `Admin\BookController::store`         | Создание книги                                                 |
 | `GET` | `/admin/books/{id}/edit`          | `Admin\BookController::edit`          | Редактирование книги                                           |
+| `GET` | `/admin/books/{id}/preview`       | `Admin\BookController::preview`       | Предпросмотр книги в публичном шаблоне (только для админки)    |
 | `POST`| `/admin/books/{id}`               | `Admin\BookController::update`        | Обновление книги                                               |
 | `POST`| `/admin/books/{id}/publish`       | `Admin\BookController::publish`       | Публикация книги (нужны главы)                                 |
 | `POST`| `/admin/books/{id}/unpublish`     | `Admin\BookController::unpublish`     | Снятие книги с публикации                                      |
@@ -172,6 +173,7 @@ graph TD
 | `GET` | `/admin/books/{bookId}/chapters/create` | `Admin\BookChapterController::create` | Форма новой главы                                         |
 | `POST`| `/admin/books/{bookId}/chapters`  | `Admin\BookChapterController::store`  | Создание главы                                                 |
 | `GET` | `/admin/books/{bookId}/chapters/{id}/edit` | `Admin\BookChapterController::edit` | Редактирование главы                                    |
+| `GET` | `/admin/books/{bookId}/chapters/{id}/preview` | `Admin\BookChapterController::preview` | Предпросмотр главы в публичном шаблоне (только для админки) |
 | `POST`| `/admin/books/{bookId}/chapters/{id}` | `Admin\BookChapterController::update` | Обновление главы                                          |
 | `POST`| `/admin/books/{bookId}/chapters/{id}/delete` | `Admin\BookChapterController::destroy` | Мягкое удаление главы                                 |
 | `POST`| `/admin/books/{bookId}/chapters/{id}/restore` | `Admin\BookChapterController::restore` | Восстановление главы                                   |
@@ -412,9 +414,11 @@ $container->add(MediaReferenceService::class)
   `published`, `scheduled` и `trashed`, а `publishNow()`/`unpublish()` меняют статус.
 - `Admin\BookController` — CRUD книг и учебников, фильтры по типу/статусу/корзине, публикация/снятие с
   публикации (через `BookService`), загрузка/выбор обложки через `BookCoverService` и медиатеку, мягкое удаление,
-  восстановление с проверкой конфликта `slug` и окончательное удаление с очисткой неиспользуемой обложки.
+  восстановление с проверкой конфликта `slug` и окончательное удаление с очисткой неиспользуемой обложки;
+  предпросмотр книги в публичном шаблоне (`noindex,nofollow`, без записи просмотра).
 - `Admin\BookChapterController` — CRUD глав книги с TinyMCE и `ContentSanitizer`, сортировка, защита последней
-  главы опубликованной книги, корзина глав с восстановлением и окончательным удалением.
+  главы опубликованной книги, корзина глав с восстановлением и окончательным удалением, предпросмотр главы в
+  публичном шаблоне без записи просмотра.
 - `Admin\MediaController` — страница медиатеки (`index`) и JSON-API (`items` с пагинацией/поиском/usage,
   `upload`, `deleteFile`, `bulkDelete`/`bulkMove` с лимитами 100/50 и отчётами, `trash`, `trashThumbnail`,
   `restoreTrash`, `deleteTrash`, `emptyTrash`, `renameFile`, `moveFile`, операции с папками) для страницы и

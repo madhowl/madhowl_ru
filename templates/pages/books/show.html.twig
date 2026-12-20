@@ -2,9 +2,16 @@
 
 {% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
 {% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
+{% block robots %}{% if preview|default(false) %}<meta name="robots" content="noindex,nofollow">{% endif %}{% endblock %}
 
 {% block content %}
     <main class="container my-5">
+        {% if preview|default(false) %}
+            <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2" role="status">
+                <span><i class="bi bi-eye" aria-hidden="true"></i> Предпросмотр книги. На сайте она пока не опубликована.</span>
+                <a href="/admin/books/{{ book.id }}/edit" class="btn-outline-custom">Вернуться к редактированию</a>
+            </div>
+        {% endif %}
         {% include 'partials/breadcrumbs.html.twig' with {
             items: breadcrumbs
         } only %}
@@ -41,7 +48,7 @@
                                 {% endif %}
                                 {% if first_chapter %}
                                     <div class="mt-4">
-                                        <a href="/books/{{ book.slug }}/chapters/{{ first_chapter.slug }}" class="btn-details">
+                                        <a href="{% if preview|default(false) %}/admin/books/{{ book.id }}/chapters/{{ first_chapter.id }}/preview{% else %}/books/{{ book.slug }}/chapters/{{ first_chapter.slug }}{% endif %}" class="btn-details">
                                             <i class="bi bi-book" aria-hidden="true"></i> Читать с первой главы
                                         </a>
                                     </div>
@@ -51,7 +58,7 @@
                     </div>
                 </article>
 
-                {% include 'partials/book-toc.html.twig' with {book: book, chapters: chapters} only %}
+                {% include 'partials/book-toc.html.twig' with {book: book, chapters: chapters, preview: preview|default(false)} only %}
             </div>
 
             <div class="col-lg-4">

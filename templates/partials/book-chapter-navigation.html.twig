@@ -1,14 +1,14 @@
 {% if previous_chapter or next_chapter %}
     <nav class="post-nav" aria-label="Навигация по главам">
         {% if previous_chapter %}
-            <a class="post-nav-link post-nav-link--prev" href="/books/{{ book.slug }}/chapters/{{ previous_chapter.slug }}" rel="prev">
+            <a class="post-nav-link post-nav-link--prev" href="{% if preview|default(false) %}/admin/books/{{ book.id }}/chapters/{{ previous_chapter.id }}/preview{% else %}/books/{{ book.slug }}/chapters/{{ previous_chapter.slug }}{% endif %}" rel="prev">
                 <span class="post-nav-label"><i class="bi bi-arrow-left"></i> Предыдущая глава</span>
                 <span class="post-nav-title">{{ previous_chapter.title }}</span>
             </a>
         {% endif %}
 
         {% if next_chapter %}
-            <a class="post-nav-link post-nav-link--next" href="/books/{{ book.slug }}/chapters/{{ next_chapter.slug }}" rel="next">
+            <a class="post-nav-link post-nav-link--next" href="{% if preview|default(false) %}/admin/books/{{ book.id }}/chapters/{{ next_chapter.id }}/preview{% else %}/books/{{ book.slug }}/chapters/{{ next_chapter.slug }}{% endif %}" rel="next">
                 <span class="post-nav-label">Следующая глава <i class="bi bi-arrow-right"></i></span>
                 <span class="post-nav-title">{{ next_chapter.title }}</span>
             </a>

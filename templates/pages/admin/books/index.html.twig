@@ -94,6 +94,7 @@
                                     </form>
                                 {% else %}
                                     <a href="{{ book.edit_url }}" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ book.title }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                    <a href="{{ book.preview_url }}" class="icon-btn" title="Предпросмотр" aria-label="Предпросмотр «{{ book.title }}»" target="_blank" rel="noopener"><i class="bi bi-eye" aria-hidden="true"></i></a>
                                     <a href="{{ book.chapters_url }}" class="icon-btn" title="Главы" aria-label="Главы книги «{{ book.title }}»"><i class="bi bi-list-ol" aria-hidden="true"></i></a>
                                     {% if book.can_publish %}
                                         <form action="/admin/books/{{ book.id }}/publish" method="post" class="d-inline m-0">

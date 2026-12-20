@@ -2,6 +2,7 @@
 
 {% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
 {% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
+{% block robots %}{% if preview|default(false) %}<meta name="robots" content="noindex,nofollow">{% endif %}{% endblock %}
 
 {% block styles %}
     <link href="{{ assets_base }}/assets/vendors/prismjs/plugins/line-numbers/prism-line-numbers.min.css" rel="stylesheet">
@@ -10,6 +11,12 @@
 
 {% block content %}
     <main class="container my-5">
+        {% if preview|default(false) %}
+            <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2" role="status">
+                <span><i class="bi bi-eye" aria-hidden="true"></i> Предпросмотр главы. На сайте она пока не опубликована.</span>
+                <a href="/admin/books/{{ book.id }}/chapters/{{ chapter.id }}/edit" class="btn-outline-custom">Вернуться к редактированию</a>
+            </div>
+        {% endif %}
         {% include 'partials/breadcrumbs.html.twig' with {
             items: breadcrumbs
         } only %}
@@ -19,7 +26,7 @@
                 <article class="post-card post-article">
                     <header class="post-header">
                         <div class="post-kicker">
-                            <a href="/books/{{ book.slug }}" class="category-badge">{{ book.type.label }}: {{ book.title }}</a>
+                            <a href="{% if preview|default(false) %}/admin/books/{{ book.id }}/preview{% else %}/books/{{ book.slug }}{% endif %}" class="category-badge">{{ book.type.label }}: {{ book.title }}</a>
                             {% if book.author %}
                                 <span class="post-kicker-meta"><i class="bi bi-person" aria-hidden="true"></i> {{ book.author.name }}</span>
                             {% endif %}
@@ -32,7 +39,7 @@
                     </div>
 
                     <footer class="post-footer">
-                        <a href="/books/{{ book.slug }}" class="btn-outline-custom">
+                        <a href="{% if preview|default(false) %}/admin/books/{{ book.id }}/preview{% else %}/books/{{ book.slug }}{% endif %}" class="btn-outline-custom">
                             <i class="bi bi-arrow-left" aria-hidden="true"></i> К оглавлению
                         </a>
                     </footer>
@@ -41,12 +48,13 @@
                 {% include 'partials/book-chapter-navigation.html.twig' with {
                     book: book,
                     previous_chapter: previous_chapter,
-                    next_chapter: next_chapter
+                    next_chapter: next_chapter,
+                    preview: preview|default(false)
                 } only %}
             </div>
 
             <div class="col-lg-4">
-                {% include 'partials/book-toc.html.twig' with {book: book, chapters: chapters, current_chapter: chapter} only %}
+                {% include 'partials/book-toc.html.twig' with {book: book, chapters: chapters, current_chapter: chapter, preview: preview|default(false)} only %}
                 {% include 'partials/sidebar-categories.html.twig' with {categories: sidebar_categories} only %}
                 {% include 'partials/sidebar-tags.html.twig' with {tags: tags} only %}
             </div>

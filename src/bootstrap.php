@@ -426,6 +426,9 @@ $container->add(AdminBookController::class)
         MediaReferenceService::class,
         PaginationPresenter::class,
         ViewService::class,
+        CategoryService::class,
+        TagRepository::class,
+        SeoService::class,
     ]);
 
 $container->add(AdminBookChapterController::class)
@@ -438,6 +441,9 @@ $container->add(AdminBookChapterController::class)
         BookService::class,
         ContentSanitizer::class,
         ViewService::class,
+        CategoryService::class,
+        TagRepository::class,
+        SeoService::class,
     ]);
 
 $container->add(AdminMediaController::class)
@@ -555,6 +561,7 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/books/create', [AdminBookController::class, 'create']);
     $group->post('/books', [AdminBookController::class, 'store']);
     $group->get('/books/{id:\d+}/edit', [AdminBookController::class, 'edit']);
+    $group->get('/books/{id:\d+}/preview', [AdminBookController::class, 'preview']);
     $group->post('/books/{id:\d+}', [AdminBookController::class, 'update']);
     $group->post('/books/{id:\d+}/publish', [AdminBookController::class, 'publish']);
     $group->post('/books/{id:\d+}/unpublish', [AdminBookController::class, 'unpublish']);
@@ -565,6 +572,7 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/books/{bookId:\d+}/chapters/create', [AdminBookChapterController::class, 'create']);
     $group->post('/books/{bookId:\d+}/chapters', [AdminBookChapterController::class, 'store']);
     $group->get('/books/{bookId:\d+}/chapters/{id:\d+}/edit', [AdminBookChapterController::class, 'edit']);
+    $group->get('/books/{bookId:\d+}/chapters/{id:\d+}/preview', [AdminBookChapterController::class, 'preview']);
     $group->post('/books/{bookId:\d+}/chapters/{id:\d+}', [AdminBookChapterController::class, 'update']);
     $group->post('/books/{bookId:\d+}/chapters/{id:\d+}/delete', [AdminBookChapterController::class, 'destroy']);
     $group->post('/books/{bookId:\d+}/chapters/{id:\d+}/restore', [AdminBookChapterController::class, 'restore']);
