@@ -10,9 +10,13 @@
     </div>
 {% endif %}
 
+{% include 'partials/admin-autosave.html.twig' %}
+
 <form id="articleForm" action="{{ page ? '/admin/pages/' ~ page.id : '/admin/pages' }}" method="post" class="panel-card p-4"
       data-tinymce-base="{{ assets_base }}/assets/vendors/tinymce"
-      data-assets-base="{{ assets_base }}">
+      data-assets-base="{{ assets_base }}"
+      data-autosave
+      data-autosave-key="{{ page ? 'page-' ~ page.id : 'page-new' }}">
     <input type="hidden" name="_token" value="{{ csrf_token }}">
 
     <div class="row g-4">

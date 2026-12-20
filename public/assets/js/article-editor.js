@@ -145,7 +145,7 @@
         });
     }
 
-    tinymce.init({
+    var editorInit = tinymce.init({
         selector: '#content',
         license_key: 'gpl',
         base_url: baseUrl,
@@ -187,6 +187,12 @@
             return uploadImage(blobInfo);
         }
     });
+
+    if (editorInit && typeof editorInit.then === 'function') {
+        editorInit.then(function () {
+            document.dispatchEvent(new CustomEvent('admin:editor-ready'));
+        });
+    }
 
     form.addEventListener('submit', function () {
         if (window.tinymce) {
