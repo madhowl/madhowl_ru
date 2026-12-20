@@ -283,6 +283,8 @@ class Category extends Model
 - `children()` — `hasMany(self::class, 'parent_id')`, отсортировано по `sort_order ASC, name ASC`;
 - `childrenRecursive()` — рекурсивная загрузка поддерева (`children()->with('childrenRecursive')`);
 - `articles()` — `belongsToMany(Article::class, 'article_category', 'category_id', 'article_id')`.
+- Для админки `findAllWithLinkedArticleCounts()` возвращает категории с `articles_count` (включая статьи в корзине),
+  `countLinkedArticles()` считает связанные статьи перед удалением категории.
 
 > **Рекомендация:** для построения полного дерева категорий используйте `CategoryRepository::getTree()` (собирает
 > иерархию в памяти за 1 запрос к БД и заполняет свойство `count` числом опубликованных статей) вместо ленивого обхода
@@ -299,6 +301,9 @@ class Tag extends Model
     public function articles(): BelongsToMany;
 }
 ```
+
+`TagRepository::findAllWithCounts()` и `countLinkedArticles()` учитывают все связанные статьи, включая мягко
+удалённые. При удалении тега pivot-связи удаляются внешним ключом `ON DELETE CASCADE`, а сами статьи сохраняются.
 
 Обратная сторона отношений использует те же pivot-таблицы.
 
@@ -495,10 +500,10 @@ $category->delete();
 | `BookRepository`     | `findById`, `findByIdWithTrashed`, `findByIdWithChapters`, `findPublishedBySlug`, `paginatePublished`, `paginateForAdmin`, `findPublishedForFeed`, `findLatestChaptersForFeed`, `findPublishedForSitemap`, `slugExists`, `countAll`, `countPublished`, `countByStatus`, `countChapters`, `countByAuthor` (с корзиной), `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `delete`, `restore`, `forceDelete` |
 | `BookChapterRepository` | `findById`, `findByIdWithTrashed`, `findBySlug`, `findAllByBook` (с корзиной), `findPrevious`, `findNext`, `countActiveByBook`, `maxSortOrder`, `slugExists`, `save`, `delete`, `restore`, `forceDelete` |
 | `SearchRepository`   | `paginatePublished` — единая выдача статей, книг и глав с релевантностью и пагинацией |
-| `CategoryRepository` | `findById`, `findBySlug`, `findByPath`, `findAll`, `getTree`, `findSubtreeById`, `getAncestors`, `findByArticleId`, `save`, `delete` |
+| `CategoryRepository` | `findById`, `findBySlug`, `findByPath`, `findAll`, `findAllWithLinkedArticleCounts`, `countLinkedArticles`, `getTree`, `findSubtreeById`, `getAncestors`, `findByArticleId`, `save`, `delete` |
 | `PageRepository`     | `findById`, `findByIdWithTrashed`, `findBySlug`, `findAll`, `findAllInTrash`, `findForFooter`, `slugExists`, `save`, `delete`, `restore`, `forceDelete` |
 | `SettingsRepository` | `all`, `saveMany`                                                                                                                    |
-| `TagRepository`      | `findById`, `findBySlug`, `findAll`, `findByArticleId`, `save`, `delete`                                                             |
+| `TagRepository`      | `findById`, `findBySlug`, `findAll`, `findAllWithCounts` (с корзиной), `countLinkedArticles`, `findByArticleId`, `save`, `delete` |
 | `UserRepository`     | `findById`, `findByEmail`, `findAllWithContentCounts`, `countAll`, `emailExists`, `save`, `delete`                                   |
 | `ViewRepository`     | `increment`, `total`, `totalsByTarget`, `dailyTotals`, `topTargets`, `totalsFor`, `deleteFor`, `deleteForBook`                       |
 
