@@ -33,7 +33,7 @@ final class CategoryController extends AbstractAdminController
             'active_nav' => 'categories',
             'page_title' => 'Категории',
             'page_subtitle' => 'Иерархия разделов блога',
-            'categories' => $this->categoryService->getFlatOptions(),
+            'categories' => $this->categoryService->getFlatOptionsWithArticleCounts(),
         ]);
     }
 
@@ -98,8 +98,29 @@ final class CategoryController extends AbstractAdminController
     public function destroy(ServerRequestInterface $request, array $args): ResponseInterface
     {
         $category = $this->findCategory((int) ($args['id'] ?? 0));
+        $articleCount = $this->categoryService->countLinkedArticles($category);
+
+        if ($articleCount > 0 && ($this->body($request)['confirm_detach'] ?? null) !== '1') {
+            $this->flash->add('warning', sprintf(
+                'Будет отвязано %d %s. Подтвердите удаление категории «%s».',
+                $articleCount,
+                $this->pluralize($articleCount, 'статья', 'статьи', 'статей'),
+                (string) $category->name,
+            ));
+
+            return $this->redirect('/admin/categories');
+        }
+
         $this->categoryService->delete($category);
-        $this->flash->add('success', 'Категория удалена. Дочерние категории стали корневыми.');
+        $this->flash->add(
+            'success',
+            $articleCount > 0
+                ? sprintf(
+                    'Категория удалена. Отвязано статей: %d. Дочерние категории стали корневыми.',
+                    $articleCount,
+                )
+                : 'Категория удалена. Дочерние категории стали корневыми.',
+        );
 
         return $this->redirect('/admin/categories');
     }

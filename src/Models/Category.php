@@ -26,6 +26,8 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, Category> $children
  * @property-read Collection<int, Category> $childrenRecursive
  * @property-read Collection<int, Article> $articles
+ * @property-read int|null $count
+ * @property-read int|null $articles_count
  * @property-read string $url
  */
 class Category extends Model

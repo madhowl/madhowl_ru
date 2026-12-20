@@ -419,8 +419,9 @@ $container->add(MediaReferenceService::class)
   `upload`, `deleteFile`, `bulkDelete`/`bulkMove` с лимитами 100/50 и отчётами, `trash`, `trashThumbnail`,
   `restoreTrash`, `deleteTrash`, `emptyTrash`, `renameFile`, `moveFile`, операции с папками) для страницы и
   модального окна в форме статьи и книги; учитывает использование файлов в книгах и главах.
-- `Admin\CategoryController` — CRUD категорий, защита от циклов.
-- `Admin\TagController` — CRUD тегов.
+- `Admin\CategoryController` — CRUD категорий, защита от циклов, отображение числа связанных статей и серверное
+  подтверждение отвязки статей при удалении (`confirm_detach=1`).
+- `Admin\TagController` — CRUD тегов, счётчик связанных статей и такое же серверное подтверждение удаления.
 - `Admin\PageController` — CRUD статических страниц: заголовок, slug, HTML-контент через `ContentSanitizer`,
   meta description, флаг `show_in_footer`, порядок сортировки, корзина с восстановлением и окончательным удалением.
 - `Admin\SettingsController` — редактирование настроек сайта: основные данные, контакты и JSON-список соцсетей.

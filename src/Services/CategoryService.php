@@ -121,6 +121,50 @@ final class CategoryService
         return $this->allCategories()->count();
     }
 
+    public function countLinkedArticles(Category $category): int
+    {
+        return $this->repository->countLinkedArticles($category);
+    }
+
+    /**
+     * Возвращает плоский список категорий с глубиной и количеством всех связанных статей.
+     *
+     * @return array<int, array{
+     *     id: int,
+     *     name: string,
+     *     slug: string,
+     *     sort_order: int,
+     *     depth: int,
+     *     articles_count: int
+     * }>
+     */
+    public function getFlatOptionsWithArticleCounts(): array
+    {
+        $tree = $this->repository->buildTree($this->repository->findAllWithLinkedArticleCounts());
+        $options = [];
+
+        $walk = static function (iterable $categories, int $depth) use (&$walk, &$options): void {
+            foreach ($categories as $category) {
+                $options[] = [
+                    'id' => (int) $category->id,
+                    'name' => (string) $category->name,
+                    'slug' => (string) $category->slug,
+                    'sort_order' => (int) $category->sort_order,
+                    'depth' => $depth,
+                    'articles_count' => (int) ($category->articles_count ?? 0),
+                ];
+
+                if ($category->relationLoaded('children')) {
+                    $walk($category->children, $depth + 1);
+                }
+            }
+        };
+
+        $walk($tree, 0);
+
+        return $options;
+    }
+
     /**
      * Возвращает плоский список категорий для select-полей админки.
      *

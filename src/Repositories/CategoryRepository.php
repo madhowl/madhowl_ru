@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Models\Article;
 use App\Models\ArticleStatus;
 use App\Models\Category;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Carbon;
 
 final class CategoryRepository
@@ -65,6 +67,31 @@ final class CategoryRepository
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
+    }
+
+    /**
+     * Категории для админки с количеством всех связанных статей (включая корзину).
+     *
+     * @return Collection<int, Category>
+     */
+    public function findAllWithLinkedArticleCounts(): Collection
+    {
+        return Category::query()
+            ->withCount(['articles as articles_count' => static function (Builder $query): void {
+                $query->withoutGlobalScope(SoftDeletingScope::class);
+            }])
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+    }
+
+    public function countLinkedArticles(Category $category): int
+    {
+        return Article::withTrashed()
+            ->whereHas('categories', static function (Builder $query) use ($category): void {
+                $query->where('categories.id', $category->id);
+            })
+            ->count();
     }
 
     /**

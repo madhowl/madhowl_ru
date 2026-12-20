@@ -25,15 +25,24 @@
                 </thead>
                 <tbody>
                 {% for tag in tags %}
+                    {% set linked_count = tag.articles_count %}
+                    {% if linked_count % 10 == 1 and linked_count % 100 != 11 %}
+                        {% set articles_word = 'статья' %}
+                    {% elseif linked_count % 10 >= 2 and linked_count % 10 <= 4 and (linked_count % 100 < 10 or linked_count % 100 >= 20) %}
+                        {% set articles_word = 'статьи' %}
+                    {% else %}
+                        {% set articles_word = 'статей' %}
+                    {% endif %}
                     <tr>
                         <td>{{ tag.name }}</td>
                         <td><code>{{ tag.slug }}</code></td>
-                        <td>{{ tag.articles_count }}</td>
+                        <td>{{ linked_count }}</td>
                         <td class="text-end">
                             <div class="row-actions">
                                 <a href="/admin/tags/{{ tag.id }}/edit" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ tag.name }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
-                                <form action="/admin/tags/{{ tag.id }}/delete" method="post" class="d-inline m-0" data-confirm="Удалить тег «{{ tag.name }}»?">
+                                <form action="/admin/tags/{{ tag.id }}/delete" method="post" class="d-inline m-0" data-confirm="Удалить тег «{{ tag.name }}»?{% if linked_count > 0 %} Будет отвязано {{ linked_count }} {{ articles_word }}; сами статьи сохранятся.{% endif %}">
                                     <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                    {% if linked_count > 0 %}<input type="hidden" name="confirm_detach" value="1">{% endif %}
                                     <button type="submit" class="icon-btn danger" title="Удалить" aria-label="Удалить «{{ tag.name }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
                                 </form>
                             </div>
