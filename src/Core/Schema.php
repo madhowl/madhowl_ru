@@ -6,6 +6,7 @@ namespace App\Core;
 
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Database\Schema\Builder;
 
 final class Schema
 {
@@ -87,12 +88,16 @@ final class Schema
                 $table->string('status', 20);
                 $table->dateTime('published_at')->nullable();
                 $table->timestamps();
+                $table->softDeletes();
 
                 $table->index(['status', 'published_at'], 'idx_articles_status_published');
+                $table->index('deleted_at', 'idx_articles_deleted_at');
                 $table->foreign('author_id')
                     ->references('id')
                     ->on('users');
             });
+        } else {
+            self::upgradeArticles($schema);
         }
 
         if (!$schema->hasTable('books')) {
@@ -201,9 +206,13 @@ final class Schema
                 $table->boolean('show_in_footer')->default(false);
                 $table->integer('sort_order')->default(0);
                 $table->timestamps();
+                $table->softDeletes();
 
                 $table->index(['show_in_footer', 'sort_order'], 'idx_pages_footer_sort');
+                $table->index('deleted_at', 'idx_pages_deleted_at');
             });
+        } else {
+            self::upgradePages($schema);
         }
 
         if (!$schema->hasTable('settings')) {
@@ -231,5 +240,29 @@ final class Schema
                 $table->index('viewed_on', 'content_views_viewed_on_index');
             });
         }
+    }
+
+    private static function upgradeArticles(Builder $schema): void
+    {
+        if ($schema->hasColumn('articles', 'deleted_at')) {
+            return;
+        }
+
+        $schema->table('articles', static function (Blueprint $table): void {
+            $table->softDeletes();
+            $table->index('deleted_at', 'idx_articles_deleted_at');
+        });
+    }
+
+    private static function upgradePages(Builder $schema): void
+    {
+        if ($schema->hasColumn('pages', 'deleted_at')) {
+            return;
+        }
+
+        $schema->table('pages', static function (Blueprint $table): void {
+            $table->softDeletes();
+            $table->index('deleted_at', 'idx_pages_deleted_at');
+        });
     }
 }

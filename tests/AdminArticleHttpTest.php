@@ -212,6 +212,77 @@ final class AdminArticleHttpTest extends TestCase
         );
     }
 
+    public function testTrashListRestoreAndForceDeleteKeepViewsUntilFinalRemoval(): void
+    {
+        $article = $this->article('trash-http', 'Статья в корзине', ArticleStatus::Published, Carbon::now()->subDay());
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $article->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 7,
+        ]);
+
+        $delete = $this->request(
+            'POST',
+            '/admin/articles/' . $article->id . '/delete',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['id' => (string) $article->id]),
+            csrf: true
+        );
+
+        self::assertSame(302, $delete->getStatusCode());
+        self::assertSame('/admin/articles', $delete->getHeaderLine('Location'));
+        self::assertNull(Article::query()->find($article->id));
+        self::assertNotNull(Article::withTrashed()->find($article->id));
+        self::assertSame(1, ContentView::query()->where('viewable_id', $article->id)->count());
+
+        $trash = $this->request(
+            'GET',
+            '/admin/articles?trashed=1',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request),
+            query: ['trashed' => '1']
+        );
+        $trashBody = (string) $trash->getBody();
+
+        self::assertSame(200, $trash->getStatusCode());
+        self::assertStringContainsString('Корзина статей', $trashBody);
+        self::assertStringContainsString('Статья в корзине', $trashBody);
+        self::assertStringContainsString('В корзине', $trashBody);
+        self::assertStringContainsString('/admin/articles/' . $article->id . '/restore', $trashBody);
+        self::assertStringContainsString('/admin/articles/' . $article->id . '/force-delete', $trashBody);
+
+        $active = $this->request('GET', '/admin/articles', static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request));
+        self::assertStringNotContainsString('Статья в корзине', (string) $active->getBody());
+
+        $restore = $this->request(
+            'POST',
+            '/admin/articles/' . $article->id . '/restore',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['id' => (string) $article->id]),
+            csrf: true
+        );
+
+        self::assertSame(302, $restore->getStatusCode());
+        self::assertSame('/admin/articles', $restore->getHeaderLine('Location'));
+        self::assertNotNull(Article::query()->find($article->id));
+
+        $this->request(
+            'POST',
+            '/admin/articles/' . $article->id . '/delete',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['id' => (string) $article->id]),
+            csrf: true
+        );
+        $forceDelete = $this->request(
+            'POST',
+            '/admin/articles/' . $article->id . '/force-delete',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->forceDelete($request, ['id' => (string) $article->id]),
+            csrf: true
+        );
+
+        self::assertSame(302, $forceDelete->getStatusCode());
+        self::assertSame('/admin/articles?trashed=1', $forceDelete->getHeaderLine('Location'));
+        self::assertNull(Article::withTrashed()->find($article->id));
+        self::assertSame(0, ContentView::query()->where('viewable_id', $article->id)->count());
+    }
+
     private function article(string $slug, string $title, ArticleStatus $status, ?Carbon $publishedAt): Article
     {
         $category = Category::query()->firstOrCreate(['slug' => 'news'], ['name' => 'Новости']);

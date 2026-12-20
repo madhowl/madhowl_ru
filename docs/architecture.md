@@ -155,7 +155,9 @@ graph TD
 | `POST`| `/admin/articles/{id}`            | `Admin\ArticleController::update`     | Обновление статьи                                              |
 | `POST`| `/admin/articles/{id}/publish`    | `Admin\ArticleController::publish`    | Публикация статьи сейчас                                       |
 | `POST`| `/admin/articles/{id}/unpublish`  | `Admin\ArticleController::unpublish`  | Перевод статьи в черновик                                      |
-| `POST`| `/admin/articles/{id}/delete`     | `Admin\ArticleController::destroy`    | Удаление статьи                                                |
+| `POST`| `/admin/articles/{id}/delete`     | `Admin\ArticleController::destroy`    | Мягкое удаление статьи в корзину                               |
+| `POST`| `/admin/articles/{id}/restore`    | `Admin\ArticleController::restore`    | Восстановление статьи из корзины                               |
+| `POST`| `/admin/articles/{id}/force-delete` | `Admin\ArticleController::forceDelete` | Окончательное удаление статьи и её статистики просмотров    |
 | `GET` | `/admin/books`                    | `Admin\BookController::index`         | Список книг: поиск, фильтры и корзина                          |
 | `GET` | `/admin/books/create`             | `Admin\BookController::create`        | Форма новой книги                                              |
 | `POST`| `/admin/books`                    | `Admin\BookController::store`         | Создание книги                                                 |
@@ -205,12 +207,14 @@ graph TD
 | `GET` | `/admin/tags/{id}/edit`           | `Admin\TagController::edit`           | Редактирование тега                                            |
 | `POST`| `/admin/tags/{id}`                | `Admin\TagController::update`         | Обновление тега                                                |
 | `POST`| `/admin/tags/{id}/delete`         | `Admin\TagController::destroy`        | Удаление тега                                                  |
-| `GET` | `/admin/pages`                    | `Admin\PageController::index`         | Список статических страниц                                     |
+| `GET` | `/admin/pages`                    | `Admin\PageController::index`         | Список статических страниц и корзина `?trashed=1`               |
 | `GET` | `/admin/pages/create`             | `Admin\PageController::create`        | Форма новой страницы                                           |
 | `POST`| `/admin/pages`                    | `Admin\PageController::store`         | Создание страницы                                              |
 | `GET` | `/admin/pages/{id}/edit`          | `Admin\PageController::edit`          | Редактирование страницы                                        |
 | `POST`| `/admin/pages/{id}`               | `Admin\PageController::update`        | Обновление страницы                                            |
-| `POST`| `/admin/pages/{id}/delete`        | `Admin\PageController::destroy`       | Удаление страницы                                              |
+| `POST`| `/admin/pages/{id}/delete`        | `Admin\PageController::destroy`       | Мягкое удаление страницы в корзину                             |
+| `POST`| `/admin/pages/{id}/restore`       | `Admin\PageController::restore`       | Восстановление страницы из корзины                             |
+| `POST`| `/admin/pages/{id}/force-delete`  | `Admin\PageController::forceDelete`   | Окончательное удаление страницы                                |
 | `GET` | `/admin/settings`                 | `Admin\SettingsController::edit`      | Форма настроек сайта (контакты, соцсети, название)             |
 | `POST`| `/admin/settings`                 | `Admin\SettingsController::update`    | Сохранение настроек сайта                                      |
 
@@ -303,7 +307,8 @@ $container->add(MediaReferenceService::class)
 ## Каталог `src/Core`
 
 - `Database.php` — инициализация Eloquent Capsule для MySQL и SQLite, разрешение пути SQLite и pragmas.
-- `Schema.php` — переносимая схема таблиц для MySQL/SQLite через `Illuminate\Database\Schema\Blueprint`.
+- `Schema.php` — переносимая схема таблиц для MySQL/SQLite через `Illuminate\Database\Schema\Blueprint`;
+  идемпотентно добавляет `deleted_at` существующим таблицам `articles` и `pages`.
 - `Session.php` — старт сессии, cookie `HttpOnly`, `SameSite=Lax`, `Secure` при HTTPS или по `SESSION_SECURE`,
   регенерация и уничтожение.
 - `RequestContext.php` — единое определение HTTPS и IP клиента, доверие `X-Forwarded-*` только при `TRUST_PROXY=1`.
@@ -362,7 +367,7 @@ $container->add(MediaReferenceService::class)
 - `MediaMetadataService` — alt-текст и подпись файлов медиатеки в `storage/media-meta/{scope}/{path}.json`
   (валидация длины, атомарная запись, перенос при rename/move файлов и папок, удаление).
 - `MediaReferenceService` — карта использования набора файлов (обложки и HTML-контент), перезапись префиксов папок
-  и точная замена пути файла в статьях, книгах и главах; учитывает мягко удалённые книги и главы через
+  и точная замена пути файла в статьях, книгах и главах; учитывает мягко удалённые статьи, книги и главы через
   `withTrashed()`.
 - `SearchService` — универсальный сниппет результата поиска для `Article|Book|BookChapter|string`:
   `before`/`match`/`after`, подсветка без `|raw`, обрезка по границе слова.
@@ -400,10 +405,11 @@ $container->add(MediaReferenceService::class)
 - `AbstractAdminController` — общий контекст админки (`admin_user`, flash).
 - `Admin\DashboardController` — реальные счётчики статей и книг (включая главы), последние статьи, черновики,
   график публикаций и просмотров за 14 дней, топ материалов и просмотры по типам за всё время.
-- `Admin\ArticleController` — CRUD статей, поиск/фильтры (включая запланированные), предпросмотр любого
-  статуса, быстрые публикация/снятие с публикации, категории/теги, загрузка обложки. `Article::isScheduled()` и
-  `Article::isLive()` отличают запланированные статьи от опубликованных; `ArticleRepository::paginateForAdmin()`
-  разделяет фильтры `published` и `scheduled`, а `publishNow()`/`unpublish()` меняют статус.
+- `Admin\ArticleController` — CRUD статей, поиск/фильтры (включая запланированные и корзину), предпросмотр любого
+  статуса, быстрые публикация/снятие с публикации, категории/теги, загрузка обложки, мягкое удаление,
+  восстановление и окончательное удаление с очисткой просмотров. `Article::isScheduled()` и `Article::isLive()`
+  отличают запланированные статьи от опубликованных; `ArticleRepository::paginateForAdmin()` разделяет фильтры
+  `published`, `scheduled` и `trashed`, а `publishNow()`/`unpublish()` меняют статус.
 - `Admin\BookController` — CRUD книг и учебников, фильтры по типу/статусу/корзине, публикация/снятие с
   публикации (через `BookService`), загрузка/выбор обложки через `BookCoverService` и медиатеку, мягкое удаление,
   восстановление с проверкой конфликта `slug` и окончательное удаление с очисткой неиспользуемой обложки.
@@ -416,7 +422,7 @@ $container->add(MediaReferenceService::class)
 - `Admin\CategoryController` — CRUD категорий, защита от циклов.
 - `Admin\TagController` — CRUD тегов.
 - `Admin\PageController` — CRUD статических страниц: заголовок, slug, HTML-контент через `ContentSanitizer`,
-  meta description, флаг `show_in_footer` и порядок сортировки.
+  meta description, флаг `show_in_footer`, порядок сортировки, корзина с восстановлением и окончательным удалением.
 - `Admin\SettingsController` — редактирование настроек сайта: основные данные, контакты и JSON-список соцсетей.
 
 ## Каталог `src/Security`

@@ -1,16 +1,24 @@
 {% extends 'layouts/admin.html.twig' %}
 
-{% block title %}{{ site.name }} — Статьи{% endblock %}
+{% block title %}{{ site.name }} — {{ trashed ? 'Корзина статей' : 'Статьи' }}{% endblock %}
 {% block description %}Управление статьями {{ site.name }}.{% endblock %}
 
 {% block content %}
 <div class="panel-card">
     <div class="panel-header">
-        <span>Все статьи</span>
-        <a href="/admin/articles/create" class="btn-custom"><i class="bi bi-plus-lg" aria-hidden="true"></i> Новая статья</a>
+        <span>{{ trashed ? 'Корзина статей' : 'Все статьи' }}</span>
+        <div class="d-flex flex-wrap gap-2">
+            {% if trashed %}
+                <a href="/admin/articles" class="btn-outline-custom"><i class="bi bi-arrow-left" aria-hidden="true"></i> К списку статей</a>
+            {% else %}
+                <a href="/admin/articles?trashed=1" class="btn-outline-custom"><i class="bi bi-trash" aria-hidden="true"></i> Корзина</a>
+                <a href="/admin/articles/create" class="btn-custom"><i class="bi bi-plus-lg" aria-hidden="true"></i> Новая статья</a>
+            {% endif %}
+        </div>
     </div>
 
     <form action="/admin/articles" method="get" class="table-toolbar">
+        {% if trashed %}<input type="hidden" name="trashed" value="1">{% endif %}
         <div class="table-search">
             <i class="bi bi-search" aria-hidden="true"></i>
             <label class="visually-hidden" for="q">Поиск</label>
@@ -31,12 +39,12 @@
         </select>
         <button type="submit" class="btn-custom">Найти</button>
         {% if filters is not empty %}
-            <a href="/admin/articles" class="btn-outline-custom">Сбросить</a>
+            <a href="/admin/articles{% if trashed %}?trashed=1{% endif %}" class="btn-outline-custom">Сбросить</a>
         {% endif %}
     </form>
 
     {% if posts is empty %}
-        <div class="p-4 text-muted-custom">Статей пока нет.</div>
+        <div class="p-4 text-muted-custom">{{ trashed ? 'В корзине статей нет.' : 'Статей пока нет.' }}</div>
     {% else %}
         <div class="table-responsive">
             <table class="table-custom">
@@ -53,12 +61,20 @@
                 <tbody>
                 {% for post in posts %}
                     <tr>
-                        <td><a href="{{ post.is_live ? post.view_url : post.edit_url }}" class="post-row-title">{{ post.title }}</a></td>
+                        <td>
+                            {% if post.is_trashed %}
+                                {{ post.title }}
+                            {% else %}
+                                <a href="{{ post.is_live ? post.view_url : post.edit_url }}" class="post-row-title">{{ post.title }}</a>
+                            {% endif %}
+                        </td>
                         <td>{{ post.category }}</td>
                         <td>{{ post.date }}</td>
                         <td>{{ post.views|number_format(0, ',', ' ') }}</td>
                         <td>
-                            {% if post.status == 'published' %}
+                            {% if post.is_trashed %}
+                                <span class="badge-custom danger">В корзине</span>
+                            {% elseif post.status == 'published' %}
                                 <span class="badge-custom success">Опубликовано</span>
                             {% elseif post.status == 'scheduled' %}
                                 <span class="badge-custom warning">Запланирована</span>
@@ -70,29 +86,40 @@
                         </td>
                         <td class="text-end">
                             <div class="row-actions">
-                                <a href="{{ post.edit_url }}" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ post.title }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
-                                <a href="{{ post.preview_url }}" class="icon-btn" title="Предпросмотр" aria-label="Предпросмотр «{{ post.title }}»" target="_blank" rel="noopener"><i class="bi bi-eye" aria-hidden="true"></i></a>
-                                {% if post.can_publish %}
-                                    <form action="/admin/articles/{{ post.id }}/publish" method="post" class="d-inline m-0">
+                                {% if post.is_trashed %}
+                                    <form action="/admin/articles/{{ post.id }}/restore" method="post" class="d-inline m-0">
                                         <input type="hidden" name="_token" value="{{ csrf_token }}">
-                                        <input type="hidden" name="redirect" value="{{ current_url }}">
-                                        <button type="submit" class="icon-btn" title="Опубликовать" aria-label="Опубликовать «{{ post.title }}»"><i class="bi bi-send" aria-hidden="true"></i></button>
+                                        <button type="submit" class="icon-btn" title="Восстановить" aria-label="Восстановить «{{ post.title }}»"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
+                                    </form>
+                                    <form action="/admin/articles/{{ post.id }}/force-delete" method="post" class="d-inline m-0" data-confirm="Удалить статью «{{ post.title }}» окончательно? Статистика просмотров будет удалена.">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn danger" title="Удалить окончательно" aria-label="Удалить окончательно «{{ post.title }}»"><i class="bi bi-x-octagon" aria-hidden="true"></i></button>
+                                    </form>
+                                {% else %}
+                                    <a href="{{ post.edit_url }}" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ post.title }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                    <a href="{{ post.preview_url }}" class="icon-btn" title="Предпросмотр" aria-label="Предпросмотр «{{ post.title }}»" target="_blank" rel="noopener"><i class="bi bi-eye" aria-hidden="true"></i></a>
+                                    {% if post.can_publish %}
+                                        <form action="/admin/articles/{{ post.id }}/publish" method="post" class="d-inline m-0">
+                                            <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="redirect" value="{{ current_url }}">
+                                            <button type="submit" class="icon-btn" title="Опубликовать" aria-label="Опубликовать «{{ post.title }}»"><i class="bi bi-send" aria-hidden="true"></i></button>
+                                        </form>
+                                    {% endif %}
+                                    {% if post.can_unpublish %}
+                                        <form action="/admin/articles/{{ post.id }}/unpublish" method="post" class="d-inline m-0">
+                                            <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="redirect" value="{{ current_url }}">
+                                            <button type="submit" class="icon-btn" title="Снять с публикации" aria-label="Снять с публикации «{{ post.title }}»"><i class="bi bi-eye-slash" aria-hidden="true"></i></button>
+                                        </form>
+                                    {% endif %}
+                                    {% if post.is_live %}
+                                        <a href="{{ post.view_url }}" class="icon-btn" title="Открыть" aria-label="Открыть «{{ post.title }}»"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                                    {% endif %}
+                                    <form action="/admin/articles/{{ post.id }}/delete" method="post" class="d-inline m-0" data-confirm="Переместить статью «{{ post.title }}» в корзину?">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn danger" title="В корзину" aria-label="Удалить «{{ post.title }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
                                     </form>
                                 {% endif %}
-                                {% if post.can_unpublish %}
-                                    <form action="/admin/articles/{{ post.id }}/unpublish" method="post" class="d-inline m-0">
-                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
-                                        <input type="hidden" name="redirect" value="{{ current_url }}">
-                                        <button type="submit" class="icon-btn" title="Снять с публикации" aria-label="Снять с публикации «{{ post.title }}»"><i class="bi bi-eye-slash" aria-hidden="true"></i></button>
-                                    </form>
-                                {% endif %}
-                                {% if post.is_live %}
-                                    <a href="{{ post.view_url }}" class="icon-btn" title="Открыть" aria-label="Открыть «{{ post.title }}»"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
-                                {% endif %}
-                                <form action="/admin/articles/{{ post.id }}/delete" method="post" class="d-inline m-0" data-confirm="Удалить статью «{{ post.title }}»?">
-                                    <input type="hidden" name="_token" value="{{ csrf_token }}">
-                                    <button type="submit" class="icon-btn danger" title="Удалить" aria-label="Удалить «{{ post.title }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
-                                </form>
                             </div>
                         </td>
                     </tr>

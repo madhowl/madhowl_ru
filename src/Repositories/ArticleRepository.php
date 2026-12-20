@@ -17,9 +17,11 @@ final class ArticleRepository
         return Article::query()->find($id);
     }
 
-    public function findByIdWithRelations(int $id): ?Article
+    public function findByIdWithRelations(int $id, bool $withTrashed = false): ?Article
     {
-        return Article::query()
+        $query = $withTrashed ? Article::withTrashed() : Article::query();
+
+        return $query
             ->with(['author', 'categories', 'tags'])
             ->find($id);
     }
@@ -52,14 +54,14 @@ final class ArticleRepository
 
     public function countByAuthor(int $authorId): int
     {
-        return Article::query()
+        return Article::withTrashed()
             ->where('author_id', $authorId)
             ->count();
     }
 
     public function countByCoverPath(string $coverPath): int
     {
-        return Article::query()
+        return Article::withTrashed()
             ->where('cover_path', $coverPath)
             ->count();
     }
@@ -105,7 +107,7 @@ final class ArticleRepository
         $seen = array_fill_keys($paths, []);
 
         if ($includeCoverPath) {
-            $rows = Article::query()->whereIn('cover_path', $paths)->get(['id', 'cover_path']);
+            $rows = Article::withTrashed()->whereIn('cover_path', $paths)->get(['id', 'cover_path']);
 
             foreach ($rows as $row) {
                 $path = (string) $row->cover_path;
@@ -150,7 +152,7 @@ final class ArticleRepository
                 $affected = [];
 
                 if ($includeCoverPath) {
-                    $articles = Article::query()->where('cover_path', $oldPath)->get();
+                    $articles = Article::withTrashed()->where('cover_path', $oldPath)->get();
 
                     foreach ($articles as $article) {
                         $article->cover_path = $newPath;
@@ -160,7 +162,7 @@ final class ArticleRepository
                 }
 
                 $pattern = '#' . preg_quote($oldPath, '#') . '(?![A-Za-z0-9._-])#';
-                $articles = Article::query()
+                $articles = Article::withTrashed()
                     ->where('content', 'like', '%' . $oldPath . '%')
                     ->get();
 
@@ -194,7 +196,7 @@ final class ArticleRepository
                 $affected = [];
 
                 if ($includeCoverPath) {
-                    $articles = Article::query()
+                    $articles = Article::withTrashed()
                         ->where('cover_path', 'like', $oldPrefix . '%')
                         ->get();
 
@@ -211,7 +213,7 @@ final class ArticleRepository
                     }
                 }
 
-                $articles = Article::query()
+                $articles = Article::withTrashed()
                     ->where('content', 'like', '%' . $oldPrefix . '%')
                     ->get();
 
@@ -384,10 +386,11 @@ final class ArticleRepository
         ?ArticleStatus $status = null,
         ?int $categoryId = null,
         bool $scheduled = false,
+        bool $trashed = false,
     ): Page {
         $perPage = max(1, $perPage);
 
-        $baseQuery = Article::query();
+        $baseQuery = $trashed ? Article::onlyTrashed() : Article::query();
 
         if ($query !== '') {
             $baseQuery->where('title', 'like', '%' . $query . '%');
@@ -416,7 +419,7 @@ final class ArticleRepository
 
         $items = $baseQuery
             ->with('categories')
-            ->orderByDesc('created_at')
+            ->orderByDesc($trashed ? 'deleted_at' : 'created_at')
             ->orderByDesc('id')
             ->forPage($page, $perPage)
             ->get();
@@ -470,7 +473,7 @@ final class ArticleRepository
 
     public function slugExists(string $slug, ?int $ignoreId = null): bool
     {
-        $query = Article::query()->where('slug', $slug);
+        $query = Article::withTrashed()->where('slug', $slug);
 
         if ($ignoreId !== null) {
             $query->whereKeyNot($ignoreId);
@@ -606,6 +609,16 @@ final class ArticleRepository
     public function delete(Article $article): void
     {
         $article->delete();
+    }
+
+    public function restore(Article $article): void
+    {
+        $article->restore();
+    }
+
+    public function forceDelete(Article $article): void
+    {
+        $article->forceDelete();
     }
 
     private function normalizeSearchTerm(string $term): string

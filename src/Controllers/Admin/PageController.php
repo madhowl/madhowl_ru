@@ -28,13 +28,17 @@ final class PageController extends AbstractAdminController
         parent::__construct($authService, $flash, $frontView);
     }
 
-    public function index(): ResponseInterface
+    public function index(ServerRequestInterface $request): ResponseInterface
     {
+        $query = $request->getQueryParams();
+        $trashed = ($query['trashed'] ?? null) === '1';
+
         return $this->adminView('pages/admin/pages/index.html.twig', [
             'active_nav' => 'pages',
-            'page_title' => 'Страницы',
+            'page_title' => $trashed ? 'Корзина страниц' : 'Страницы',
             'page_subtitle' => 'Статические страницы сайта',
-            'pages' => $this->pageRepository->findAll(),
+            'pages' => $trashed ? $this->pageRepository->findAllInTrash() : $this->pageRepository->findAll(),
+            'trashed' => $trashed,
         ]);
     }
 
@@ -90,14 +94,44 @@ final class PageController extends AbstractAdminController
     {
         $page = $this->findPage((int) ($args['id'] ?? 0));
         $this->pageRepository->delete($page);
-        $this->flash->add('success', 'Страница удалена.');
+        $this->flash->add('success', 'Страница перемещена в корзину.');
 
         return $this->redirect('/admin/pages');
     }
 
-    private function findPage(int $id): Page
+    public function restore(ServerRequestInterface $request, array $args): ResponseInterface
     {
-        $page = $this->pageRepository->findById($id);
+        $page = $this->findPage((int) ($args['id'] ?? 0), true);
+
+        if (!$page->trashed()) {
+            throw new NotFoundException('Страница не найдена в корзине.');
+        }
+
+        $this->pageRepository->restore($page);
+        $this->flash->add('success', 'Страница восстановлена.');
+
+        return $this->redirect('/admin/pages');
+    }
+
+    public function forceDelete(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $page = $this->findPage((int) ($args['id'] ?? 0), true);
+
+        if (!$page->trashed()) {
+            throw new NotFoundException('Страница не найдена в корзине.');
+        }
+
+        $this->pageRepository->forceDelete($page);
+        $this->flash->add('success', 'Страница удалена окончательно.');
+
+        return $this->redirect('/admin/pages?trashed=1');
+    }
+
+    private function findPage(int $id, bool $withTrashed = false): Page
+    {
+        $page = $withTrashed
+            ? $this->pageRepository->findByIdWithTrashed($id)
+            : $this->pageRepository->findById($id);
 
         if ($page === null) {
             throw new NotFoundException('Страница не найдена.');

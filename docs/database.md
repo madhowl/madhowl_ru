@@ -63,8 +63,8 @@ mysql -u admin -p blog-2026 < sql/seed_blog_data_deepseek.sql
 
 `bin/db-init.php` поддерживает `--fresh` (удалить таблицы), `--driver`, `--database`, `--seed`. Для SQLite сид
 импортируется с преобразованием MySQL-экранирования `\n` в реальные переводы строк. Без `--fresh` команда
-идемпотентно добавляет недостающие таблицы (включая `pages`, `settings`, `books` и `book_chapters`) в
-существующую БД.
+идемпотентно добавляет недостающие таблицы (включая `pages`, `settings`, `books` и `book_chapters`), а также
+недостающие колонки `deleted_at` в существующие таблицы `articles` и `pages`.
 
 Первый администратор создаётся командой:
 
@@ -84,10 +84,10 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 | Таблица            | Назначение                                          |
 |--------------------|-----------------------------------------------------|
 | `users`            | Авторы                                              |
-| `articles`         | Статьи                                              |
+| `articles`         | Статьи (`status`, обложка, soft delete)              |
 | `categories`       | Категории (поддерживают иерархию через `parent_id`) |
 | `tags`             | Теги                                                |
-| `pages`            | Статические страницы (`/pages/{slug}`)              |
+| `pages`            | Статические страницы (`/pages/{slug}`, soft delete)  |
 | `settings`         | Настройки сайта (ключ `name` → `value`)             |
 | `books`            | Книги и учебники (`type`, `status`, обложка, soft delete) |
 | `book_chapters`    | HTML-главы книг (`book_id` → `books.id` ON DELETE CASCADE) |
@@ -97,7 +97,10 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 
 Для существующих MySQL-баз без иерархии примените `sql/add_parent_id_in_to_categories.sql`. В `sql/create.sql`
 колонки `parent_id`/`sort_order`, внешний ключ и индекс `idx_categories_parent_sort` уже присутствуют. Для статей
-добавлен индекс `idx_articles_status_published (status, published_at)`.
+добавлены индекс `idx_articles_status_published (status, published_at)`, колонка `deleted_at` (`SoftDeletes`) и
+индекс `idx_articles_deleted_at`. Страницы также используют `deleted_at` с индексом `idx_pages_deleted_at`.
+Для уже существующих SQLite/MySQL-баз колонки `deleted_at` и индексы добавляет `Schema::create()` при следующем
+запуске без `--fresh`; `sql/create.sql` синхронизирован с этой схемой.
 
 `books` содержит портретную обложку `cover_path`, статус (`draft`/`published`/`archived`), дату публикации,
 сортировку, `meta_description` (до 512) и `deleted_at` (`SoftDeletes`). Для выборок добавлены индексы
@@ -127,6 +130,8 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 ```php
 class Article extends Model
 {
+    use SoftDeletes;
+
     protected $fillable = [
         'author_id', 'title', 'slug', 'excerpt', 'content',
         'cover_path', 'status', 'published_at',
@@ -162,6 +167,11 @@ class Article extends Model
 - `author()` — `belongsTo(User::class, 'author_id')`;
 - `categories()` — `belongsToMany(Category::class, 'article_category', 'article_id', 'category_id')`;
 - `tags()` — `belongsToMany(Tag::class, 'article_tag', 'article_id', 'tag_id')`.
+
+При мягком удалении статья получает `deleted_at`, скрывается с публичных страниц и из активных списков, но её
+связи и статистика просмотров сохраняются. Восстановление возвращает статью в активные; окончательное удаление
+удаляет запись физически (pivot-связи очищаются каскадом), а `ViewService::forget()` удаляет её просмотры.
+Проверка уникальности `slug` учитывает корзину (`withTrashed()`), чтобы восстановление не создавало конфликтов.
 
 ### Book
 
@@ -297,6 +307,8 @@ class Tag extends Model
 ```php
 class Page extends Model
 {
+    use SoftDeletes;
+
     protected $fillable = [
         'title', 'slug', 'content', 'meta_description', 'show_in_footer', 'sort_order',
     ];
@@ -311,7 +323,8 @@ class Page extends Model
 ```
 
 `content` очищается `ContentSanitizer` при сохранении из админки. `show_in_footer` управляет ссылкой в футере,
-`sort_order` — порядком в списке и футере.
+`sort_order` — порядком в списке и футере. Удалённые страницы (`deleted_at`) исключаются из публичного списка,
+футера и `sitemap.xml`, но остаются доступны в корзине админки; проверка уникальности `slug` учитывает корзину.
 
 ### Setting
 
@@ -339,8 +352,8 @@ class User extends Model
 }
 ```
 
-Связи `articles` и `books` используются для подсчёта материалов автора (`withCount()`), причём книги учитываются
-вместе с мягко удалёнными записями (без `SoftDeletingScope`). Удаление пользователя не каскадируется на контент:
+Связи `articles` и `books` используются для подсчёта материалов автора (`withCount()`), причём статьи и книги
+учитываются вместе с мягко удалёнными записями (без `SoftDeletingScope`). Удаление пользователя не каскадируется на контент:
 `UserService` запрещает удалять автора со статьями или книгами, а также себя и последнего пользователя.
 
 > **Важно:** колонка пароля называется `password_hash`, а не стандартная `password` Laravel. Встроенную auth-логику без
@@ -478,12 +491,12 @@ $category->delete();
 
 | Репозиторий          | Основные методы                                                                                                                      |
 |----------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `ArticleRepository`  | `findById`, `findPublishedBySlug`, `findLatestPublished`, `findRelatedPublished`, `findPreviousPublished`, `findNextPublished`, `paginatePublished`, `paginatePublishedByCategoryIds`, `countPublished`, `countByStatus`, `countByAuthor`, `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `delete` |
+| `ArticleRepository`  | `findById`, `findByIdWithRelations` (с `withTrashed`), `findPublishedBySlug`, `findLatestPublished`, `findRelatedPublished`, `findPreviousPublished`, `findNextPublished`, `paginatePublished`, `paginatePublishedByCategoryIds`, `paginateForAdmin` (с корзиной), `countPublished`, `countAll`, `countByStatus`, `countByAuthor` (с корзиной), `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `publishNow`, `unpublish`, `delete`, `restore`, `forceDelete` |
 | `BookRepository`     | `findById`, `findByIdWithTrashed`, `findByIdWithChapters`, `findPublishedBySlug`, `paginatePublished`, `paginateForAdmin`, `findPublishedForFeed`, `findLatestChaptersForFeed`, `findPublishedForSitemap`, `slugExists`, `countAll`, `countPublished`, `countByStatus`, `countChapters`, `countByAuthor` (с корзиной), `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `delete`, `restore`, `forceDelete` |
 | `BookChapterRepository` | `findById`, `findByIdWithTrashed`, `findBySlug`, `findAllByBook` (с корзиной), `findPrevious`, `findNext`, `countActiveByBook`, `maxSortOrder`, `slugExists`, `save`, `delete`, `restore`, `forceDelete` |
 | `SearchRepository`   | `paginatePublished` — единая выдача статей, книг и глав с релевантностью и пагинацией |
 | `CategoryRepository` | `findById`, `findBySlug`, `findByPath`, `findAll`, `getTree`, `findSubtreeById`, `getAncestors`, `findByArticleId`, `save`, `delete` |
-| `PageRepository`     | `findById`, `findBySlug`, `findAll`, `findForFooter`, `slugExists`, `save`, `delete`                                                 |
+| `PageRepository`     | `findById`, `findByIdWithTrashed`, `findBySlug`, `findAll`, `findAllInTrash`, `findForFooter`, `slugExists`, `save`, `delete`, `restore`, `forceDelete` |
 | `SettingsRepository` | `all`, `saveMany`                                                                                                                    |
 | `TagRepository`      | `findById`, `findBySlug`, `findAll`, `findByArticleId`, `save`, `delete`                                                             |
 | `UserRepository`     | `findById`, `findByEmail`, `findAllWithContentCounts`, `countAll`, `emailExists`, `save`, `delete`                                   |

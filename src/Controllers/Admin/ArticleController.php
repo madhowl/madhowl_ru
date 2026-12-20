@@ -60,6 +60,7 @@ final class ArticleController extends AbstractAdminController
         $categoryId = isset($queryParams['category']) && is_numeric($queryParams['category'])
             ? (int) $queryParams['category']
             : null;
+        $trashed = ($queryParams['trashed'] ?? null) === '1';
 
         $page = $this->articleRepository->paginateForAdmin(
             $this->currentPage($request),
@@ -67,7 +68,8 @@ final class ArticleController extends AbstractAdminController
             $search,
             $status,
             $categoryId,
-            $scheduled
+            $scheduled,
+            $trashed
         );
 
         $viewCounts = $this->viewService->totalsFor(
@@ -81,6 +83,7 @@ final class ArticleController extends AbstractAdminController
             $scheduled = $article->isScheduled();
             $category = $article->categories->first();
             $live = $article->isLive();
+            $isTrashed = $article->trashed();
 
             return [
                 'id' => (int) $article->id,
@@ -88,16 +91,19 @@ final class ArticleController extends AbstractAdminController
                 'slug' => (string) $article->slug,
                 'views' => $viewCounts[(int) $article->id] ?? 0,
                 'status' => $scheduled ? 'scheduled' : $statusValue,
-                'date' => $scheduled
-                    ? ($article->published_at?->format('d.m.Y') ?? '')
-                    : ($article->created_at?->format('d.m.Y') ?? ''),
+                'date' => $isTrashed
+                    ? ($article->deleted_at?->format('d.m.Y H:i') ?? '')
+                    : ($scheduled
+                        ? ($article->published_at?->format('d.m.Y') ?? '')
+                        : ($article->created_at?->format('d.m.Y') ?? '')),
                 'category' => $category->name ?? 'Без категории',
                 'edit_url' => '/admin/articles/' . $article->id . '/edit',
                 'preview_url' => '/admin/articles/' . $article->id . '/preview',
                 'view_url' => '/post/' . $article->slug,
-                'is_live' => $live,
-                'can_publish' => !$live,
-                'can_unpublish' => $statusValue === ArticleStatus::Published->value,
+                'is_live' => $live && !$isTrashed,
+                'is_trashed' => $isTrashed,
+                'can_publish' => !$isTrashed && !$live,
+                'can_unpublish' => !$isTrashed && $statusValue === ArticleStatus::Published->value,
             ];
         })->all();
 
@@ -105,6 +111,7 @@ final class ArticleController extends AbstractAdminController
             'q' => $search !== '' ? $search : null,
             'status' => $scheduled ? 'scheduled' : $status?->value,
             'category' => $categoryId,
+            'trashed' => $trashed ? '1' : null,
         ], static fn(mixed $value): bool => $value !== null);
 
         $currentUrl = '/admin/articles';
@@ -114,10 +121,11 @@ final class ArticleController extends AbstractAdminController
 
         return $this->adminView('pages/admin/articles/index.html.twig', [
             'active_nav' => 'articles',
-            'page_title' => 'Статьи',
+            'page_title' => $trashed ? 'Корзина статей' : 'Статьи',
             'page_subtitle' => 'Управление публикациями блога',
             'posts' => $posts,
             'filters' => $filters,
+            'trashed' => $trashed,
             'category_options' => $this->categoryService->getFlatOptions(),
             'pagination' => $this->paginationPresenter->present($page, '/admin/articles', $filters),
             'current_url' => $currentUrl,
@@ -283,19 +291,48 @@ final class ArticleController extends AbstractAdminController
     public function destroy(ServerRequestInterface $request, array $args): ResponseInterface
     {
         $article = $this->findArticle((int) ($args['id'] ?? 0));
-        $cover = (string) ($article->cover_path ?? '');
         $this->articleRepository->delete($article);
-        $this->viewService->forget(ViewTarget::Article, (int) $article->id);
-        $this->deleteReplacedCover($cover, '');
 
-        $this->flash->add('success', 'Статья удалена.');
+        $this->flash->add('success', 'Статья перемещена в корзину.');
 
         return $this->redirect('/admin/articles');
     }
 
-    private function findArticle(int $id): Article
+    public function restore(ServerRequestInterface $request, array $args): ResponseInterface
     {
-        $article = $this->articleRepository->findByIdWithRelations($id);
+        $article = $this->findArticle((int) ($args['id'] ?? 0), true);
+
+        if (!$article->trashed()) {
+            throw new NotFoundException('Статья не найдена в корзине.');
+        }
+
+        $this->articleRepository->restore($article);
+        $this->flash->add('success', 'Статья восстановлена.');
+
+        return $this->redirect('/admin/articles');
+    }
+
+    public function forceDelete(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $article = $this->findArticle((int) ($args['id'] ?? 0), true);
+
+        if (!$article->trashed()) {
+            throw new NotFoundException('Статья не найдена в корзине.');
+        }
+
+        $cover = (string) ($article->cover_path ?? '');
+        $this->articleRepository->forceDelete($article);
+        $this->viewService->forget(ViewTarget::Article, (int) $article->id);
+        $this->deleteReplacedCover($cover, '');
+
+        $this->flash->add('success', 'Статья удалена окончательно.');
+
+        return $this->redirect('/admin/articles?trashed=1');
+    }
+
+    private function findArticle(int $id, bool $withTrashed = false): Article
+    {
+        $article = $this->articleRepository->findByIdWithRelations($id, $withTrashed);
 
         if ($article === null) {
             throw new NotFoundException('Статья не найдена.');

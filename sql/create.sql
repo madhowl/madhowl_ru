@@ -39,10 +39,12 @@ CREATE TABLE `articles` (
   `published_at` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
+  `deleted_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `slug` (`slug`),
   KEY `fk_articles_author` (`author_id`),
   KEY `idx_articles_status_published` (`status`,`published_at`),
+  KEY `idx_articles_deleted_at` (`deleted_at`),
   CONSTRAINT `fk_articles_author` FOREIGN KEY (`author_id`) REFERENCES `users` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -145,9 +147,11 @@ CREATE TABLE `pages` (
   `sort_order` int NOT NULL DEFAULT '0',
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
+  `deleted_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `slug` (`slug`),
-  KEY `idx_pages_footer_sort` (`show_in_footer`,`sort_order`)
+  KEY `idx_pages_footer_sort` (`show_in_footer`,`sort_order`),
+  KEY `idx_pages_deleted_at` (`deleted_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 

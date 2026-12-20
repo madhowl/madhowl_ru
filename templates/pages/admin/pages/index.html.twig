@@ -1,17 +1,24 @@
 {% extends 'layouts/admin.html.twig' %}
 
-{% block title %}{{ site.name }} — Страницы{% endblock %}
+{% block title %}{{ site.name }} — {{ trashed ? 'Корзина страниц' : 'Страницы' }}{% endblock %}
 {% block description %}Управление статическими страницами {{ site.name }}.{% endblock %}
 
 {% block content %}
 <div class="panel-card">
     <div class="panel-header">
-        <span>Все страницы</span>
-        <a href="/admin/pages/create" class="btn-custom"><i class="bi bi-plus-lg" aria-hidden="true"></i> Новая страница</a>
+        <span>{{ trashed ? 'Корзина страниц' : 'Все страницы' }}</span>
+        <div class="d-flex flex-wrap gap-2">
+            {% if trashed %}
+                <a href="/admin/pages" class="btn-outline-custom"><i class="bi bi-arrow-left" aria-hidden="true"></i> К списку страниц</a>
+            {% else %}
+                <a href="/admin/pages?trashed=1" class="btn-outline-custom"><i class="bi bi-trash" aria-hidden="true"></i> Корзина</a>
+                <a href="/admin/pages/create" class="btn-custom"><i class="bi bi-plus-lg" aria-hidden="true"></i> Новая страница</a>
+            {% endif %}
+        </div>
     </div>
 
     {% if pages is empty %}
-        <div class="p-4 text-muted-custom">Страниц пока нет.</div>
+        <div class="p-4 text-muted-custom">{{ trashed ? 'В корзине страниц нет.' : 'Страниц пока нет.' }}</div>
     {% else %}
         <div class="table-responsive">
             <table class="table-custom">
@@ -27,7 +34,14 @@
                 <tbody>
                 {% for page in pages %}
                     <tr>
-                        <td>{{ page.title }}</td>
+                        <td>
+                            {% if trashed %}
+                                {{ page.title }}
+                                <div class="small text-muted-custom">Удалена {{ page.deleted_at ? page.deleted_at.format('d.m.Y H:i') : '' }}</div>
+                            {% else %}
+                                {{ page.title }}
+                            {% endif %}
+                        </td>
                         <td><code>{{ page.slug }}</code></td>
                         <td>
                             {% if page.show_in_footer %}
@@ -39,12 +53,23 @@
                         <td>{{ page.sort_order }}</td>
                         <td class="text-end">
                             <div class="row-actions">
-                                <a href="/pages/{{ page.slug }}" class="icon-btn" title="Открыть на сайте" aria-label="Открыть страницу «{{ page.title }}»" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
-                                <a href="/admin/pages/{{ page.id }}/edit" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ page.title }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
-                                <form action="/admin/pages/{{ page.id }}/delete" method="post" class="d-inline m-0" data-confirm="Удалить страницу «{{ page.title }}»?">
-                                    <input type="hidden" name="_token" value="{{ csrf_token }}">
-                                    <button type="submit" class="icon-btn danger" title="Удалить" aria-label="Удалить «{{ page.title }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
-                                </form>
+                                {% if trashed %}
+                                    <form action="/admin/pages/{{ page.id }}/restore" method="post" class="d-inline m-0">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn" title="Восстановить" aria-label="Восстановить «{{ page.title }}»"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
+                                    </form>
+                                    <form action="/admin/pages/{{ page.id }}/force-delete" method="post" class="d-inline m-0" data-confirm="Удалить страницу «{{ page.title }}» окончательно?">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn danger" title="Удалить окончательно" aria-label="Удалить окончательно «{{ page.title }}»"><i class="bi bi-x-octagon" aria-hidden="true"></i></button>
+                                    </form>
+                                {% else %}
+                                    <a href="/pages/{{ page.slug }}" class="icon-btn" title="Открыть на сайте" aria-label="Открыть страницу «{{ page.title }}»" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                                    <a href="/admin/pages/{{ page.id }}/edit" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ page.title }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                    <form action="/admin/pages/{{ page.id }}/delete" method="post" class="d-inline m-0" data-confirm="Переместить страницу «{{ page.title }}» в корзину?">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn danger" title="В корзину" aria-label="Удалить «{{ page.title }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                    </form>
+                                {% endif %}
                             </div>
                         </td>
                     </tr>

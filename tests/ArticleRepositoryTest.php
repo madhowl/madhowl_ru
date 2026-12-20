@@ -376,6 +376,36 @@ final class ArticleRepositoryTest extends TestCase
         self::assertTrue($live->isLive());
     }
 
+    public function testTrashPaginationSlugChecksRestoreAndForceDelete(): void
+    {
+        $active = $this->article('active-trash-test', ArticleStatus::Published, Carbon::now()->subDay());
+        $trashed = $this->article('trashed-trash-test', ArticleStatus::Draft, null);
+
+        $this->repository->delete($trashed);
+
+        self::assertNull($this->repository->findById((int) $trashed->id));
+        self::assertNotNull($this->repository->findByIdWithRelations((int) $trashed->id, true));
+        self::assertSame(1, $this->repository->countAll());
+        self::assertTrue($this->repository->slugExists('trashed-trash-test'));
+        self::assertFalse($this->repository->slugExists('trashed-trash-test', (int) $trashed->id));
+
+        $trashPage = $this->repository->paginateForAdmin(1, 20, '', null, null, false, true);
+
+        self::assertSame([$trashed->id], $trashPage->items->pluck('id')->all());
+        self::assertSame(1, $trashPage->total);
+
+        $activePage = $this->repository->paginateForAdmin();
+
+        self::assertSame([$active->id], $activePage->items->pluck('id')->all());
+
+        $this->repository->restore($trashed);
+        self::assertNotNull($this->repository->findById((int) $trashed->id));
+
+        $this->repository->delete($trashed);
+        $this->repository->forceDelete($trashed);
+        self::assertNull(Article::withTrashed()->find($trashed->id));
+    }
+
     private function article(string $slug, ArticleStatus $status, ?Carbon $publishedAt): Article
     {
         return Article::query()->create([
