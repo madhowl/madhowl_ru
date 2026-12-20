@@ -161,6 +161,30 @@ final class BookRepository
             ->count();
     }
 
+    public function countAll(): int
+    {
+        return Book::query()->count();
+    }
+
+    public function countPublished(): int
+    {
+        return Book::published()->count();
+    }
+
+    public function countByStatus(BookStatus $status): int
+    {
+        return Book::query()
+            ->where('status', $status->value)
+            ->count();
+    }
+
+    public function countChapters(): int
+    {
+        return BookChapter::query()
+            ->whereIn('book_id', Book::query()->select('id'))
+            ->count();
+    }
+
     public function countByCoverPath(string $coverPath): int
     {
         return Book::withTrashed()

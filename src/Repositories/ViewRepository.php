@@ -50,6 +50,46 @@ final class ViewRepository
     /**
      * @return array<string, int>
      */
+    public function totalsByTarget(?Carbon $from = null, ?Carbon $to = null): array
+    {
+        $query = ContentView::query();
+
+        if ($from !== null) {
+            $query->where('viewed_on', '>=', $from->toDateString());
+        }
+
+        if ($to !== null) {
+            $query->where('viewed_on', '<=', $to->toDateString());
+        }
+
+        $rows = $query
+            ->select('viewable_type')
+            ->selectRaw('SUM(view_count) as total')
+            ->groupBy('viewable_type')
+            ->get();
+
+        $totals = [];
+
+        foreach (ViewTarget::cases() as $target) {
+            $totals[$target->value] = 0;
+        }
+
+        foreach ($rows as $row) {
+            $target = $row->viewable_type;
+
+            if (!$target instanceof ViewTarget) {
+                continue;
+            }
+
+            $totals[$target->value] = (int) ($row->total ?? 0);
+        }
+
+        return $totals;
+    }
+
+    /**
+     * @return array<string, int>
+     */
     public function dailyTotals(Carbon $from, Carbon $to): array
     {
         $rows = ContentView::query()

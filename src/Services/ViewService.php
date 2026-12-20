@@ -57,6 +57,7 @@ final class ViewService
         $chartStart = $now->copy()->subDays($chartDays - 1)->startOfDay();
 
         $dailyTotals = $this->viewRepository->dailyTotals($chartStart, $now);
+        $totalsByTarget = $this->viewRepository->totalsByTarget();
         $daily = [];
 
         for ($i = 0; $i < $chartDays; ++$i) {
@@ -73,6 +74,7 @@ final class ViewService
             'total' => $this->viewRepository->total(),
             'period' => $this->viewRepository->total($periodStart, $now),
             'today' => $this->viewRepository->total($now->copy()->startOfDay(), $now),
+            'by_target' => $totalsByTarget,
             'period_days' => $periodDays,
             'daily' => $daily,
             'daily_max' => max(1, max(array_column($daily, 'count'))),
