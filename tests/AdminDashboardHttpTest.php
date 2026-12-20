@@ -157,6 +157,23 @@ final class AdminDashboardHttpTest extends TestCase
         ]);
         $trashedBook->delete();
 
+        $scheduledArticle = Article::query()->create([
+            'author_id' => $this->userId,
+            'title' => 'Запланированная статья',
+            'slug' => 'scheduled-article',
+            'content' => '<p>Будущая статья</p>',
+            'status' => ArticleStatus::Published,
+            'published_at' => Carbon::now()->addDays(2),
+        ]);
+        $scheduledBook = Book::query()->create([
+            'type' => BookType::Textbook,
+            'author_id' => $this->userId,
+            'title' => 'Запланированная книга',
+            'slug' => 'scheduled-book',
+            'status' => BookStatus::Published,
+            'published_at' => Carbon::now()->addDays(3),
+        ]);
+
         ContentView::query()->create([
             'viewable_type' => ViewTarget::Article,
             'viewable_id' => (int) $article->id,
@@ -200,7 +217,7 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertStringContainsString('Глав в книгах', $body);
         self::assertStringContainsString('Просмотры книг', $body);
         self::assertStringContainsString('Просмотры глав', $body);
-        self::assertMatchesRegularExpression('/Всего книг<\/div>\s*<p class="stat-value">3<\/p>/', $body);
+        self::assertMatchesRegularExpression('/Всего книг<\/div>\s*<p class="stat-value">4<\/p>/', $body);
         self::assertMatchesRegularExpression('/Книг опубликовано<\/div>\s*<p class="stat-value">1<\/p>/', $body);
         self::assertMatchesRegularExpression('/Книг в черновиках<\/div>\s*<p class="stat-value">1<\/p>/', $body);
         self::assertMatchesRegularExpression('/Глав в книгах<\/div>\s*<p class="stat-value">3<\/p>/', $body);
@@ -221,6 +238,13 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertStringContainsString('Популярная глава', $body);
         self::assertStringContainsString('/admin/books/' . $book->id . '/chapters/' . $chapter->id . '/edit', $body);
         self::assertStringContainsString('title="' . Carbon::now()->format('d.m') . ': 6"', $body);
+        self::assertStringContainsString('Запланировано', $body);
+        self::assertStringContainsString('Запланированная статья', $body);
+        self::assertStringContainsString('/admin/articles/' . $scheduledArticle->id . '/edit', $body);
+        self::assertStringContainsString('Запланированная книга', $body);
+        self::assertStringContainsString('/admin/books/' . $scheduledBook->id . '/edit', $body);
+        self::assertStringContainsString('/admin/articles?status=scheduled', $body);
+        self::assertStringContainsString('/admin/books?status=scheduled', $body);
     }
 
     private function frontView(): FrontView

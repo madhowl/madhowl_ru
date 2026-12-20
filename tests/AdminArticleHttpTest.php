@@ -17,6 +17,7 @@ use App\Models\Article;
 use App\Models\ArticleStatus;
 use App\Models\Category;
 use App\Models\ContentView;
+use App\Models\Tag;
 use App\Models\User;
 use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
@@ -115,6 +116,81 @@ final class AdminArticleHttpTest extends TestCase
         self::assertSame(200, $published->getStatusCode());
         self::assertStringContainsString('Опубликованная статья', $publishedBody);
         self::assertStringNotContainsString('Будущая статья', $publishedBody);
+    }
+
+    public function testIndexFiltersByTagAuthorDatesAndSortsWithPaginationUrls(): void
+    {
+        $secondUser = User::query()->create([
+            'name' => 'Второй автор',
+            'email' => 'second@example.com',
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+        ]);
+        $tag = Tag::query()->create(['name' => 'Backend', 'slug' => 'backend']);
+
+        $older = $this->article('filter-older', 'Яблочная статья', ArticleStatus::Published, Carbon::now()->subDays(2));
+        $older->author_id = $this->userId;
+        $older->save();
+        $older->tags()->attach($tag->id);
+
+        $newer = $this->article('filter-newer', 'Апельсиновая статья', ArticleStatus::Published, Carbon::now()->subDay());
+        $newer->author_id = $this->userId;
+        $newer->save();
+        $newer->tags()->attach($tag->id);
+
+        $otherAuthor = $this->article('filter-other', 'Чужая статья', ArticleStatus::Published, Carbon::now()->subDay());
+        $otherAuthor->author_id = $secondUser->id;
+        $otherAuthor->save();
+        $otherAuthor->tags()->attach($tag->id);
+
+        $response = $this->request(
+            'GET',
+            '/admin/articles',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request),
+            query: [
+                'tag' => (string) $tag->id,
+                'author' => (string) $this->userId,
+                'date_from' => Carbon::now()->subDays(3)->format('Y-m-d'),
+                'date_to' => Carbon::now()->subDay()->format('Y-m-d'),
+                'sort' => 'title',
+                'dir' => 'asc',
+                'per_page' => '10',
+            ]
+        );
+        $body = (string) $response->getBody();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('Апельсиновая статья', $body);
+        self::assertStringContainsString('Яблочная статья', $body);
+        self::assertStringNotContainsString('Чужая статья', $body);
+        self::assertLessThan(strpos($body, 'Яблочная статья'), strpos($body, 'Апельсиновая статья'));
+        self::assertStringContainsString('name="tag"', $body);
+        self::assertStringContainsString('name="author"', $body);
+        self::assertStringContainsString('name="date_from"', $body);
+        self::assertStringContainsString('name="date_to"', $body);
+        self::assertStringContainsString('name="per_page"', $body);
+        self::assertStringContainsString('value="title" selected', $body);
+        self::assertStringContainsString('value="asc" selected', $body);
+
+        for ($i = 1; $i <= 11; $i++) {
+            $this->article('page-' . $i, 'Статья для страницы ' . $i, ArticleStatus::Draft, null);
+        }
+
+        $paged = $this->request(
+            'GET',
+            '/admin/articles',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request),
+            query: [
+                'status' => 'draft',
+                'sort' => 'title',
+                'dir' => 'asc',
+                'per_page' => '10',
+                'page' => '1',
+            ]
+        );
+        $pagedBody = (string) $paged->getBody();
+
+        self::assertStringContainsString('/admin/articles?status=draft&amp;sort=title&amp;dir=asc&amp;per_page=10&amp;page=2', $pagedBody);
+        self::assertStringContainsString('name="redirect" value="/admin/articles?status=draft&amp;sort=title&amp;dir=asc&amp;per_page=10"', $pagedBody);
     }
 
     public function testPreviewRendersDraftWithoutPublishingIt(): void
@@ -475,6 +551,7 @@ final class AdminArticleHttpTest extends TestCase
             new ArticleRepository(),
             new CategoryService(new CategoryRepository()),
             new TagRepository(),
+            new UserRepository(),
             new CoverImageService($this->projectDir),
             new MediaManagerService(
                 $this->projectDir,

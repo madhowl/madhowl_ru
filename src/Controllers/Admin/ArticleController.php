@@ -7,11 +7,13 @@ namespace App\Controllers\Admin;
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Core\Pagination\PaginationPresenter;
+use App\Filters\ArticleListFilter;
 use App\Models\Article;
 use App\Models\ArticleStatus;
 use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
 use App\Repositories\TagRepository;
+use App\Repositories\UserRepository;
 use App\Security\RedirectValidator;
 use App\Services\AuthService;
 use App\Services\CategoryService;
@@ -38,6 +40,7 @@ final class ArticleController extends AbstractAdminController
         private readonly ArticleRepository $articleRepository,
         private readonly CategoryService $categoryService,
         private readonly TagRepository $tagRepository,
+        private readonly UserRepository $userRepository,
         private readonly CoverImageService $coverImageService,
         private readonly MediaManagerService $mediaManagerService,
         private readonly PaginationPresenter $paginationPresenter,
@@ -51,26 +54,8 @@ final class ArticleController extends AbstractAdminController
 
     public function index(ServerRequestInterface $request): ResponseInterface
     {
-        $queryParams = $request->getQueryParams();
-        $search = is_string($queryParams['q'] ?? null) ? trim($queryParams['q']) : '';
-        $scheduled = ($queryParams['status'] ?? null) === 'scheduled';
-        $status = !$scheduled && is_string($queryParams['status'] ?? null)
-            ? ArticleStatus::tryFrom($queryParams['status'])
-            : null;
-        $categoryId = isset($queryParams['category']) && is_numeric($queryParams['category'])
-            ? (int) $queryParams['category']
-            : null;
-        $trashed = ($queryParams['trashed'] ?? null) === '1';
-
-        $page = $this->articleRepository->paginateForAdmin(
-            $this->currentPage($request),
-            20,
-            $search,
-            $status,
-            $categoryId,
-            $scheduled,
-            $trashed
-        );
+        $filter = ArticleListFilter::fromQuery($request->getQueryParams());
+        $page = $this->articleRepository->paginateForAdmin($filter);
 
         $viewCounts = $this->viewService->totalsFor(
             ViewTarget::Article,
@@ -97,6 +82,7 @@ final class ArticleController extends AbstractAdminController
                         ? ($article->published_at?->format('d.m.Y') ?? '')
                         : ($article->created_at?->format('d.m.Y') ?? '')),
                 'category' => $category->name ?? 'Без категории',
+                'author' => (string) ($article->author->name ?? ''),
                 'edit_url' => '/admin/articles/' . $article->id . '/edit',
                 'preview_url' => '/admin/articles/' . $article->id . '/preview',
                 'view_url' => '/post/' . $article->slug,
@@ -107,17 +93,16 @@ final class ArticleController extends AbstractAdminController
             ];
         })->all();
 
-        $filters = array_filter([
-            'q' => $search !== '' ? $search : null,
-            'status' => $scheduled ? 'scheduled' : $status?->value,
-            'category' => $categoryId,
-            'trashed' => $trashed ? '1' : null,
-        ], static fn(mixed $value): bool => $value !== null);
+        $filters = $filter->toQuery();
+        $currentQuery = $filters;
 
-        $currentUrl = '/admin/articles';
-        if ($queryParams !== []) {
-            $currentUrl .= '?' . http_build_query($queryParams);
+        if ($page->currentPage > 1) {
+            $currentQuery['page'] = $page->currentPage;
         }
+
+        $query = http_build_query($currentQuery);
+        $currentUrl = '/admin/articles' . ($query !== '' ? '?' . $query : '');
+        $trashed = $filter->trashed;
 
         return $this->adminView('pages/admin/articles/index.html.twig', [
             'active_nav' => 'articles',
@@ -125,8 +110,13 @@ final class ArticleController extends AbstractAdminController
             'page_subtitle' => 'Управление публикациями блога',
             'posts' => $posts,
             'filters' => $filters,
+            'current_sort' => $filter->sort,
+            'current_dir' => $filter->dir,
+            'per_page' => $filter->perPage,
             'trashed' => $trashed,
             'category_options' => $this->categoryService->getFlatOptions(),
+            'tag_options' => $this->tagRepository->findAll(),
+            'author_options' => $this->userRepository->findAll(),
             'pagination' => $this->paginationPresenter->present($page, '/admin/articles', $filters),
             'current_url' => $currentUrl,
         ]);

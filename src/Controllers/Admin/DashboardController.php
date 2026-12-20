@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\AbstractAdminController;
 use App\Models\Article;
 use App\Models\ArticleStatus;
+use App\Models\Book;
 use App\Models\BookStatus;
 use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
@@ -35,6 +36,8 @@ final class DashboardController extends AbstractAdminController
     {
         $latest = $this->articleRepository->findLatestForAdmin(6);
         $drafts = $this->articleRepository->findLatestDrafts(4);
+        $scheduledArticles = $this->articleRepository->findScheduledForAdmin(5);
+        $scheduledBooks = $this->bookRepository->findScheduledForAdmin(5);
         $viewStats = $this->viewService->dashboardStats();
 
         $posts = $latest->map(static function (Article $article): array {
@@ -63,6 +66,18 @@ final class DashboardController extends AbstractAdminController
             'title' => (string) $article->title,
             'url' => '/admin/articles/' . $article->id . '/edit',
             'date' => $article->updated_at?->format('d.m.Y') ?? '',
+        ])->all();
+
+        $scheduledArticleItems = $scheduledArticles->map(static fn(Article $article): array => [
+            'title' => (string) $article->title,
+            'url' => '/admin/articles/' . $article->id . '/edit',
+            'date' => $article->published_at?->format('d.m.Y H:i') ?? '',
+        ])->all();
+
+        $scheduledBookItems = $scheduledBooks->map(static fn(Book $book): array => [
+            'title' => (string) $book->title,
+            'url' => '/admin/books/' . $book->id . '/edit',
+            'date' => $book->published_at?->format('d.m.Y H:i') ?? '',
         ])->all();
 
         $activity = $this->articleRepository->publicationCountsByDay(14);
@@ -150,6 +165,8 @@ final class DashboardController extends AbstractAdminController
             ],
             'posts' => $posts,
             'drafts' => $draftItems,
+            'scheduled_articles' => $scheduledArticleItems,
+            'scheduled_books' => $scheduledBookItems,
             'tags_count' => $this->tagRepository->findAll()->count(),
             'view_stats' => $viewStats,
         ]);

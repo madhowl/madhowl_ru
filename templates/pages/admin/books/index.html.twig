@@ -33,7 +33,39 @@
             <option value="">Все статусы</option>
             <option value="draft"{% if filters.status|default('') == 'draft' %} selected{% endif %}>Черновики</option>
             <option value="published"{% if filters.status|default('') == 'published' %} selected{% endif %}>Опубликованные</option>
+            <option value="scheduled"{% if filters.status|default('') == 'scheduled' %} selected{% endif %}>Запланированные</option>
             <option value="archived"{% if filters.status|default('') == 'archived' %} selected{% endif %}>Архив</option>
+        </select>
+        <select class="form-select form-control-custom" name="author" aria-label="Автор">
+            <option value="">Все авторы</option>
+            {% for author in author_options %}
+                <option value="{{ author.id }}"{% if filters.author|default(0) == author.id %} selected{% endif %}>{{ author.name }}</option>
+            {% endfor %}
+        </select>
+        <label class="filter-field">
+            <span>Опубликовано с</span>
+            <input type="date" class="form-control-custom" name="date_from" value="{{ filters.date_from|default('') }}">
+        </label>
+        <label class="filter-field">
+            <span>по</span>
+            <input type="date" class="form-control-custom" name="date_to" value="{{ filters.date_to|default('') }}">
+        </label>
+        <select class="form-select form-control-custom" name="sort" aria-label="Сортировка">
+            <option value="created_at"{% if current_sort == 'created_at' %} selected{% endif %}>Дата создания</option>
+            <option value="updated_at"{% if current_sort == 'updated_at' %} selected{% endif %}>Дата изменения</option>
+            <option value="published_at"{% if current_sort == 'published_at' %} selected{% endif %}>Дата публикации</option>
+            <option value="title"{% if current_sort == 'title' %} selected{% endif %}>Заголовок</option>
+            <option value="sort_order"{% if current_sort == 'sort_order' %} selected{% endif %}>Порядок</option>
+            {% if trashed %}<option value="deleted_at"{% if current_sort == 'deleted_at' %} selected{% endif %}>Дата удаления</option>{% endif %}
+        </select>
+        <select class="form-select form-control-custom" name="dir" aria-label="Направление сортировки">
+            <option value="desc"{% if current_dir == 'desc' %} selected{% endif %}>По убыванию</option>
+            <option value="asc"{% if current_dir == 'asc' %} selected{% endif %}>По возрастанию</option>
+        </select>
+        <select class="form-select form-control-custom" name="per_page" aria-label="Строк на странице">
+            {% for size in [10, 20, 50] %}
+                <option value="{{ size }}"{% if per_page == size %} selected{% endif %}>{{ size }} на странице</option>
+            {% endfor %}
         </select>
         <button type="submit" class="btn-custom">Найти</button>
         {% if filters is not empty %}

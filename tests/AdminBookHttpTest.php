@@ -103,6 +103,60 @@ final class AdminBookHttpTest extends TestCase
         $_SESSION = [];
     }
 
+    public function testIndexFiltersScheduledBooksAndPreservesQuery(): void
+    {
+        $scheduled = $this->makeBook('scheduled-filter', 'Будущая книга', BookStatus::Published);
+        $scheduled->published_at = Carbon::now()->addDays(2);
+        $scheduled->save();
+
+        $live = $this->makeBook('live-filter', 'Живая книга', BookStatus::Published);
+        $live->published_at = Carbon::now()->subDay();
+        $live->save();
+
+        $this->makeBook('draft-filter', 'Черновая книга', BookStatus::Draft);
+
+        $response = $this->request(
+            'GET',
+            '/admin/books',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request),
+            query: ['status' => 'scheduled']
+        );
+        $body = (string) $response->getBody();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('Будущая книга', $body);
+        self::assertStringNotContainsString('Живая книга', $body);
+        self::assertStringNotContainsString('Черновая книга', $body);
+        self::assertStringContainsString('value="scheduled" selected', $body);
+        self::assertStringContainsString('name="author"', $body);
+        self::assertStringContainsString('name="date_from"', $body);
+        self::assertStringContainsString('name="per_page"', $body);
+        self::assertStringContainsString('name="sort"', $body);
+
+        for ($i = 1; $i <= 10; $i++) {
+            $book = $this->makeBook('scheduled-page-' . $i, 'Запланированная книга ' . $i, BookStatus::Published);
+            $book->published_at = Carbon::now()->addDays(3 + $i);
+            $book->save();
+        }
+
+        $paged = $this->request(
+            'GET',
+            '/admin/books',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request),
+            query: [
+                'status' => 'scheduled',
+                'sort' => 'title',
+                'dir' => 'asc',
+                'per_page' => '10',
+                'page' => '1',
+            ]
+        );
+        $pagedBody = (string) $paged->getBody();
+
+        self::assertStringContainsString('/admin/books?status=scheduled&amp;sort=title&amp;dir=asc&amp;per_page=10&amp;page=2', $pagedBody);
+        self::assertStringContainsString('name="redirect" value="/admin/books?status=scheduled&amp;sort=title&amp;dir=asc&amp;per_page=10"', $pagedBody);
+    }
+
     public function testListsShowViewCounters(): void
     {
         $book = $this->makeBook('views-book', 'Книга с просмотрами', BookStatus::Published);
@@ -816,6 +870,7 @@ final class AdminBookHttpTest extends TestCase
                 new ViewService(new ViewRepository()),
                 new CategoryService(new CategoryRepository()),
                 new TagRepository(),
+                new UserRepository(),
                 $seoService,
                 new RedirectValidator(),
             );

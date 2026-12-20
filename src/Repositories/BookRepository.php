@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repositories;
 
 use App\Core\Pagination\Page;
+use App\Filters\BookListFilter;
 use App\Models\Book;
 use App\Models\BookChapter;
 use App\Models\BookStatus;
@@ -12,6 +13,7 @@ use App\Models\BookType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Carbon;
 
 final class BookRepository
 {
@@ -62,18 +64,11 @@ final class BookRepository
         return new Page($items, $total, $perPage, $page);
     }
 
-    public function paginateForAdmin(
-        int $page = 1,
-        int $perPage = 20,
-        string $query = '',
-        ?BookType $type = null,
-        ?BookStatus $status = null,
-        bool $trashed = false,
-    ): Page {
-        $perPage = max(1, $perPage);
-        $baseQuery = $trashed ? Book::onlyTrashed() : Book::query();
+    public function paginateForAdmin(BookListFilter $filter): Page
+    {
+        $baseQuery = $filter->trashed ? Book::onlyTrashed() : Book::query();
 
-        if ($trashed) {
+        if ($filter->trashed) {
             $baseQuery->withCount(['chapters' => static function (Builder $query): void {
                 $query->withoutGlobalScope(SoftDeletingScope::class);
             }]);
@@ -81,34 +76,71 @@ final class BookRepository
             $baseQuery->withCount('chapters');
         }
 
-        if ($query !== '') {
-            $baseQuery->where(static function (Builder $queryBuilder) use ($query): void {
-                $like = '%' . $query . '%';
+        if ($filter->query !== '') {
+            $baseQuery->where(static function (Builder $queryBuilder) use ($filter): void {
+                $like = '%' . $filter->query . '%';
                 $queryBuilder->where('title', 'like', $like)
                     ->orWhere('subtitle', 'like', $like)
                     ->orWhere('slug', 'like', $like);
             });
         }
 
-        if ($type !== null) {
-            $baseQuery->where('type', $type->value);
+        if ($filter->type !== null) {
+            $baseQuery->where('type', $filter->type->value);
         }
 
-        if ($status !== null) {
-            $baseQuery->where('status', $status->value);
+        if ($filter->scheduled) {
+            $baseQuery->where('status', BookStatus::Published->value)
+                ->where('published_at', '>', Carbon::now());
+        } elseif ($filter->status === BookStatus::Published) {
+            $baseQuery->where('status', BookStatus::Published->value)
+                ->where(static function (Builder $query): void {
+                    $query->whereNull('published_at')
+                        ->orWhere('published_at', '<=', Carbon::now());
+                });
+        } elseif ($filter->status !== null) {
+            $baseQuery->where('status', $filter->status->value);
+        }
+
+        if ($filter->authorId !== null) {
+            $baseQuery->where('author_id', $filter->authorId);
+        }
+
+        if ($filter->dateFrom !== null) {
+            $baseQuery->where('published_at', '>=', $filter->dateFrom->copy()->startOfDay());
+        }
+
+        if ($filter->dateTo !== null) {
+            $baseQuery->where('published_at', '<=', $filter->dateTo->copy()->endOfDay());
         }
 
         $total = (clone $baseQuery)->count();
-        $lastPage = max(1, (int) ceil($total / $perPage));
-        $page = min(max(1, $page), $lastPage);
+        $lastPage = max(1, (int) ceil($total / $filter->perPage));
+        $page = min(max(1, $filter->page), $lastPage);
 
         $items = $baseQuery
-            ->orderByDesc($trashed ? 'deleted_at' : 'created_at')
+            ->orderBy($filter->sort, $filter->dir)
             ->orderByDesc('id')
-            ->forPage($page, $perPage)
+            ->forPage($page, $filter->perPage)
             ->get();
 
-        return new Page($items, $total, $perPage, $page);
+        return new Page($items, $total, $filter->perPage, $page);
+    }
+
+    /**
+     * Ближайшие запланированные книги для дашборда.
+     *
+     * @return Collection<int, Book>
+     */
+    public function findScheduledForAdmin(int $limit = 5): Collection
+    {
+        return Book::query()
+            ->where('status', BookStatus::Published->value)
+            ->where('published_at', '>', Carbon::now())
+            ->orderBy('published_at')
+            ->orderBy('id')
+            ->limit(max(1, $limit))
+            ->get();
     }
 
     /**

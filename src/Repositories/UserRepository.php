@@ -39,6 +39,17 @@ final class UserRepository
             ->get();
     }
 
+    /**
+     * @return Collection<int, User>
+     */
+    public function findAll(): Collection
+    {
+        return User::query()
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get();
+    }
+
     public function countAll(): int
     {
         return User::query()->count();

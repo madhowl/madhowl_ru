@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use App\Core\Schema;
+use App\Filters\BookListFilter;
 use App\Models\Book;
 use App\Models\BookChapter;
 use App\Models\BookStatus;
@@ -100,11 +101,11 @@ final class BookRepositoryTest extends TestCase
         $this->chapter($trashed->id, 'chapter', 1);
         $this->books->delete($trashed);
 
-        self::assertSame(1, $this->books->paginateForAdmin(query: 'Searchable')->total);
-        self::assertSame($published->id, $this->books->paginateForAdmin(1, 20, '', BookType::Textbook)->items->first()?->id);
-        self::assertSame($draft->id, $this->books->paginateForAdmin(1, 20, '', null, BookStatus::Draft)->items->first()?->id);
+        self::assertSame(1, $this->books->paginateForAdmin(BookListFilter::fromQuery(['q' => 'Searchable']))->total);
+        self::assertSame($published->id, $this->books->paginateForAdmin(BookListFilter::fromQuery(['type' => 'textbook']))->items->first()?->id);
+        self::assertSame($draft->id, $this->books->paginateForAdmin(BookListFilter::fromQuery(['status' => 'draft']))->items->first()?->id);
 
-        $trashPage = $this->books->paginateForAdmin(trashed: true);
+        $trashPage = $this->books->paginateForAdmin(BookListFilter::fromQuery(['trashed' => '1']));
         self::assertSame(1, $trashPage->total);
         self::assertSame($trashed->id, $trashPage->items->first()?->id);
         self::assertSame(1, (int) $trashPage->items->first()?->chapters_count);
@@ -276,6 +277,96 @@ final class BookRepositoryTest extends TestCase
         self::assertSame(1, $this->books->countByStatus(BookStatus::Draft));
         self::assertSame(1, $this->books->countByStatus(BookStatus::Archived));
         self::assertSame(5, $this->books->countChapters());
+    }
+
+    public function testAdminFiltersScheduledBooksDatesAuthorAndSorting(): void
+    {
+        $otherUser = User::query()->create([
+            'name' => 'Другой автор',
+            'email' => 'other@example.com',
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+        ]);
+
+        $scheduled = $this->book('scheduled-book', BookStatus::Published, Carbon::now()->addDays(2));
+        $scheduled->title = 'Яблочная команда';
+        $scheduled->author_id = $otherUser->id;
+        $scheduled->save();
+
+        $secondScheduled = $this->book('scheduled-two', BookStatus::Published, Carbon::now()->addDay());
+        $secondScheduled->title = 'Апельсиновая книга';
+        $secondScheduled->author_id = $otherUser->id;
+        $secondScheduled->save();
+
+        $live = $this->book('live-book', BookStatus::Published, Carbon::now()->subDay());
+        $live->author_id = $otherUser->id;
+        $live->save();
+
+        $draft = $this->book('draft-book', BookStatus::Draft, null);
+        $draft->author_id = $otherUser->id;
+        $draft->save();
+
+        $scheduledPage = $this->books->paginateForAdmin(BookListFilter::fromQuery([
+            'status' => 'scheduled',
+            'author' => (string) $otherUser->id,
+        ]));
+        self::assertSame(2, $scheduledPage->total);
+        self::assertSame([$secondScheduled->id, $scheduled->id], $scheduledPage->items->pluck('id')->all());
+
+        $sorted = $this->books->paginateForAdmin(BookListFilter::fromQuery([
+            'status' => 'scheduled',
+            'sort' => 'title',
+            'dir' => 'asc',
+        ]));
+        self::assertSame([$secondScheduled->id, $scheduled->id], $sorted->items->pluck('id')->all());
+
+        $dateFiltered = $this->books->paginateForAdmin(BookListFilter::fromQuery([
+            'date_from' => Carbon::now()->format('Y-m-d'),
+            'date_to' => Carbon::now()->addDays(3)->format('Y-m-d'),
+            'sort' => 'published_at',
+            'dir' => 'desc',
+        ]));
+        self::assertSame([$scheduled->id, $secondScheduled->id], $dateFiltered->items->pluck('id')->all());
+
+        $filter = BookListFilter::fromQuery([
+            'q' => ' книга ',
+            'type' => 'textbook',
+            'status' => 'published',
+            'author' => (string) $otherUser->id,
+            'date_from' => '2026-12-10',
+            'date_to' => '2026-12-01',
+            'trashed' => '1',
+            'sort' => 'title',
+            'dir' => 'asc',
+            'per_page' => '50',
+            'page' => '3',
+        ]);
+        self::assertSame([
+            'q' => 'книга',
+            'type' => 'textbook',
+            'status' => 'published',
+            'author' => (int) $otherUser->id,
+            'date_from' => '2026-12-01',
+            'date_to' => '2026-12-10',
+            'trashed' => '1',
+            'sort' => 'title',
+            'dir' => 'asc',
+            'per_page' => 50,
+            'page' => 3,
+        ], $filter->toQuery(true));
+
+        $scheduledIds = $this->books->findScheduledForAdmin(1)->pluck('id')->all();
+        self::assertSame([$secondScheduled->id], $scheduledIds);
+
+        $sanitized = BookListFilter::fromQuery([
+            'type' => 'unknown',
+            'sort' => 'slug; DROP TABLE books',
+            'per_page' => '7',
+            'page' => 'abc',
+        ]);
+        self::assertNull($sanitized->type);
+        self::assertSame('created_at', $sanitized->sort);
+        self::assertSame(20, $sanitized->perPage);
+        self::assertSame(1, $sanitized->page);
     }
 
     private function book(string $slug, BookStatus $status, ?Carbon $publishedAt, BookType $type = BookType::Book): Book

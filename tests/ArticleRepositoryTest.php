@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use App\Core\Schema;
+use App\Filters\ArticleListFilter;
 use App\Models\Article;
 use App\Models\ArticleStatus;
 use App\Models\Category;
@@ -362,12 +363,12 @@ final class ArticleRepositoryTest extends TestCase
         $scheduled = $this->article('scheduled', ArticleStatus::Published, Carbon::now()->addDay());
         $this->article('draft-admin', ArticleStatus::Draft, null);
 
-        $publishedPage = $this->repository->paginateForAdmin(1, 20, '', ArticleStatus::Published);
+        $publishedPage = $this->repository->paginateForAdmin(ArticleListFilter::fromQuery(['status' => 'published']));
 
         self::assertSame([$live->id], $publishedPage->items->pluck('id')->all());
         self::assertSame(1, $publishedPage->total);
 
-        $scheduledPage = $this->repository->paginateForAdmin(1, 20, '', null, null, true);
+        $scheduledPage = $this->repository->paginateForAdmin(ArticleListFilter::fromQuery(['status' => 'scheduled']));
 
         self::assertSame([$scheduled->id], $scheduledPage->items->pluck('id')->all());
         self::assertSame(1, $scheduledPage->total);
@@ -389,12 +390,12 @@ final class ArticleRepositoryTest extends TestCase
         self::assertTrue($this->repository->slugExists('trashed-trash-test'));
         self::assertFalse($this->repository->slugExists('trashed-trash-test', (int) $trashed->id));
 
-        $trashPage = $this->repository->paginateForAdmin(1, 20, '', null, null, false, true);
+        $trashPage = $this->repository->paginateForAdmin(ArticleListFilter::fromQuery(['trashed' => '1']));
 
         self::assertSame([$trashed->id], $trashPage->items->pluck('id')->all());
         self::assertSame(1, $trashPage->total);
 
-        $activePage = $this->repository->paginateForAdmin();
+        $activePage = $this->repository->paginateForAdmin(ArticleListFilter::fromQuery([]));
 
         self::assertSame([$active->id], $activePage->items->pluck('id')->all());
 
@@ -404,6 +405,88 @@ final class ArticleRepositoryTest extends TestCase
         $this->repository->delete($trashed);
         $this->repository->forceDelete($trashed);
         self::assertNull(Article::withTrashed()->find($trashed->id));
+    }
+
+    public function testAdminFilterAppliesRelationsDatesAndSafeSorting(): void
+    {
+        $secondUser = User::query()->create([
+            'name' => 'Второй автор',
+            'email' => 'second@example.com',
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+        ]);
+        $secondTag = Tag::query()->create(['name' => 'Frontend', 'slug' => 'frontend']);
+
+        $matching = $this->article('matching', ArticleStatus::Published, Carbon::now()->subDays(2));
+        $matching->categories()->attach($this->category->id);
+        $matching->tags()->attach($this->tag->id);
+        $matching->created_at = Carbon::now()->subDays(2);
+        $matching->save();
+
+        $newer = $this->article('newer-title', ArticleStatus::Published, Carbon::now()->subDay());
+        $newer->categories()->attach($this->otherCategory->id);
+        $newer->tags()->attach($this->tag->id);
+        $newer->author_id = $secondUser->id;
+        $newer->save();
+
+        $otherTag = $this->article('other-tag', ArticleStatus::Published, Carbon::now()->subDay());
+        $otherTag->categories()->attach($this->category->id);
+        $otherTag->tags()->attach($secondTag->id);
+
+        $old = $this->article('too-old', ArticleStatus::Published, Carbon::now()->subDays(10));
+        $old->categories()->attach($this->category->id);
+        $old->tags()->attach($this->tag->id);
+
+        $filter = ArticleListFilter::fromQuery([
+            'tag' => (string) $this->tag->id,
+            'author' => (string) $this->user->id,
+            'date_from' => Carbon::now()->subDays(3)->format('Y-m-d'),
+            'date_to' => Carbon::now()->subDay()->format('Y-m-d'),
+            'sort' => 'title',
+            'dir' => 'asc',
+            'per_page' => '10',
+            'page' => '2',
+        ]);
+        $page = $this->repository->paginateForAdmin($filter);
+
+        self::assertSame(1, $page->total);
+        self::assertSame([$matching->id], $page->items->pluck('id')->all());
+        self::assertSame(1, $page->currentPage);
+
+        $sorted = $this->repository->paginateForAdmin(ArticleListFilter::fromQuery([
+            'sort' => 'title',
+            'dir' => 'asc',
+            'per_page' => '10',
+            'page' => '1',
+        ]));
+        self::assertCount(4, $sorted->items);
+        self::assertSame('matching', $sorted->items->first()?->slug);
+
+        self::assertSame([
+            'tag' => (int) $this->tag->id,
+            'author' => (int) $this->user->id,
+            'date_from' => Carbon::now()->subDays(3)->format('Y-m-d'),
+            'date_to' => Carbon::now()->subDay()->format('Y-m-d'),
+            'sort' => 'title',
+            'dir' => 'asc',
+            'per_page' => 10,
+            'page' => 2,
+        ], $filter->toQuery(true));
+
+        $sanitized = ArticleListFilter::fromQuery([
+            'status' => 'unknown',
+            'sort' => 'password_hash',
+            'dir' => 'sideways',
+            'per_page' => '999',
+            'page' => '-5',
+            'date_from' => 'not-a-date',
+        ]);
+        self::assertNull($sanitized->status);
+        self::assertSame('created_at', $sanitized->sort);
+        self::assertSame('desc', $sanitized->dir);
+        self::assertSame(20, $sanitized->perPage);
+        self::assertSame(1, $sanitized->page);
+        self::assertNull($sanitized->dateFrom);
+        self::assertSame([], $sanitized->toQuery());
     }
 
     private function article(string $slug, ArticleStatus $status, ?Carbon $publishedAt): Article

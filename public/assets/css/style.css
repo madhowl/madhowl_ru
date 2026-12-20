@@ -4487,3 +4487,22 @@ select.form-control-custom[size] {
     font-size: 0.8rem;
     cursor: pointer;
 }
+
+/* Расширенные фильтры списков админки */
+.table-toolbar select.form-control-custom,
+.table-toolbar .filter-field .form-control-custom {
+    width: auto;
+    max-width: 100%;
+}
+
+.filter-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.filter-field .form-control-custom {
+    min-width: 9rem;
+}

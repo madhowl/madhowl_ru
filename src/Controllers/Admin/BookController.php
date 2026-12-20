@@ -7,12 +7,14 @@ namespace App\Controllers\Admin;
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Core\Pagination\PaginationPresenter;
+use App\Filters\BookListFilter;
 use App\Models\Book;
 use App\Models\BookStatus;
 use App\Models\BookType;
 use App\Models\ViewTarget;
 use App\Repositories\BookRepository;
 use App\Repositories\TagRepository;
+use App\Repositories\UserRepository;
 use App\Security\RedirectValidator;
 use App\Services\AuthService;
 use App\Services\BookCoverService;
@@ -46,6 +48,7 @@ final class BookController extends AbstractAdminController
         private readonly ViewService $viewService,
         private readonly CategoryService $categoryService,
         private readonly TagRepository $tagRepository,
+        private readonly UserRepository $userRepository,
         private readonly SeoService $seoService,
         private readonly RedirectValidator $redirectValidator,
     ) {
@@ -54,20 +57,8 @@ final class BookController extends AbstractAdminController
 
     public function index(ServerRequestInterface $request): ResponseInterface
     {
-        $query = $request->getQueryParams();
-        $search = is_string($query['q'] ?? null) ? trim($query['q']) : '';
-        $type = is_string($query['type'] ?? null) ? BookType::tryFrom($query['type']) : null;
-        $status = is_string($query['status'] ?? null) ? BookStatus::tryFrom($query['status']) : null;
-        $trashed = ($query['trashed'] ?? null) === '1';
-
-        $page = $this->bookRepository->paginateForAdmin(
-            $this->currentPage($request),
-            20,
-            $search,
-            $type,
-            $status,
-            $trashed,
-        );
+        $filter = BookListFilter::fromQuery($request->getQueryParams());
+        $page = $this->bookRepository->paginateForAdmin($filter);
 
         $viewCounts = $this->viewService->totalsFor(
             ViewTarget::Book,
@@ -107,18 +98,16 @@ final class BookController extends AbstractAdminController
             ];
         })->all();
 
-        $filters = array_filter([
-            'q' => $search !== '' ? $search : null,
-            'type' => $type?->value,
-            'status' => $status?->value,
-            'trashed' => $trashed ? '1' : null,
-        ], static fn(mixed $value): bool => $value !== null);
+        $filters = $filter->toQuery();
+        $currentQuery = $filters;
 
-        $currentUrl = '/admin/books';
-
-        if ($filters !== []) {
-            $currentUrl .= '?' . http_build_query($filters);
+        if ($page->currentPage > 1) {
+            $currentQuery['page'] = $page->currentPage;
         }
+
+        $query = http_build_query($currentQuery);
+        $currentUrl = '/admin/books' . ($query !== '' ? '?' . $query : '');
+        $trashed = $filter->trashed;
 
         return $this->adminView('pages/admin/books/index.html.twig', [
             'active_nav' => 'books',
@@ -126,7 +115,11 @@ final class BookController extends AbstractAdminController
             'page_subtitle' => 'Управление книгами, учебниками и главами',
             'books' => $books,
             'filters' => $filters,
+            'current_sort' => $filter->sort,
+            'current_dir' => $filter->dir,
+            'per_page' => $filter->perPage,
             'trashed' => $trashed,
+            'author_options' => $this->userRepository->findAll(),
             'pagination' => $this->paginationPresenter->present($page, '/admin/books', $filters),
             'current_url' => $currentUrl,
         ]);
