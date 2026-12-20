@@ -414,6 +414,36 @@ final class PagesAndSettingsHttpTest extends TestCase
         );
     }
 
+    public function testPageFormsExposeLocalAutosaveContract(): void
+    {
+        $page = Page::query()->create([
+            'title' => 'Страница для автосохранения',
+            'slug' => 'autosave-page',
+            'content' => '<p>Текст</p>',
+            'meta_description' => '',
+            'sort_order' => 1,
+        ]);
+
+        $create = $this->adminPageRequest(
+            'GET',
+            '/admin/pages/create',
+            static fn(AdminPageController $controller): ResponseInterface => $controller->create(),
+        );
+        $createBody = (string) $create->getBody();
+
+        self::assertSame(200, $create->getStatusCode());
+        self::assertStringContainsString('data-autosave-key="page-new"', $createBody);
+        self::assertStringContainsString('data-autosave-panel', $createBody);
+        self::assertStringContainsString('/assets/js/admin-autosave.js', $createBody);
+
+        $edit = $this->adminPageRequest(
+            'GET',
+            '/admin/pages/' . $page->id . '/edit',
+            static fn(AdminPageController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['id' => (string) $page->id]),
+        );
+        self::assertStringContainsString('data-autosave-key="page-' . $page->id . '"', (string) $edit->getBody());
+    }
+
     /**
      * @param array<string, mixed> $body
      * @param array<string, mixed> $query

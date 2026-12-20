@@ -811,6 +811,51 @@ final class AdminBookHttpTest extends TestCase
         ]);
     }
 
+    public function testFormsExposeLocalAutosaveContract(): void
+    {
+        $book = $this->makeBook('autosave-book', 'Книга для автосохранения', BookStatus::Draft);
+        $chapter = $this->makeChapter($book->id, 'autosave-chapter', 'Глава для автосохранения', 1);
+
+        $bookCreate = $this->request(
+            'GET',
+            '/admin/books/create',
+            static fn(BookController $controller): ResponseInterface => $controller->create(),
+        );
+        $bookCreateBody = (string) $bookCreate->getBody();
+
+        self::assertSame(200, $bookCreate->getStatusCode());
+        self::assertStringContainsString('data-autosave-key="book-new"', $bookCreateBody);
+        self::assertStringContainsString('data-autosave-panel', $bookCreateBody);
+        self::assertStringContainsString('/assets/js/admin-autosave.js', $bookCreateBody);
+
+        $bookEdit = $this->request(
+            'GET',
+            '/admin/books/' . $book->id . '/edit',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['id' => (string) $book->id]),
+        );
+        self::assertStringContainsString('data-autosave-key="book-' . $book->id . '"', (string) $bookEdit->getBody());
+
+        $chapterCreate = $this->request(
+            'GET',
+            '/admin/books/' . $book->id . '/chapters/create',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->create($request, ['bookId' => (string) $book->id]),
+        );
+        $chapterCreateBody = (string) $chapterCreate->getBody();
+        self::assertSame(200, $chapterCreate->getStatusCode());
+        self::assertStringContainsString('data-autosave-key="book-' . $book->id . '-chapter-new"', $chapterCreateBody);
+        self::assertStringContainsString('data-autosave-panel', $chapterCreateBody);
+
+        $chapterEdit = $this->request(
+            'GET',
+            '/admin/books/' . $book->id . '/chapters/' . $chapter->id . '/edit',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['bookId' => (string) $book->id, 'id' => (string) $chapter->id]),
+        );
+        self::assertStringContainsString(
+            'data-autosave-key="book-' . $book->id . '-chapter-' . $chapter->id . '"',
+            (string) $chapterEdit->getBody()
+        );
+    }
+
     /**
      * @param array<string, mixed> $body
      * @param array<string, mixed> $query

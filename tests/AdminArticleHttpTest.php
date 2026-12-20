@@ -522,6 +522,36 @@ final class AdminArticleHttpTest extends TestCase
         return $article;
     }
 
+    public function testFormsExposeLocalAutosaveContract(): void
+    {
+        $article = $this->article('autosave-contract', 'Статья для автосохранения', ArticleStatus::Draft, null);
+
+        $create = $this->request(
+            'GET',
+            '/admin/articles/create',
+            static fn(ArticleController $controller): ResponseInterface => $controller->create(),
+        );
+        $createBody = (string) $create->getBody();
+
+        self::assertSame(200, $create->getStatusCode());
+        self::assertStringContainsString('data-autosave', $createBody);
+        self::assertStringContainsString('data-autosave-key="article-new"', $createBody);
+        self::assertStringContainsString('data-autosave-panel', $createBody);
+        self::assertStringContainsString('data-autosave-restore', $createBody);
+        self::assertStringContainsString('data-autosave-discard', $createBody);
+        self::assertStringContainsString('/assets/js/admin-autosave.js', $createBody);
+
+        $edit = $this->request(
+            'GET',
+            '/admin/articles/' . $article->id . '/edit',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['id' => (string) $article->id]),
+        );
+        $editBody = (string) $edit->getBody();
+
+        self::assertSame(200, $edit->getStatusCode());
+        self::assertStringContainsString('data-autosave-key="article-' . $article->id . '"', $editBody);
+    }
+
     /**
      * @param array<string, mixed> $query
      * @param array<string, mixed> $body
