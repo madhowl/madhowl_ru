@@ -12,11 +12,14 @@ use App\Models\BookStatus;
 use App\Models\BookType;
 use App\Models\ViewTarget;
 use App\Repositories\BookRepository;
+use App\Repositories\TagRepository;
 use App\Services\AuthService;
 use App\Services\BookCoverService;
 use App\Services\BookService;
+use App\Services\CategoryService;
 use App\Services\MediaManagerService;
 use App\Services\MediaReferenceService;
+use App\Services\SeoService;
 use App\Services\ViewService;
 use App\Views\FrontView;
 use DomainException;
@@ -40,6 +43,9 @@ final class BookController extends AbstractAdminController
         private readonly MediaReferenceService $mediaReferenceService,
         private readonly PaginationPresenter $paginationPresenter,
         private readonly ViewService $viewService,
+        private readonly CategoryService $categoryService,
+        private readonly TagRepository $tagRepository,
+        private readonly SeoService $seoService,
     ) {
         parent::__construct($authService, $flash, $frontView);
     }
@@ -90,6 +96,7 @@ final class BookController extends AbstractAdminController
                 'author' => (string) ($book->author->name ?? ''),
                 'edit_url' => '/admin/books/' . $book->id . '/edit',
                 'chapters_url' => '/admin/books/' . $book->id . '/chapters',
+                'preview_url' => '/admin/books/' . $book->id . '/preview',
                 'view_url' => '/books/' . $book->slug,
                 'is_live' => $book->isLive() && !$isTrashed,
                 'is_trashed' => $isTrashed,
@@ -164,6 +171,32 @@ final class BookController extends AbstractAdminController
         $book = $this->findBook((int) ($args['id'] ?? 0));
 
         return $this->formView($book, [], $this->bookToForm($book));
+    }
+
+    public function preview(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $book = $this->findBookWithChapters((int) ($args['id'] ?? 0));
+        $chapters = $book->chapters;
+
+        $breadcrumbs = [
+            ['label' => 'Главная', 'url' => '/'],
+            ['label' => 'Книги', 'url' => '/books'],
+            ['label' => (string) $book->title],
+        ];
+
+        $html = $this->frontView->bookPage([
+            'page_meta' => $this->seoService->forBook($request, $book, $breadcrumbs),
+            'breadcrumbs' => $breadcrumbs,
+            'book' => $book,
+            'chapters' => $chapters,
+            'first_chapter' => $chapters->first(),
+            'active_nav' => 'books',
+            'preview' => true,
+            'sidebar_categories' => $this->categoryService->getTreeWithUrls(),
+            'tags' => $this->tagRepository->findAll(),
+        ]);
+
+        return $this->responseWrapper($html);
     }
 
     public function update(ServerRequestInterface $request, array $args): ResponseInterface
@@ -282,6 +315,17 @@ final class BookController extends AbstractAdminController
     private function findBook(int $id): Book
     {
         $book = $this->bookRepository->findById($id);
+
+        if ($book === null) {
+            throw new NotFoundException('Книга не найдена.');
+        }
+
+        return $book;
+    }
+
+    private function findBookWithChapters(int $id): Book
+    {
+        $book = $this->bookRepository->findByIdWithChapters($id);
 
         if ($book === null) {
             throw new NotFoundException('Книга не найдена.');

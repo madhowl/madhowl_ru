@@ -24,11 +24,14 @@ use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
 use App\Repositories\BookChapterRepository;
 use App\Repositories\BookRepository;
+use App\Repositories\CategoryRepository;
+use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Repositories\ViewRepository;
 use App\Services\AuthService;
 use App\Services\BookCoverService;
 use App\Services\BookService;
+use App\Services\CategoryService;
 use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\ImageOptimizationService;
@@ -37,6 +40,7 @@ use App\Services\MediaMetadataService;
 use App\Services\MediaReferenceService;
 use App\Services\MediaThumbnailService;
 use App\Services\MediaTrashService;
+use App\Services\SeoService;
 use App\Services\ViewService;
 use App\Views\FrontView;
 use Illuminate\Database\Capsule\Manager as Capsule;
@@ -516,6 +520,74 @@ final class AdminBookHttpTest extends TestCase
         self::assertFileDoesNotExist($coverAbsolute);
     }
 
+    public function testBookAndChapterPreviewRendersWithoutTrackingViews(): void
+    {
+        $book = $this->makeBook('preview-book', 'Черновик для предпросмотра');
+        $firstChapter = $this->makeChapter($book->id, 'first', 'Первая глава', 1);
+        $secondChapter = $this->makeChapter($book->id, 'second', 'Вторая глава', 2);
+
+        $bookPreview = $this->request(
+            'GET',
+            '/admin/books/' . $book->id . '/preview',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->preview($request, ['id' => (string) $book->id]),
+        );
+        $bookBody = (string) $bookPreview->getBody();
+
+        self::assertSame(200, $bookPreview->getStatusCode());
+        self::assertStringContainsString('Черновик для предпросмотра', $bookBody);
+        self::assertStringContainsString('Предпросмотр книги', $bookBody);
+        self::assertStringContainsString('<meta name="robots" content="noindex,nofollow">', $bookBody);
+        self::assertStringContainsString('/admin/books/' . $book->id . '/edit', $bookBody);
+        self::assertStringContainsString('/admin/books/' . $book->id . '/chapters/' . $firstChapter->id . '/preview', $bookBody);
+        self::assertStringContainsString('/admin/books/' . $book->id . '/chapters/' . $secondChapter->id . '/preview', $bookBody);
+
+        $chapterPreview = $this->request(
+            'GET',
+            '/admin/books/' . $book->id . '/chapters/' . $firstChapter->id . '/preview',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->preview($request, ['bookId' => (string) $book->id, 'id' => (string) $firstChapter->id]),
+        );
+        $chapterBody = (string) $chapterPreview->getBody();
+
+        self::assertSame(200, $chapterPreview->getStatusCode());
+        self::assertStringContainsString('Первая глава', $chapterBody);
+        self::assertStringContainsString('Предпросмотр главы', $chapterBody);
+        self::assertStringContainsString('<meta name="robots" content="noindex,nofollow">', $chapterBody);
+        self::assertStringContainsString('/admin/books/' . $book->id . '/chapters/' . $firstChapter->id . '/edit', $chapterBody);
+        self::assertStringContainsString('/admin/books/' . $book->id . '/preview', $chapterBody);
+        self::assertStringContainsString('/admin/books/' . $book->id . '/chapters/' . $secondChapter->id . '/preview', $chapterBody);
+
+        $list = $this->request(
+            'GET',
+            '/admin/books',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request),
+        );
+        self::assertStringContainsString('/admin/books/' . $book->id . '/preview', (string) $list->getBody());
+
+        $chaptersList = $this->request(
+            'GET',
+            '/admin/books/' . $book->id . '/chapters',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request, ['bookId' => (string) $book->id]),
+        );
+        self::assertStringContainsString('/admin/books/' . $book->id . '/chapters/' . $firstChapter->id . '/preview', (string) $chaptersList->getBody());
+
+        $bookForm = $this->request(
+            'GET',
+            '/admin/books/' . $book->id . '/edit',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['id' => (string) $book->id]),
+        );
+        self::assertStringContainsString('/admin/books/' . $book->id . '/preview', (string) $bookForm->getBody());
+
+        $chapterForm = $this->request(
+            'GET',
+            '/admin/books/' . $book->id . '/chapters/' . $firstChapter->id . '/edit',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['bookId' => (string) $book->id, 'id' => (string) $firstChapter->id]),
+        );
+        self::assertStringContainsString('/admin/books/' . $book->id . '/chapters/' . $firstChapter->id . '/preview', (string) $chapterForm->getBody());
+
+        self::assertSame(0, ContentView::query()->count());
+        self::assertSame(BookStatus::Draft, Book::query()->find($book->id)?->status);
+    }
+
     public function testValidationAndCsrfProtection(): void
     {
         $invalid = $this->request(
@@ -604,6 +676,13 @@ final class AdminBookHttpTest extends TestCase
         $frontView = $this->frontView($flash);
 
         $isChapter = str_contains($uri, '/chapters');
+        $seoService = new SeoService([
+            'name' => 'Тестовый блог',
+            'author' => 'Автор',
+            'description' => 'Описание блога',
+            'url' => 'https://example.com',
+            'assets_base' => '',
+        ]);
         $controller = $isChapter
             ? new BookChapterController(
                 $authService,
@@ -614,6 +693,9 @@ final class AdminBookHttpTest extends TestCase
                 new BookService(new BookRepository(), new BookChapterRepository()),
                 new ContentSanitizer(),
                 new ViewService(new ViewRepository()),
+                new CategoryService(new CategoryRepository()),
+                new TagRepository(),
+                $seoService,
             )
             : new BookController(
                 $authService,
@@ -626,6 +708,9 @@ final class AdminBookHttpTest extends TestCase
                 new MediaReferenceService(new ArticleRepository(), new BookRepository()),
                 new PaginationPresenter(),
                 new ViewService(new ViewRepository()),
+                new CategoryService(new CategoryRepository()),
+                new TagRepository(),
+                $seoService,
             );
 
         $request = new ServerRequest(

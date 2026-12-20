@@ -61,6 +61,7 @@
                                     </form>
                                 {% else %}
                                     <a href="{{ chapter.edit_url }}" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ chapter.title }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                    <a href="{{ chapter.preview_url }}" class="icon-btn" title="Предпросмотр" aria-label="Предпросмотр «{{ chapter.title }}»" target="_blank" rel="noopener"><i class="bi bi-eye" aria-hidden="true"></i></a>
                                     {% if chapter.is_live %}
                                         <a href="{{ chapter.view_url }}" class="icon-btn" title="Открыть" aria-label="Открыть «{{ chapter.title }}»" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
                                     {% endif %}

@@ -50,6 +50,9 @@
 
     <div class="d-flex flex-wrap gap-2 mt-4">
         <button type="submit" class="btn-custom"><i class="bi bi-check-lg" aria-hidden="true"></i> Сохранить</button>
+        {% if chapter %}
+            <a href="/admin/books/{{ book.id }}/chapters/{{ chapter.id }}/preview" class="btn-outline-custom" target="_blank" rel="noopener"><i class="bi bi-eye" aria-hidden="true"></i> Предпросмотр</a>
+        {% endif %}
         <a href="/admin/books/{{ book.id }}/chapters" class="btn-outline-custom">Отмена</a>
     </div>
 </form>

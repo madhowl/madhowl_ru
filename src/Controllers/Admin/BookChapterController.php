@@ -12,9 +12,12 @@ use App\Models\BookStatus;
 use App\Models\ViewTarget;
 use App\Repositories\BookChapterRepository;
 use App\Repositories\BookRepository;
+use App\Repositories\TagRepository;
 use App\Services\AuthService;
 use App\Services\BookService;
+use App\Services\CategoryService;
 use App\Services\ContentSanitizer;
+use App\Services\SeoService;
 use App\Services\ViewService;
 use App\Views\FrontView;
 use Illuminate\Support\Str;
@@ -33,6 +36,9 @@ final class BookChapterController extends AbstractAdminController
         private readonly BookService $bookService,
         private readonly ContentSanitizer $contentSanitizer,
         private readonly ViewService $viewService,
+        private readonly CategoryService $categoryService,
+        private readonly TagRepository $tagRepository,
+        private readonly SeoService $seoService,
     ) {
         parent::__construct($authService, $flash, $frontView);
     }
@@ -59,6 +65,7 @@ final class BookChapterController extends AbstractAdminController
                     ? ($chapter->deleted_at?->format('d.m.Y H:i') ?? '')
                     : ($chapter->updated_at?->format('d.m.Y H:i') ?? ''),
                 'edit_url' => '/admin/books/' . $book->id . '/chapters/' . $chapter->id . '/edit',
+                'preview_url' => '/admin/books/' . $book->id . '/chapters/' . $chapter->id . '/preview',
                 'view_url' => '/books/' . $book->slug . '/chapters/' . $chapter->slug,
                 'is_live' => $book->isLive() && !$trashed,
                 'is_trashed' => $trashed,
@@ -113,6 +120,38 @@ final class BookChapterController extends AbstractAdminController
         $chapter = $this->findChapter($book, (int) ($args['id'] ?? 0));
 
         return $this->formView($book, $chapter, [], $this->chapterToForm($chapter));
+    }
+
+    public function preview(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $book = $this->findBookWithChapters((int) ($args['bookId'] ?? 0));
+        $chapter = $this->findChapter($book, (int) ($args['id'] ?? 0));
+        $chapters = $book->chapters;
+        $previousChapter = $this->chapterRepository->findPrevious($chapter);
+        $nextChapter = $this->chapterRepository->findNext($chapter);
+
+        $breadcrumbs = [
+            ['label' => 'Главная', 'url' => '/'],
+            ['label' => 'Книги', 'url' => '/books'],
+            ['label' => (string) $book->title],
+            ['label' => (string) $chapter->title],
+        ];
+
+        $html = $this->frontView->bookChapterPage([
+            'page_meta' => $this->seoService->forBookChapter($request, $book, $chapter, $breadcrumbs),
+            'breadcrumbs' => $breadcrumbs,
+            'book' => $book,
+            'chapter' => $chapter,
+            'chapters' => $chapters,
+            'previous_chapter' => $previousChapter,
+            'next_chapter' => $nextChapter,
+            'active_nav' => 'books',
+            'preview' => true,
+            'sidebar_categories' => $this->categoryService->getTreeWithUrls(),
+            'tags' => $this->tagRepository->findAll(),
+        ]);
+
+        return $this->responseWrapper($html);
     }
 
     public function update(ServerRequestInterface $request, array $args): ResponseInterface
@@ -197,6 +236,17 @@ final class BookChapterController extends AbstractAdminController
     private function findBook(int $bookId): Book
     {
         $book = $this->bookRepository->findById($bookId);
+
+        if ($book === null) {
+            throw new NotFoundException('Книга не найдена.');
+        }
+
+        return $book;
+    }
+
+    private function findBookWithChapters(int $bookId): Book
+    {
+        $book = $this->bookRepository->findByIdWithChapters($bookId);
 
         if ($book === null) {
             throw new NotFoundException('Книга не найдена.');

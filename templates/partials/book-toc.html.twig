@@ -6,8 +6,11 @@
     {% else %}
         <ol class="book-toc-list">
             {% for item in chapters %}
+                {% set chapter_url = preview|default(false)
+                    ? '/admin/books/' ~ book.id ~ '/chapters/' ~ item.id ~ '/preview'
+                    : '/books/' ~ book.slug ~ '/chapters/' ~ item.slug %}
                 <li>
-                    <a href="/books/{{ book.slug }}/chapters/{{ item.slug }}"
+                    <a href="{{ chapter_url }}"
                        class="book-toc-link{% if current_chapter_id == item.id %} active{% endif %}"
                        {% if current_chapter_id == item.id %}aria-current="page"{% endif %}>{{ item.title }}</a>
                 </li>
