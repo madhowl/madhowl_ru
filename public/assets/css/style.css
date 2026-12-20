@@ -4387,3 +4387,103 @@ select.form-control-custom[size] {
     color: var(--text);
     text-decoration: underline;
 }
+
+/* Массовые действия в списках админки */
+.bulk-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.65rem 1rem;
+    margin-bottom: 1rem;
+    background-color: var(--bg-main);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.bulk-count {
+    margin-right: auto;
+    color: var(--text);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.bulk-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.35rem 0.65rem;
+    font-size: 0.75rem;
+}
+
+.bulk-btn.is-danger {
+    color: var(--danger);
+    border-color: var(--danger);
+}
+
+.bulk-check {
+    width: 1.05rem;
+    height: 1.05rem;
+    margin: 0;
+    accent-color: var(--focus);
+    cursor: pointer;
+}
+
+.bulk-categories {
+    position: relative;
+}
+
+.bulk-categories > summary {
+    list-style: none;
+    cursor: pointer;
+}
+
+.bulk-categories > summary::-webkit-details-marker {
+    display: none;
+}
+
+.bulk-categories-panel {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    width: min(32rem, 90vw);
+    margin-top: 0.5rem;
+    padding: 0.75rem;
+    background-color: var(--bg-surface);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: 3px 3px 0 var(--shadow);
+}
+
+.bulk-categories-panel fieldset {
+    flex: 1 1 14rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.bulk-categories-panel legend {
+    margin-bottom: 0.4rem;
+    color: var(--text);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.bulk-categories-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    max-height: 12rem;
+    margin-bottom: 0.5rem;
+    overflow-y: auto;
+}
+
+.bulk-category-option {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--text);
+    font-size: 0.8rem;
+    cursor: pointer;
+}

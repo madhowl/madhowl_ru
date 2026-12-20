@@ -43,6 +43,40 @@
         {% endif %}
     </form>
 
+    {% if posts is not empty %}
+        <form id="articlesBulkForm" action="/admin/articles/bulk" method="post" class="bulk-bar" data-bulk-form>
+            <input type="hidden" name="_token" value="{{ csrf_token }}">
+            <input type="hidden" name="redirect" value="{{ current_url }}">
+            <span class="bulk-count" aria-live="polite">Выбрано: <span data-bulk-count>0</span></span>
+            {% if trashed %}
+                <button type="submit" name="action" value="restore" class="btn-outline-custom bulk-btn"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Восстановить</button>
+                <button type="submit" name="action" value="force_delete" class="btn-outline-custom bulk-btn is-danger" data-confirm="Удалить выбранные статьи окончательно? Статистика просмотров будет удалена."><i class="bi bi-x-octagon" aria-hidden="true"></i> Удалить окончательно</button>
+            {% else %}
+                <button type="submit" name="action" value="publish" class="btn-outline-custom bulk-btn"><i class="bi bi-send" aria-hidden="true"></i> Опубликовать</button>
+                <button type="submit" name="action" value="unpublish" class="btn-outline-custom bulk-btn"><i class="bi bi-eye-slash" aria-hidden="true"></i> Снять с публикации</button>
+                <button type="submit" name="action" value="trash" class="btn-outline-custom bulk-btn is-danger" data-confirm="Переместить выбранные статьи в корзину?"><i class="bi bi-trash" aria-hidden="true"></i> В корзину</button>
+                <details class="bulk-categories">
+                    <summary class="btn-outline-custom bulk-btn"><i class="bi bi-folder2-open" aria-hidden="true"></i> Заменить категории</summary>
+                    <div class="bulk-categories-panel">
+                        <fieldset>
+                            <legend>Новые категории для выбранных статей</legend>
+                            <div class="bulk-categories-list">
+                                {% for option in category_options %}
+                                    <label class="bulk-category-option">
+                                        <input type="checkbox" name="category_ids[]" value="{{ option.id }}" class="form-check-input">
+                                        <span>{% if option.depth > 0 %}{% for i in 1..option.depth %}— {% endfor %}{% endif %}{{ option.name }}</span>
+                                    </label>
+                                {% endfor %}
+                            </div>
+                            <p class="small text-muted-custom mb-0">Если ничего не выбрать, категории будут очищены.</p>
+                        </fieldset>
+                        <button type="submit" name="action" value="replace_categories" class="btn-custom bulk-btn">Применить</button>
+                    </div>
+                </details>
+            {% endif %}
+        </form>
+    {% endif %}
+
     {% if posts is empty %}
         <div class="p-4 text-muted-custom">{{ trashed ? 'В корзине статей нет.' : 'Статей пока нет.' }}</div>
     {% else %}
@@ -50,6 +84,7 @@
             <table class="table-custom">
                 <thead>
                 <tr>
+                    <th scope="col"><input type="checkbox" class="form-check-input bulk-check" data-bulk-select-all aria-label="Выбрать все статьи"></th>
                     <th scope="col">Заголовок</th>
                     <th scope="col">Категория</th>
                     <th scope="col">Дата</th>
@@ -61,6 +96,7 @@
                 <tbody>
                 {% for post in posts %}
                     <tr>
+                        <td><input type="checkbox" class="form-check-input bulk-check" name="ids[]" value="{{ post.id }}" form="articlesBulkForm" data-bulk-item aria-label="Выбрать статью «{{ post.title }}»"></td>
                         <td>
                             {% if post.is_trashed %}
                                 {{ post.title }}

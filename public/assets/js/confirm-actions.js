@@ -3,7 +3,8 @@
 
     document.addEventListener('submit', function (event) {
         var form = event.target;
-        var message = form.getAttribute('data-confirm');
+        var submitter = event.submitter || null;
+        var message = (submitter && submitter.getAttribute('data-confirm')) || form.getAttribute('data-confirm');
 
         if (message && !window.confirm(message)) {
             event.preventDefault();
