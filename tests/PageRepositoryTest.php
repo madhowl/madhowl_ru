@@ -77,6 +77,17 @@ final class PageRepositoryTest extends TestCase
 
         $this->repository->delete($loaded);
         self::assertNull($this->repository->findById((int) $page->id));
+        self::assertNotNull($this->repository->findByIdWithTrashed((int) $page->id));
+        self::assertSame(1, $this->repository->findAllInTrash()->count());
+        self::assertTrue($this->repository->slugExists('services'));
+        self::assertFalse($this->repository->slugExists('services', (int) $page->id));
+
+        $this->repository->restore($loaded);
+        self::assertNotNull($this->repository->findById((int) $page->id));
+
+        $this->repository->delete($loaded);
+        $this->repository->forceDelete($loaded);
+        self::assertNull(Page::withTrashed()->find($page->id));
     }
 
     private function page(string $title, string $slug, bool $footer, int $sortOrder): Page

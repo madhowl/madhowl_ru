@@ -65,7 +65,7 @@ final class UserServiceTest extends TestCase
         self::assertNotNull($this->userRepository->findByEmail('NEW.AUTHOR@EXAMPLE.COM'));
     }
 
-    public function testAuthorsForAdminReturnsCountsIncludingTrashedBooks(): void
+    public function testAuthorsForAdminReturnsCountsIncludingTrashedContent(): void
     {
         $author = $this->users->create('Автор статей', 'writer@example.com', 'St9#rTz2mQx7');
         $emptyAuthor = $this->users->create('Свободный автор', 'empty@example.com', 'St9#rTz2mQx7');
@@ -77,6 +77,14 @@ final class UserServiceTest extends TestCase
             'content' => '<p>Текст</p>',
             'status' => ArticleStatus::Draft,
         ]);
+        $trashedArticle = Article::query()->create([
+            'author_id' => $author->id,
+            'title' => 'Удалённая статья',
+            'slug' => 'trashed-article',
+            'content' => '<p>Текст</p>',
+            'status' => ArticleStatus::Draft,
+        ]);
+        $trashedArticle->delete();
 
         $book = Book::query()->create([
             'type' => BookType::Book,
@@ -97,7 +105,7 @@ final class UserServiceTest extends TestCase
 
         self::assertFalse($byId[(int) $this->admin->id]['can_delete']);
         self::assertSame('Нельзя удалить собственный аккаунт.', $byId[(int) $this->admin->id]['delete_reason']);
-        self::assertSame(1, $byId[(int) $author->id]['articles_count']);
+        self::assertSame(2, $byId[(int) $author->id]['articles_count']);
         self::assertSame(1, $byId[(int) $author->id]['books_count']);
         self::assertFalse($byId[(int) $author->id]['can_delete']);
         self::assertStringContainsString('материалами', (string) $byId[(int) $author->id]['delete_reason']);
@@ -239,13 +247,14 @@ final class UserServiceTest extends TestCase
     {
         $author = $this->users->create('Автор', 'author@example.com', 'St9#rTz2mQx7');
 
-        Article::query()->create([
+        $article = Article::query()->create([
             'author_id' => $author->id,
             'title' => 'Статья',
             'slug' => 'article',
             'content' => '<p>Текст</p>',
             'status' => ArticleStatus::Draft,
         ]);
+        $article->delete();
 
         Book::query()->create([
             'type' => BookType::Textbook,

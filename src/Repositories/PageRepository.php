@@ -14,6 +14,11 @@ final class PageRepository
         return Page::query()->find($id);
     }
 
+    public function findByIdWithTrashed(int $id): ?Page
+    {
+        return Page::withTrashed()->find($id);
+    }
+
     public function findBySlug(string $slug): ?Page
     {
         return Page::query()->where('slug', $slug)->first();
@@ -29,6 +34,15 @@ final class PageRepository
     }
 
     /** @return Collection<int, Page> */
+    public function findAllInTrash(): Collection
+    {
+        return Page::onlyTrashed()
+            ->orderByDesc('deleted_at')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /** @return Collection<int, Page> */
     public function findForFooter(): Collection
     {
         return Page::query()
@@ -40,7 +54,7 @@ final class PageRepository
 
     public function slugExists(string $slug, ?int $ignoreId = null): bool
     {
-        $query = Page::query()->where('slug', $slug);
+        $query = Page::withTrashed()->where('slug', $slug);
 
         if ($ignoreId !== null) {
             $query->whereKeyNot($ignoreId);
@@ -57,5 +71,15 @@ final class PageRepository
     public function delete(Page $page): void
     {
         $page->delete();
+    }
+
+    public function restore(Page $page): void
+    {
+        $page->restore();
+    }
+
+    public function forceDelete(Page $page): void
+    {
+        $page->forceDelete();
     }
 }

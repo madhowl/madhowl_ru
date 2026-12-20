@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -23,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $published_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property Carbon|null $deleted_at
  * @property-read User|null $author
  * @property-read Collection<int, Category> $categories
  * @property-read Collection<int, Tag> $tags
@@ -34,6 +36,8 @@ use Illuminate\Support\Carbon;
  */
 class Article extends Model
 {
+    use SoftDeletes;
+
     protected $fillable = [
         'author_id',
         'title',

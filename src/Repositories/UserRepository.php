@@ -29,7 +29,9 @@ final class UserRepository
     public function findAllWithContentCounts(): Collection
     {
         return User::query()
-            ->withCount('articles')
+            ->withCount(['articles' => static function (Builder $query): void {
+                $query->withoutGlobalScope(SoftDeletingScope::class);
+            }])
             ->withCount(['books' => static function (Builder $query): void {
                 $query->withoutGlobalScope(SoftDeletingScope::class);
             }])
