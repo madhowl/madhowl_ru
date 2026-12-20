@@ -140,6 +140,45 @@ final class CategoryServiceTest extends TestCase
         );
     }
 
+    public function testAdminOptionsAndLinkedArticleCountIncludeTrashedArticles(): void
+    {
+        $root = $this->category('PHP', 'php');
+        $child = $this->category('Laravel', 'laravel', $root->id);
+
+        $user = User::query()->create([
+            'name' => 'Автор',
+            'email' => 'author@example.com',
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+        ]);
+
+        $first = Article::query()->create([
+            'author_id' => $user->id,
+            'title' => 'Активная статья',
+            'slug' => 'active-article',
+            'content' => 'Текст',
+            'status' => ArticleStatus::Draft,
+        ]);
+        $first->categories()->attach($root->id);
+
+        $second = Article::query()->create([
+            'author_id' => $user->id,
+            'title' => 'Удалённая статья',
+            'slug' => 'trashed-article',
+            'content' => 'Текст',
+            'status' => ArticleStatus::Draft,
+        ]);
+        $second->categories()->attach([$root->id, $child->id]);
+        $second->delete();
+
+        $options = $this->service->getFlatOptionsWithArticleCounts();
+
+        self::assertSame(['PHP', 'Laravel'], array_column($options, 'name'));
+        self::assertSame([2, 1], array_column($options, 'articles_count'));
+        self::assertSame([0, 1], array_column($options, 'depth'));
+        self::assertSame(2, $this->service->countLinkedArticles($root));
+        self::assertSame(1, $this->service->countLinkedArticles($child));
+    }
+
     private function category(string $name, string $slug, ?int $parentId = null): Category
     {
         $category = new Category([

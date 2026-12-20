@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, Article> $articles
+ * @property-read int|null $articles_count
  */
 class Tag extends Model
 {

@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Models\Article;
 use App\Models\Tag;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 final class TagRepository
 {
@@ -29,9 +32,20 @@ final class TagRepository
     public function findAllWithCounts(): Collection
     {
         return Tag::query()
-            ->withCount('articles')
+            ->withCount(['articles' => static function (Builder $query): void {
+                $query->withoutGlobalScope(SoftDeletingScope::class);
+            }])
             ->orderBy('name')
             ->get();
+    }
+
+    public function countLinkedArticles(Tag $tag): int
+    {
+        return Article::withTrashed()
+            ->whereHas('tags', static function (Builder $query) use ($tag): void {
+                $query->where('tags.id', $tag->id);
+            })
+            ->count();
     }
 
     /** @return Collection<int, Tag> */
