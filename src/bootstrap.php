@@ -393,6 +393,7 @@ $container->add(AdminArticleController::class)
         ArticleRepository::class,
         CategoryService::class,
         TagRepository::class,
+        UserRepository::class,
         CoverImageService::class,
         MediaManagerService::class,
         PaginationPresenter::class,
@@ -428,6 +429,7 @@ $container->add(AdminBookController::class)
         ViewService::class,
         CategoryService::class,
         TagRepository::class,
+        UserRepository::class,
         SeoService::class,
         RedirectValidator::class,
     ]);

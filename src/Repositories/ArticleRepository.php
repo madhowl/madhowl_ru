@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repositories;
 
 use App\Core\Pagination\Page;
+use App\Filters\ArticleListFilter;
 use App\Models\Article;
 use App\Models\ArticleStatus;
 use Illuminate\Database\Eloquent\Collection;
@@ -379,52 +380,82 @@ final class ArticleRepository
             ->get();
     }
 
-    public function paginateForAdmin(
-        int $page = 1,
-        int $perPage = 20,
-        string $query = '',
-        ?ArticleStatus $status = null,
-        ?int $categoryId = null,
-        bool $scheduled = false,
-        bool $trashed = false,
-    ): Page {
-        $perPage = max(1, $perPage);
+    public function paginateForAdmin(ArticleListFilter $filter): Page
+    {
+        $baseQuery = $filter->trashed ? Article::onlyTrashed() : Article::query();
 
-        $baseQuery = $trashed ? Article::onlyTrashed() : Article::query();
-
-        if ($query !== '') {
-            $baseQuery->where('title', 'like', '%' . $query . '%');
+        if ($filter->query !== '') {
+            $baseQuery->where('title', 'like', '%' . $filter->query . '%');
         }
 
-        if ($scheduled) {
+        if ($filter->scheduled) {
             $baseQuery->where('status', ArticleStatus::Published->value)
                 ->where('published_at', '>', Carbon::now());
-        } elseif ($status === ArticleStatus::Published) {
+        } elseif ($filter->status === ArticleStatus::Published) {
             $baseQuery->where('status', ArticleStatus::Published->value)
                 ->where(static function ($query): void {
                     $query->whereNull('published_at')
                         ->orWhere('published_at', '<=', Carbon::now());
                 });
-        } elseif ($status !== null) {
-            $baseQuery->where('status', $status->value);
+        } elseif ($filter->status !== null) {
+            $baseQuery->where('status', $filter->status->value);
         }
 
-        if ($categoryId !== null) {
-            $baseQuery->whereHas('categories', fn($query) => $query->where('categories.id', $categoryId));
+        if ($filter->categoryId !== null) {
+            $baseQuery->whereHas(
+                'categories',
+                static fn($query) => $query->where('categories.id', $filter->categoryId),
+            );
+        }
+
+        if ($filter->tagId !== null) {
+            $baseQuery->whereHas(
+                'tags',
+                static fn($query) => $query->where('tags.id', $filter->tagId),
+            );
+        }
+
+        if ($filter->authorId !== null) {
+            $baseQuery->where('author_id', $filter->authorId);
+        }
+
+        if ($filter->dateFrom !== null) {
+            $baseQuery->where('published_at', '>=', $filter->dateFrom->copy()->startOfDay());
+        }
+
+        if ($filter->dateTo !== null) {
+            $baseQuery->where('published_at', '<=', $filter->dateTo->copy()->endOfDay());
         }
 
         $total = (clone $baseQuery)->count();
-        $lastPage = max(1, (int) ceil($total / $perPage));
-        $page = min(max(1, $page), $lastPage);
+        $lastPage = max(1, (int) ceil($total / $filter->perPage));
+        $page = min(max(1, $filter->page), $lastPage);
 
         $items = $baseQuery
             ->with('categories')
-            ->orderByDesc($trashed ? 'deleted_at' : 'created_at')
+            ->orderBy($filter->sort, $filter->dir)
             ->orderByDesc('id')
-            ->forPage($page, $perPage)
+            ->forPage($page, $filter->perPage)
             ->get();
 
-        return new Page($items, $total, $perPage, $page);
+        return new Page($items, $total, $filter->perPage, $page);
+    }
+
+    /**
+     * Ближайшие запланированные статьи для дашборда.
+     *
+     * @return Collection<int, Article>
+     */
+    public function findScheduledForAdmin(int $limit = 5): Collection
+    {
+        return Article::query()
+            ->where('status', ArticleStatus::Published->value)
+            ->where('published_at', '>', Carbon::now())
+            ->with('categories')
+            ->orderBy('published_at')
+            ->orderBy('id')
+            ->limit(max(1, $limit))
+            ->get();
     }
 
     /**
