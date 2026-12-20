@@ -330,6 +330,177 @@ final class ArticleController extends AbstractAdminController
         return $this->redirect('/admin/articles?trashed=1');
     }
 
+    public function bulk(ServerRequestInterface $request, array $args): ResponseInterface
+    {
+        $body = $this->body($request);
+        $redirect = $this->redirectValidator->validate($body['redirect'] ?? null, '/admin/articles');
+        $action = is_string($body['action'] ?? null) ? $body['action'] : '';
+        $ids = $this->parseIds($body['ids'] ?? null);
+
+        if (!in_array($action, [
+            'publish',
+            'unpublish',
+            'trash',
+            'restore',
+            'force_delete',
+            'replace_categories',
+        ], true)) {
+            $this->flash->add('error', 'Неизвестное массовое действие.');
+
+            return $this->redirect($redirect);
+        }
+
+        if ($ids === []) {
+            $this->flash->add('error', 'Выберите статьи для массового действия.');
+
+            return $this->redirect($redirect);
+        }
+
+        if ($action === 'replace_categories') {
+            $validCategoryIds = array_map(
+                static fn(array $option): int => (int) $option['id'],
+                $this->categoryService->getFlatOptions(),
+            );
+            $rawCategoryIds = $this->parseIds($body['category_ids'] ?? null);
+            $categoryIds = array_values(array_intersect($rawCategoryIds, $validCategoryIds));
+
+            if ($rawCategoryIds !== [] && $categoryIds === [] && array_diff($rawCategoryIds, $validCategoryIds) !== []) {
+                $this->flash->add('error', 'Выбрана несуществующая категория.');
+
+                return $this->redirect($redirect);
+            }
+
+            $done = 0;
+            $errors = [];
+
+            foreach ($ids as $id) {
+                $article = $this->articleRepository->findByIdWithRelations($id, true);
+
+                if ($article === null) {
+                    $errors[] = sprintf('Статья #%d не найдена.', $id);
+
+                    continue;
+                }
+
+                if ($article->trashed()) {
+                    $errors[] = sprintf('«%s» находится в корзине.', (string) $article->title);
+
+                    continue;
+                }
+
+                $this->articleRepository->replaceCategories($article, $categoryIds);
+                ++$done;
+            }
+
+            $this->flashBulkResult($done, $errors, 'Категории заменены у', 'статья', 'статьи', 'статей');
+
+            return $this->redirect($redirect);
+        }
+
+        $done = 0;
+        $errors = [];
+
+        foreach ($ids as $id) {
+            $article = $this->articleRepository->findByIdWithRelations($id, true);
+
+            if ($article === null) {
+                $errors[] = sprintf('Статья #%d не найдена.', $id);
+
+                continue;
+            }
+
+            $title = (string) $article->title;
+
+            try {
+                switch ($action) {
+                    case 'publish':
+                        if ($article->trashed()) {
+                            $errors[] = sprintf('«%s» находится в корзине.', $title);
+
+                            continue 2;
+                        }
+
+                        if ($article->isLive()) {
+                            $errors[] = sprintf('«%s» уже опубликована.', $title);
+
+                            continue 2;
+                        }
+
+                        $this->articleRepository->publishNow($article);
+                        ++$done;
+                        break;
+
+                    case 'unpublish':
+                        if ($article->trashed()) {
+                            $errors[] = sprintf('«%s» находится в корзине.', $title);
+
+                            continue 2;
+                        }
+
+                        if ($article->status !== ArticleStatus::Published) {
+                            $errors[] = sprintf('«%s» не опубликована.', $title);
+
+                            continue 2;
+                        }
+
+                        $this->articleRepository->unpublish($article);
+                        ++$done;
+                        break;
+
+                    case 'trash':
+                        if ($article->trashed()) {
+                            $errors[] = sprintf('«%s» уже в корзине.', $title);
+
+                            continue 2;
+                        }
+
+                        $this->articleRepository->delete($article);
+                        ++$done;
+                        break;
+
+                    case 'restore':
+                        if (!$article->trashed()) {
+                            $errors[] = sprintf('«%s» не находится в корзине.', $title);
+
+                            continue 2;
+                        }
+
+                        $this->articleRepository->restore($article);
+                        ++$done;
+                        break;
+
+                    case 'force_delete':
+                        if (!$article->trashed()) {
+                            $errors[] = sprintf('«%s» не находится в корзине.', $title);
+
+                            continue 2;
+                        }
+
+                        $cover = (string) ($article->cover_path ?? '');
+                        $this->articleRepository->forceDelete($article);
+                        $this->viewService->forget(ViewTarget::Article, (int) $article->id);
+                        $this->deleteReplacedCover($cover, '');
+                        ++$done;
+                        break;
+                }
+            } catch (DomainException $exception) {
+                $errors[] = sprintf('«%s»: %s', $title, $exception->getMessage());
+            }
+        }
+
+        $label = match ($action) {
+            'publish' => ['Опубликовано', 'статья', 'статьи', 'статей'],
+            'unpublish' => ['Снято с публикации', 'статья', 'статьи', 'статей'],
+            'trash' => ['Перемещено в корзину', 'статья', 'статьи', 'статей'],
+            'restore' => ['Восстановлено', 'статья', 'статьи', 'статей'],
+            default => ['Удалено окончательно', 'статья', 'статьи', 'статей'],
+        };
+
+        $this->flashBulkResult($done, $errors, $label[0], $label[1], $label[2], $label[3]);
+
+        return $this->redirect($redirect);
+    }
+
     private function findArticle(int $id, bool $withTrashed = false): Article
     {
         $article = $this->articleRepository->findByIdWithRelations($id, $withTrashed);

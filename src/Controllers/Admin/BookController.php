@@ -13,6 +13,7 @@ use App\Models\BookType;
 use App\Models\ViewTarget;
 use App\Repositories\BookRepository;
 use App\Repositories\TagRepository;
+use App\Security\RedirectValidator;
 use App\Services\AuthService;
 use App\Services\BookCoverService;
 use App\Services\BookService;
@@ -46,6 +47,7 @@ final class BookController extends AbstractAdminController
         private readonly CategoryService $categoryService,
         private readonly TagRepository $tagRepository,
         private readonly SeoService $seoService,
+        private readonly RedirectValidator $redirectValidator,
     ) {
         parent::__construct($authService, $flash, $frontView);
     }
@@ -275,15 +277,7 @@ final class BookController extends AbstractAdminController
             throw new NotFoundException('Книга не найдена в корзине.');
         }
 
-        $slugChanged = false;
-
-        if ($this->bookRepository->slugExists((string) $book->slug, (int) $book->id)) {
-            $book->slug = $this->uniqueSlug((string) $book->slug, (int) $book->id);
-            $book->save();
-            $slugChanged = true;
-        }
-
-        $this->bookRepository->restore($book);
+        $slugChanged = $this->restoreFromTrash($book);
 
         $this->flash->add(
             'success',
@@ -310,6 +304,144 @@ final class BookController extends AbstractAdminController
         $this->flash->add('success', 'Книга удалена окончательно.');
 
         return $this->redirect('/admin/books?trashed=1');
+    }
+
+    public function bulk(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $this->body($request);
+        $redirect = $this->redirectValidator->validate($body['redirect'] ?? null, '/admin/books');
+        $action = is_string($body['action'] ?? null) ? $body['action'] : '';
+        $ids = $this->parseIds($body['ids'] ?? null);
+
+        if (!in_array($action, ['publish', 'unpublish', 'trash', 'restore', 'force_delete'], true)) {
+            $this->flash->add('error', 'Неизвестное массовое действие.');
+
+            return $this->redirect($redirect);
+        }
+
+        if ($ids === []) {
+            $this->flash->add('error', 'Выберите книги для массового действия.');
+
+            return $this->redirect($redirect);
+        }
+
+        $done = 0;
+        $errors = [];
+
+        foreach ($ids as $id) {
+            $book = $this->bookRepository->findByIdWithTrashed($id);
+
+            if ($book === null) {
+                $errors[] = sprintf('Книга #%d не найдена.', $id);
+
+                continue;
+            }
+
+            $title = (string) $book->title;
+
+            try {
+                switch ($action) {
+                    case 'publish':
+                        if ($book->trashed()) {
+                            $errors[] = sprintf('«%s» находится в корзине.', $title);
+
+                            continue 2;
+                        }
+
+                        if ($book->isLive()) {
+                            $errors[] = sprintf('«%s» уже опубликована.', $title);
+
+                            continue 2;
+                        }
+
+                        $this->bookService->publish($book);
+                        ++$done;
+                        break;
+
+                    case 'unpublish':
+                        if ($book->trashed()) {
+                            $errors[] = sprintf('«%s» находится в корзине.', $title);
+
+                            continue 2;
+                        }
+
+                        if ($book->status !== BookStatus::Published) {
+                            $errors[] = sprintf('«%s» не опубликована.', $title);
+
+                            continue 2;
+                        }
+
+                        $this->bookService->unpublish($book);
+                        ++$done;
+                        break;
+
+                    case 'trash':
+                        if ($book->trashed()) {
+                            $errors[] = sprintf('«%s» уже в корзине.', $title);
+
+                            continue 2;
+                        }
+
+                        $this->bookRepository->delete($book);
+                        ++$done;
+                        break;
+
+                    case 'restore':
+                        if (!$book->trashed()) {
+                            $errors[] = sprintf('«%s» не находится в корзине.', $title);
+
+                            continue 2;
+                        }
+
+                        $this->restoreFromTrash($book);
+                        ++$done;
+                        break;
+
+                    case 'force_delete':
+                        if (!$book->trashed()) {
+                            $errors[] = sprintf('«%s» не находится в корзине.', $title);
+
+                            continue 2;
+                        }
+
+                        $cover = (string) ($book->cover_path ?? '');
+                        $this->viewService->forgetBook((int) $book->id);
+                        $this->bookRepository->forceDelete($book);
+                        $this->deleteReplacedCover($cover, '');
+                        ++$done;
+                        break;
+                }
+            } catch (DomainException $exception) {
+                $errors[] = sprintf('«%s»: %s', $title, $exception->getMessage());
+            }
+        }
+
+        $label = match ($action) {
+            'publish' => ['Опубликовано', 'книга', 'книги', 'книг'],
+            'unpublish' => ['Снято с публикации', 'книга', 'книги', 'книг'],
+            'trash' => ['Перемещено в корзину', 'книга', 'книги', 'книг'],
+            'restore' => ['Восстановлено', 'книга', 'книги', 'книг'],
+            default => ['Удалено окончательно', 'книга', 'книги', 'книг'],
+        };
+
+        $this->flashBulkResult($done, $errors, $label[0], $label[1], $label[2], $label[3]);
+
+        return $this->redirect($redirect);
+    }
+
+    private function restoreFromTrash(Book $book): bool
+    {
+        $slugChanged = false;
+
+        if ($this->bookRepository->slugExists((string) $book->slug, (int) $book->id)) {
+            $book->slug = $this->uniqueSlug((string) $book->slug, (int) $book->id);
+            $book->save();
+            $slugChanged = true;
+        }
+
+        $this->bookRepository->restore($book);
+
+        return $slugChanged;
     }
 
     private function findBook(int $id): Book
