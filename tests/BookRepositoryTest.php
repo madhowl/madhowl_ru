@@ -254,6 +254,30 @@ final class BookRepositoryTest extends TestCase
         self::assertSame('images/posts/new-books/abc.jpg', Book::withTrashed()->find($trashedBook->id)?->cover_path);
     }
 
+    public function testCountersExcludeTrashAndCountActiveChapters(): void
+    {
+        $live = $this->book('live', BookStatus::Published, Carbon::now()->subDay());
+        $scheduled = $this->book('scheduled', BookStatus::Published, Carbon::now()->addDay());
+        $draft = $this->book('draft', BookStatus::Draft, null);
+        $archived = $this->book('archived', BookStatus::Archived, null);
+        $trashed = $this->book('trashed', BookStatus::Published, Carbon::now()->subDay());
+
+        $this->chapter($live->id, 'live-1', 1);
+        $this->chapter($live->id, 'live-2', 2);
+        $this->chapter($scheduled->id, 'scheduled-1', 1);
+        $this->chapter($draft->id, 'draft-1', 1);
+        $this->chapter($archived->id, 'archived-1', 1);
+        $this->chapter($trashed->id, 'trashed-1', 1);
+
+        $this->books->delete($trashed);
+
+        self::assertSame(4, $this->books->countAll());
+        self::assertSame(1, $this->books->countPublished());
+        self::assertSame(1, $this->books->countByStatus(BookStatus::Draft));
+        self::assertSame(1, $this->books->countByStatus(BookStatus::Archived));
+        self::assertSame(5, $this->books->countChapters());
+    }
+
     private function book(string $slug, BookStatus $status, ?Carbon $publishedAt, BookType $type = BookType::Book): Book
     {
         return Book::query()->create([

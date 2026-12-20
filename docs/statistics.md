@@ -57,10 +57,15 @@ php bin/db-init.php --driver=sqlite --database=/storage/database.sqlite
 
 Дашборд `GET /admin` (`Admin\DashboardController`) дополнительно получает `ViewService::dashboardStats(30, 14, 10)`:
 
-- карточки «Всего просмотров» (за всё время) и «Просмотров за 30 дней»;
+- карточки «Всего просмотров», «Просмотров за 30 дней», «Просмотры книг» и «Просмотры глав»; последние две
+  считаются за всё время через `ViewRepository::totalsByTarget()` (ключи `by_target` — `article`, `book`,
+  `chapter`, отсутствующие типы заполняются нулями);
 - график просмотров за 14 дней по дням (пустые дни заполняются нулями);
 - таблица «Топ материалов за 30 дней»: тип, название, подзаголовок (slug статьи/книги или книга для главы),
   количество просмотров и ссылка на редактирование;
+- вместе с карточками статей и категорий выводятся счётчики книг (`BookRepository::countAll()`,
+  `countPublished()`, `countByStatus(BookStatus::Draft)`, `countChapters()`) со ссылками на фильтры
+  `/admin/books`;
 - сохраняются прежние блоки: публикации за 14 дней, последние статьи и черновики.
 
 В списках `/admin/articles`, `/admin/books` и `/admin/books/{bookId}/chapters` добавлена колонка «Просмотры» —
@@ -85,5 +90,5 @@ php bin/db-init.php --driver=sqlite --database=/storage/database.sqlite
 
 - `tests/ViewServiceTest.php` — инкремент, дедупликация в сессии, боты, prefetch, агрегаты, топ, очистка.
 - `tests/PublicViewsHttpTest.php` — подсчёт при открытии статьи, книги и главы через публичные контроллеры.
-- `tests/AdminDashboardHttpTest.php` — карточки, график и топ на дашборде.
+- `tests/AdminDashboardHttpTest.php` — карточки статей, книг и просмотров по типам, график и топ на дашборде.
 - `tests/AdminArticleHttpTest.php`, `tests/AdminBookHttpTest.php` — колонки просмотров в админских списках.

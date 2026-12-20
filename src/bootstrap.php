@@ -379,6 +379,7 @@ $container->add(AdminDashboardController::class)
         Flash::class,
         FrontView::class,
         ArticleRepository::class,
+        BookRepository::class,
         CategoryRepository::class,
         TagRepository::class,
         ViewService::class,

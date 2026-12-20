@@ -7,7 +7,10 @@ namespace App\Controllers\Admin;
 use App\Controllers\AbstractAdminController;
 use App\Models\Article;
 use App\Models\ArticleStatus;
+use App\Models\BookStatus;
+use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
+use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
 use App\Services\ViewService;
@@ -20,6 +23,7 @@ final class DashboardController extends AbstractAdminController
         \App\Core\Flash $flash,
         \App\Views\FrontView $frontView,
         private readonly ArticleRepository $articleRepository,
+        private readonly BookRepository $bookRepository,
         private readonly CategoryRepository $categoryRepository,
         private readonly TagRepository $tagRepository,
         private readonly ViewService $viewService,
@@ -78,22 +82,46 @@ final class DashboardController extends AbstractAdminController
                     'href' => '/admin/articles',
                 ],
                 [
-                    'label' => 'Опубликовано',
+                    'label' => 'Статей опубликовано',
                     'value' => $this->articleRepository->countPublished(),
                     'icon' => 'bi-check-circle',
                     'href' => '/admin/articles',
                 ],
                 [
-                    'label' => 'Черновики',
+                    'label' => 'Статей в черновиках',
                     'value' => $this->articleRepository->countByStatus(ArticleStatus::Draft),
                     'icon' => 'bi-pencil-square',
-                    'href' => '/admin/articles',
+                    'href' => '/admin/articles?status=draft',
                 ],
                 [
                     'label' => 'Категории',
                     'value' => $this->categoryRepository->findAll()->count(),
                     'icon' => 'bi-folder2-open',
                     'href' => '/admin/categories',
+                ],
+                [
+                    'label' => 'Всего книг',
+                    'value' => $this->bookRepository->countAll(),
+                    'icon' => 'bi-book',
+                    'href' => '/admin/books',
+                ],
+                [
+                    'label' => 'Книг опубликовано',
+                    'value' => $this->bookRepository->countPublished(),
+                    'icon' => 'bi-check-circle',
+                    'href' => '/admin/books?status=published',
+                ],
+                [
+                    'label' => 'Книг в черновиках',
+                    'value' => $this->bookRepository->countByStatus(BookStatus::Draft),
+                    'icon' => 'bi-pencil-square',
+                    'href' => '/admin/books?status=draft',
+                ],
+                [
+                    'label' => 'Глав в книгах',
+                    'value' => $this->bookRepository->countChapters(),
+                    'icon' => 'bi-list-ol',
+                    'href' => '/admin/books',
                 ],
                 [
                     'label' => 'Всего просмотров',
@@ -104,6 +132,18 @@ final class DashboardController extends AbstractAdminController
                 [
                     'label' => 'Просмотров за 30 дней',
                     'value' => $viewStats['period'],
+                    'icon' => 'bi-bar-chart',
+                    'href' => '#views',
+                ],
+                [
+                    'label' => 'Просмотры книг',
+                    'value' => $viewStats['by_target'][ViewTarget::Book->value] ?? 0,
+                    'icon' => 'bi-eye',
+                    'href' => '#views',
+                ],
+                [
+                    'label' => 'Просмотры глав',
+                    'value' => $viewStats['by_target'][ViewTarget::Chapter->value] ?? 0,
                     'icon' => 'bi-bar-chart',
                     'href' => '#views',
                 ],
