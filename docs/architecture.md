@@ -150,6 +150,7 @@ graph TD
 | `GET` | `/admin/articles`                 | `Admin\ArticleController::index`      | Список статей с поиском и фильтрами                            |
 | `GET` | `/admin/articles/create`          | `Admin\ArticleController::create`     | Форма новой статьи                                             |
 | `POST`| `/admin/articles`                 | `Admin\ArticleController::store`      | Создание статьи                                                |
+| `POST`| `/admin/articles/bulk`            | `Admin\ArticleController::bulk`       | Массовые действия над статьями и замена категорий              |
 | `GET` | `/admin/articles/{id}/edit`       | `Admin\ArticleController::edit`       | Редактирование статьи                                          |
 | `GET` | `/admin/articles/{id}/preview`    | `Admin\ArticleController::preview`    | Предпросмотр статьи любого статуса (только для админки)        |
 | `POST`| `/admin/articles/{id}`            | `Admin\ArticleController::update`     | Обновление статьи                                              |
@@ -161,6 +162,7 @@ graph TD
 | `GET` | `/admin/books`                    | `Admin\BookController::index`         | Список книг: поиск, фильтры и корзина                          |
 | `GET` | `/admin/books/create`             | `Admin\BookController::create`        | Форма новой книги                                              |
 | `POST`| `/admin/books`                    | `Admin\BookController::store`         | Создание книги                                                 |
+| `POST`| `/admin/books/bulk`               | `Admin\BookController::bulk`          | Массовые действия над книгами                                  |
 | `GET` | `/admin/books/{id}/edit`          | `Admin\BookController::edit`          | Редактирование книги                                           |
 | `GET` | `/admin/books/{id}/preview`       | `Admin\BookController::preview`       | Предпросмотр книги в публичном шаблоне (только для админки)    |
 | `POST`| `/admin/books/{id}`               | `Admin\BookController::update`        | Обновление книги                                               |
@@ -404,18 +406,21 @@ $container->add(MediaReferenceService::class)
   20 записей.
 - `BookController` — публичные `/books` (фильтр по типу и пагинация), карточка книги и глава с оглавлением и
   навигацией; для скрытых и удалённых книг/глав отдаёт 404.
-- `AbstractAdminController` — общий контекст админки (`admin_user`, flash).
+- `AbstractAdminController` — общий контекст админки (`admin_user`, flash), разбор выбранных идентификаторов и
+  flash-итоги массовых действий.
 - `Admin\DashboardController` — реальные счётчики статей и книг (включая главы), последние статьи, черновики,
   график публикаций и просмотров за 14 дней, топ материалов и просмотры по типам за всё время.
 - `Admin\ArticleController` — CRUD статей, поиск/фильтры (включая запланированные и корзину), предпросмотр любого
   статуса, быстрые публикация/снятие с публикации, категории/теги, загрузка обложки, мягкое удаление,
   восстановление и окончательное удаление с очисткой просмотров. `Article::isScheduled()` и `Article::isLive()`
   отличают запланированные статьи от опубликованных; `ArticleRepository::paginateForAdmin()` разделяет фильтры
-  `published`, `scheduled` и `trashed`, а `publishNow()`/`unpublish()` меняют статус.
+  `published`, `scheduled` и `trashed`, а `publishNow()`/`unpublish()` меняют статус; массовые действия
+  `bulk` и `ArticleRepository::replaceCategories()` обрабатывают ошибки по каждой статье.
 - `Admin\BookController` — CRUD книг и учебников, фильтры по типу/статусу/корзине, публикация/снятие с
   публикации (через `BookService`), загрузка/выбор обложки через `BookCoverService` и медиатеку, мягкое удаление,
   восстановление с проверкой конфликта `slug` и окончательное удаление с очисткой неиспользуемой обложки;
-  предпросмотр книги в публичном шаблоне (`noindex,nofollow`, без записи просмотра).
+  предпросмотр книги в публичном шаблоне (`noindex,nofollow`, без записи просмотра); массовые действия `bulk`
+  с проверкой правил `BookService` по каждой книге.
 - `Admin\BookChapterController` — CRUD глав книги с TinyMCE и `ContentSanitizer`, сортировка, защита последней
   главы опубликованной книги, корзина глав с восстановлением и окончательным удалением, предпросмотр главы в
   публичном шаблоне без записи просмотра.
