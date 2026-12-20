@@ -19,6 +19,7 @@ use App\Models\ContentView;
 use App\Models\User;
 use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
+use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
@@ -107,6 +108,55 @@ final class AdminDashboardHttpTest extends TestCase
             'sort_order' => 1,
         ]);
 
+        $draftBook = Book::query()->create([
+            'type' => BookType::Textbook,
+            'author_id' => $this->userId,
+            'title' => 'Книга в работе',
+            'slug' => 'draft-book',
+            'status' => BookStatus::Draft,
+            'published_at' => null,
+        ]);
+        BookChapter::query()->create([
+            'book_id' => $draftBook->id,
+            'title' => 'Черновая глава',
+            'slug' => 'draft-chapter',
+            'content' => '<p>Черновик</p>',
+            'sort_order' => 1,
+        ]);
+
+        $archivedBook = Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $this->userId,
+            'title' => 'Архивная книга',
+            'slug' => 'archived-book',
+            'status' => BookStatus::Archived,
+            'published_at' => null,
+        ]);
+        BookChapter::query()->create([
+            'book_id' => $archivedBook->id,
+            'title' => 'Архивная глава',
+            'slug' => 'archived-chapter',
+            'content' => '<p>Архив</p>',
+            'sort_order' => 1,
+        ]);
+
+        $trashedBook = Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $this->userId,
+            'title' => 'Удалённая книга',
+            'slug' => 'trashed-book',
+            'status' => BookStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+        BookChapter::query()->create([
+            'book_id' => $trashedBook->id,
+            'title' => 'Удалённая глава',
+            'slug' => 'trashed-chapter',
+            'content' => '<p>Корзина</p>',
+            'sort_order' => 1,
+        ]);
+        $trashedBook->delete();
+
         ContentView::query()->create([
             'viewable_type' => ViewTarget::Article,
             'viewable_id' => (int) $article->id,
@@ -131,6 +181,7 @@ final class AdminDashboardHttpTest extends TestCase
             new Flash($this->session),
             $this->frontView(),
             new ArticleRepository(),
+            new BookRepository(),
             new CategoryRepository(),
             new TagRepository(),
             new ViewService(new ViewRepository()),
@@ -140,6 +191,23 @@ final class AdminDashboardHttpTest extends TestCase
         $body = (string) $response->getBody();
 
         self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('Всего статей', $body);
+        self::assertStringContainsString('Статей опубликовано', $body);
+        self::assertStringContainsString('Статей в черновиках', $body);
+        self::assertStringContainsString('Всего книг', $body);
+        self::assertStringContainsString('Книг опубликовано', $body);
+        self::assertStringContainsString('Книг в черновиках', $body);
+        self::assertStringContainsString('Глав в книгах', $body);
+        self::assertStringContainsString('Просмотры книг', $body);
+        self::assertStringContainsString('Просмотры глав', $body);
+        self::assertMatchesRegularExpression('/Всего книг<\/div>\s*<p class="stat-value">3<\/p>/', $body);
+        self::assertMatchesRegularExpression('/Книг опубликовано<\/div>\s*<p class="stat-value">1<\/p>/', $body);
+        self::assertMatchesRegularExpression('/Книг в черновиках<\/div>\s*<p class="stat-value">1<\/p>/', $body);
+        self::assertMatchesRegularExpression('/Глав в книгах<\/div>\s*<p class="stat-value">3<\/p>/', $body);
+        self::assertMatchesRegularExpression('/Просмотры книг<\/div>\s*<p class="stat-value">4<\/p>/', $body);
+        self::assertMatchesRegularExpression('/Просмотры глав<\/div>\s*<p class="stat-value">2<\/p>/', $body);
+        self::assertStringContainsString('/admin/books?status=published', $body);
+        self::assertStringContainsString('/admin/books?status=draft', $body);
         self::assertStringContainsString('Всего просмотров', $body);
         self::assertStringContainsString('Просмотров за 30 дней', $body);
         self::assertStringContainsString('stat-value">12</p>', $body);

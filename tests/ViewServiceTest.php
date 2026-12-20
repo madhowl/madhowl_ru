@@ -147,6 +147,7 @@ final class ViewServiceTest extends TestCase
 
         self::assertSame(8, $stats['total']);
         self::assertSame(8, $stats['period']);
+        self::assertSame(['article' => 6, 'book' => 1, 'chapter' => 1], $stats['by_target']);
         self::assertCount(14, $stats['daily']);
         self::assertSame(8, array_sum(array_column($stats['daily'], 'count')));
         self::assertSame(3, count($stats['top']));
