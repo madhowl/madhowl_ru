@@ -118,6 +118,11 @@
         });
     }
 
+    hidden.addEventListener('change', function () {
+        savedPath = hidden.value;
+        renderPath(hidden.value);
+    });
+
     if (removeCheckbox) {
         removeCheckbox.addEventListener('change', function () {
             if (removeCheckbox.checked) {

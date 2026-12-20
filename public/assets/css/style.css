@@ -4506,3 +4506,36 @@ select.form-control-custom[size] {
 .filter-field .form-control-custom {
     min-width: 9rem;
 }
+
+/* Локальный черновик форм админки */
+.autosave-panel {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    padding: 0.65rem 1rem;
+    background-color: var(--bg-surface-2);
+    border: 2px solid var(--warning);
+    border-radius: var(--radius-sm);
+}
+
+.autosave-panel[hidden] {
+    display: none;
+}
+
+.autosave-panel-info {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-right: auto;
+    color: var(--text);
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.autosave-panel-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}

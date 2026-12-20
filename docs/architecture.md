@@ -483,6 +483,11 @@ $container->add(MediaReferenceService::class)
 (кнопка копирования); тема вынесена в `public/assets/css/prism-theme.css`. На главной и в списках статей эти
 ассеты не загружаются.
 
+В админке `templates/layouts/admin.html.twig` подключает общие скрипты `confirm-actions.js`, `admin-bulk.js`,
+`dashboard.js` и `admin-autosave.js`; формы материалов дополнительно загружают `article-editor.js` (TinyMCE)
+и `article-cover.js`, а формы статей, книг, глав и страниц — партиал `admin-autosave.html.twig` для локального
+черновика в `localStorage`.
+
 Подробнее: [Подсветка кода](code-highlighting.md).
 
 ## SEO и метаданные
