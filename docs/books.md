@@ -64,6 +64,7 @@
 | `GET` | `/admin/books/create` | Форма новой книги |
 | `POST` | `/admin/books` | Создание книги |
 | `GET` | `/admin/books/{id}/edit` | Редактирование книги |
+| `GET` | `/admin/books/{id}/preview` | Предпросмотр книги в публичном шаблоне (`noindex,nofollow`, без учёта просмотра) |
 | `POST` | `/admin/books/{id}` | Обновление книги |
 | `POST` | `/admin/books/{id}/publish` | Публикация книги (нужны главы) |
 | `POST` | `/admin/books/{id}/unpublish` | Снятие с публикации (в черновик) |
@@ -74,6 +75,7 @@
 | `GET` | `/admin/books/{bookId}/chapters/create` | Форма новой главы |
 | `POST` | `/admin/books/{bookId}/chapters` | Создание главы |
 | `GET` | `/admin/books/{bookId}/chapters/{id}/edit` | Редактирование главы |
+| `GET` | `/admin/books/{bookId}/chapters/{id}/preview` | Предпросмотр главы в публичном шаблоне (`noindex,nofollow`, без учёта просмотра) |
 | `POST` | `/admin/books/{bookId}/chapters/{id}` | Обновление главы |
 | `POST` | `/admin/books/{bookId}/chapters/{id}/delete` | Мягкое удаление главы в корзину |
 | `POST` | `/admin/books/{bookId}/chapters/{id}/restore` | Восстановление главы |
@@ -97,6 +99,10 @@
   удаление удаляет строки книги и глав каскадом внешнего ключа.
 - Все маршруты находятся в группе `/admin` под `AuthMiddleware`/`CsrfMiddleware`; формы отправляются методом
   `POST` с `_token`.
+- Предпросмотр книги и главы (`GET /admin/books/{id}/preview`,
+  `GET /admin/books/{bookId}/chapters/{id}/preview`) рендерит публичные шаблоны с баннером, `noindex,nofollow`
+  и навигацией по административным предпросмотрам; просмотры не учитываются, а кнопки предпросмотра есть в
+  списках и формах редактирования.
 
 ## Обложки и медиатека
 
