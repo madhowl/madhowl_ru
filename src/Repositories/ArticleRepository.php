@@ -616,6 +616,18 @@ final class ArticleRepository
         $article->restore();
     }
 
+    /**
+     * Заменяет категории статьи, не изменяя её теги и остальные поля.
+     *
+     * @param array<int, int> $categoryIds
+     */
+    public function replaceCategories(Article $article, array $categoryIds): void
+    {
+        $article->getConnection()->transaction(static function () use ($article, $categoryIds): void {
+            $article->categories()->sync($categoryIds);
+        });
+    }
+
     public function forceDelete(Article $article): void
     {
         $article->forceDelete();

@@ -28,6 +28,7 @@ use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Repositories\ViewRepository;
+use App\Security\RedirectValidator;
 use App\Services\AuthService;
 use App\Services\BookCoverService;
 use App\Services\BookService;
@@ -456,6 +457,111 @@ final class AdminBookHttpTest extends TestCase
         self::assertNotNull(Book::query()->find($replacementBook->id));
     }
 
+    public function testBulkActionsHandleBookRulesAndRedirectFallback(): void
+    {
+        $withChapter = $this->makeBook('bulk-book', 'Книга с главой');
+        $chapter = $this->makeChapter($withChapter->id, 'bulk-chapter', 'Глава книги', 1);
+        $withoutChapter = $this->makeBook('bulk-empty', 'Книга без глав');
+
+        $publish = $this->request(
+            'POST',
+            '/admin/books/bulk',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request),
+            body: [
+                'action' => 'publish',
+                'ids' => [(string) $withChapter->id, (string) $withoutChapter->id],
+                'redirect' => '/admin/books?status=draft',
+            ],
+        );
+        self::assertSame(302, $publish->getStatusCode());
+        self::assertSame('/admin/books?status=draft', $publish->getHeaderLine('Location'));
+        self::assertSame(BookStatus::Published, Book::query()->find($withChapter->id)?->status);
+        self::assertSame(BookStatus::Draft, Book::query()->find($withoutChapter->id)?->status);
+        $flash = (new Flash($this->session))->pull();
+        self::assertSame('«Книга без глав»: Нельзя опубликовать книгу без глав.', $flash[0]['message'] ?? null);
+        self::assertSame('Опубликовано 1 книга.', $flash[1]['message'] ?? null);
+
+        $unpublish = $this->request(
+            'POST',
+            '/admin/books/bulk',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request),
+            body: [
+                'action' => 'unpublish',
+                'ids' => [(string) $withChapter->id, (string) $withoutChapter->id],
+            ],
+        );
+        self::assertSame(302, $unpublish->getStatusCode());
+        self::assertSame(BookStatus::Draft, Book::query()->find($withChapter->id)?->status);
+        $flash = (new Flash($this->session))->pull();
+        self::assertSame('«Книга без глав» не опубликована.', $flash[0]['message'] ?? null);
+
+        $trash = $this->request(
+            'POST',
+            '/admin/books/bulk',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request),
+            body: [
+                'action' => 'trash',
+                'ids' => [(string) $withChapter->id, (string) $withoutChapter->id],
+            ],
+        );
+        self::assertSame(302, $trash->getStatusCode());
+        self::assertNotNull(Book::withTrashed()->find($withChapter->id)?->deleted_at);
+        self::assertNotNull(BookChapter::withTrashed()->find($chapter->id)?->deleted_at);
+        self::assertNotNull(Book::withTrashed()->find($withoutChapter->id)?->deleted_at);
+        (new Flash($this->session))->pull();
+
+        $replacement = $this->makeBook('bulk-book', 'Новая книга с тем же slug');
+        $restore = $this->request(
+            'POST',
+            '/admin/books/bulk',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request),
+            body: [
+                'action' => 'restore',
+                'ids' => [(string) $withChapter->id, (string) $withoutChapter->id],
+                'redirect' => '/admin/books?trashed=1',
+            ],
+        );
+        self::assertSame(302, $restore->getStatusCode());
+        self::assertSame('/admin/books?trashed=1', $restore->getHeaderLine('Location'));
+        self::assertSame('bulk-book-2', Book::query()->find($withChapter->id)?->slug);
+        self::assertNotNull(BookChapter::query()->find($chapter->id));
+        self::assertNotNull(Book::query()->find($withoutChapter->id));
+        (new Flash($this->session))->pull();
+
+        $this->request(
+            'POST',
+            '/admin/books/bulk',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request),
+            body: ['action' => 'trash', 'ids' => [(string) $withChapter->id]],
+        );
+        (new Flash($this->session))->pull();
+        $forceDelete = $this->request(
+            'POST',
+            '/admin/books/bulk',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request),
+            body: [
+                'action' => 'force_delete',
+                'ids' => [(string) $withChapter->id],
+                'redirect' => '/admin/books?trashed=1',
+            ],
+        );
+        self::assertSame(302, $forceDelete->getStatusCode());
+        self::assertNull(Book::withTrashed()->find($withChapter->id));
+        self::assertNull(BookChapter::withTrashed()->find($chapter->id));
+        self::assertNotNull(Book::query()->find($replacement->id));
+        (new Flash($this->session))->pull();
+
+        $fallback = $this->request(
+            'POST',
+            '/admin/books/bulk',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request),
+            body: ['action' => 'unknown', 'redirect' => '//evil.example'],
+        );
+        self::assertSame('/admin/books', $fallback->getHeaderLine('Location'));
+        $flash = (new Flash($this->session))->pull();
+        self::assertSame('Неизвестное массовое действие.', $flash[0]['message'] ?? null);
+    }
+
     public function testCoverUploadSurvivesSoftDeleteAndIsDeletedAfterForceDeleteWhenUnused(): void
     {
         @mkdir($this->projectDir, 0o775, true);
@@ -711,6 +817,7 @@ final class AdminBookHttpTest extends TestCase
                 new CategoryService(new CategoryRepository()),
                 new TagRepository(),
                 $seoService,
+                new RedirectValidator(),
             );
 
         $request = new ServerRequest(

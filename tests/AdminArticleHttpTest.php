@@ -283,6 +283,152 @@ final class AdminArticleHttpTest extends TestCase
         self::assertSame(0, ContentView::query()->where('viewable_id', $article->id)->count());
     }
 
+    public function testBulkActionsReplaceCategoriesAndHandlePerItemErrors(): void
+    {
+        $first = $this->article('bulk-one', 'Массовая первая', ArticleStatus::Draft, null);
+        $second = $this->article('bulk-two', 'Массовая вторая', ArticleStatus::Draft, null);
+        $live = $this->article('bulk-live', 'Уже опубликованная', ArticleStatus::Published, Carbon::now()->subDay());
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $second->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 11,
+        ]);
+
+        $publish = $this->request(
+            'POST',
+            '/admin/articles/bulk',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request, []),
+            body: [
+                'action' => 'publish',
+                'ids' => [(string) $first->id, (string) $second->id, (string) $live->id, '99999'],
+                'redirect' => '/admin/articles?status=draft&page=2',
+            ],
+        );
+
+        self::assertSame(302, $publish->getStatusCode());
+        self::assertSame('/admin/articles?status=draft&page=2', $publish->getHeaderLine('Location'));
+        self::assertSame(ArticleStatus::Published, Article::query()->find($first->id)?->status);
+        self::assertNotNull(Article::query()->find($first->id)?->published_at);
+        self::assertSame(ArticleStatus::Published, Article::query()->find($second->id)?->status);
+        $flash = (new Flash($this->session))->pull();
+        $messages = array_column($flash, 'message');
+        self::assertContains('«Уже опубликованная» уже опубликована.', $messages);
+        self::assertContains('Статья #99999 не найдена.', $messages);
+        self::assertContains('Опубликовано 2 статьи.', $messages);
+
+        $unpublish = $this->request(
+            'POST',
+            '/admin/articles/bulk',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request, []),
+            body: [
+                'action' => 'unpublish',
+                'ids' => [(string) $second->id, (string) $first->id],
+                'redirect' => '/admin/articles?status=published',
+            ],
+        );
+        self::assertSame(302, $unpublish->getStatusCode());
+        self::assertSame('/admin/articles?status=published', $unpublish->getHeaderLine('Location'));
+        self::assertSame(ArticleStatus::Draft, Article::query()->find($second->id)?->status);
+        self::assertSame(ArticleStatus::Draft, Article::query()->find($first->id)?->status);
+        (new Flash($this->session))->pull();
+
+        $category = Category::query()->create(['name' => 'Обзоры', 'slug' => 'reviews']);
+        $replace = $this->request(
+            'POST',
+            '/admin/articles/bulk',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request, []),
+            body: [
+                'action' => 'replace_categories',
+                'ids' => [(string) $first->id, (string) $second->id],
+                'category_ids' => [(string) $category->id],
+            ],
+        );
+        self::assertSame(302, $replace->getStatusCode());
+        self::assertSame([$category->id], Article::query()->find($first->id)?->categories()->pluck('categories.id')->all());
+        self::assertSame([$category->id], Article::query()->find($second->id)?->categories()->pluck('categories.id')->all());
+        (new Flash($this->session))->pull();
+
+        $invalidCategory = $this->request(
+            'POST',
+            '/admin/articles/bulk',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request, []),
+            body: [
+                'action' => 'replace_categories',
+                'ids' => [(string) $first->id],
+                'category_ids' => ['99999'],
+            ],
+        );
+        self::assertSame(302, $invalidCategory->getStatusCode());
+        $flash = (new Flash($this->session))->pull();
+        self::assertSame('Выбрана несуществующая категория.', $flash[0]['message'] ?? null);
+
+        $trash = $this->request(
+            'POST',
+            '/admin/articles/bulk',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request, []),
+            body: [
+                'action' => 'trash',
+                'ids' => [(string) $first->id, (string) $second->id],
+                'redirect' => '/admin/articles',
+            ],
+        );
+        self::assertSame(302, $trash->getStatusCode());
+        self::assertNotNull(Article::withTrashed()->find($first->id)?->deleted_at);
+        self::assertNotNull(Article::withTrashed()->find($second->id)?->deleted_at);
+        self::assertSame(1, ContentView::query()->where('viewable_id', $second->id)->count());
+        (new Flash($this->session))->pull();
+
+        $restore = $this->request(
+            'POST',
+            '/admin/articles/bulk',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request, []),
+            body: [
+                'action' => 'restore',
+                'ids' => [(string) $first->id, (string) $second->id],
+                'redirect' => '/admin/articles?trashed=1',
+            ],
+        );
+        self::assertSame(302, $restore->getStatusCode());
+        self::assertSame('/admin/articles?trashed=1', $restore->getHeaderLine('Location'));
+        self::assertNotNull(Article::query()->find($first->id));
+        self::assertNotNull(Article::query()->find($second->id));
+        (new Flash($this->session))->pull();
+
+        $this->request(
+            'POST',
+            '/admin/articles/bulk',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request, []),
+            body: ['action' => 'trash', 'ids' => [(string) $first->id, (string) $second->id]],
+        );
+        (new Flash($this->session))->pull();
+        $forceDelete = $this->request(
+            'POST',
+            '/admin/articles/bulk',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request, []),
+            body: [
+                'action' => 'force_delete',
+                'ids' => [(string) $first->id, (string) $second->id],
+                'redirect' => '/admin/articles?trashed=1',
+            ],
+        );
+        self::assertSame(302, $forceDelete->getStatusCode());
+        self::assertNull(Article::withTrashed()->find($first->id));
+        self::assertNull(Article::withTrashed()->find($second->id));
+        self::assertSame(0, ContentView::query()->where('viewable_id', $second->id)->count());
+        (new Flash($this->session))->pull();
+
+        $fallback = $this->request(
+            'POST',
+            '/admin/articles/bulk',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request, []),
+            body: ['action' => 'unknown', 'redirect' => 'https://evil.example/'],
+        );
+        self::assertSame('/admin/articles', $fallback->getHeaderLine('Location'));
+        $flash = (new Flash($this->session))->pull();
+        self::assertSame('Неизвестное массовое действие.', $flash[0]['message'] ?? null);
+    }
+
     private function article(string $slug, string $title, ArticleStatus $status, ?Carbon $publishedAt): Article
     {
         $category = Category::query()->firstOrCreate(['slug' => 'news'], ['name' => 'Новости']);

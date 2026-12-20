@@ -60,4 +60,53 @@ abstract class AbstractAdminController extends AbstractController
 
         return $many;
     }
+
+    /**
+     * Разбирает выбранные в массовой форме идентификаторы.
+     *
+     * @return array<int, int>
+     */
+    protected function parseIds(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $ids = [];
+
+        foreach ($raw as $value) {
+            if (is_int($value)) {
+                $id = $value;
+            } elseif (is_string($value) && ctype_digit(trim($value))) {
+                $id = (int) trim($value);
+            } else {
+                continue;
+            }
+
+            if ($id > 0) {
+                $ids[$id] = $id;
+            }
+        }
+
+        return array_values($ids);
+    }
+
+    /**
+     * Выводит flash-сообщения о результате массового действия.
+     *
+     * @param array<int, string> $errors
+     */
+    protected function flashBulkResult(int $done, array $errors, string $verb, string $one, string $few, string $many): void
+    {
+        foreach ($errors as $error) {
+            $this->flash->add('error', $error);
+        }
+
+        if ($done > 0) {
+            $this->flash->add(
+                'success',
+                sprintf('%s %d %s.', $verb, $done, $this->pluralize($done, $one, $few, $many)),
+            );
+        }
+    }
 }

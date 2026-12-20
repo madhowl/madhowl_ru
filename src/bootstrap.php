@@ -429,6 +429,7 @@ $container->add(AdminBookController::class)
         CategoryService::class,
         TagRepository::class,
         SeoService::class,
+        RedirectValidator::class,
     ]);
 
 $container->add(AdminBookChapterController::class)
@@ -548,6 +549,7 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/articles', [AdminArticleController::class, 'index']);
     $group->get('/articles/create', [AdminArticleController::class, 'create']);
     $group->post('/articles', [AdminArticleController::class, 'store']);
+    $group->post('/articles/bulk', [AdminArticleController::class, 'bulk']);
     $group->get('/articles/{id:\d+}/edit', [AdminArticleController::class, 'edit']);
     $group->get('/articles/{id:\d+}/preview', [AdminArticleController::class, 'preview']);
     $group->post('/articles/{id:\d+}', [AdminArticleController::class, 'update']);
@@ -560,6 +562,7 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/books', [AdminBookController::class, 'index']);
     $group->get('/books/create', [AdminBookController::class, 'create']);
     $group->post('/books', [AdminBookController::class, 'store']);
+    $group->post('/books/bulk', [AdminBookController::class, 'bulk']);
     $group->get('/books/{id:\d+}/edit', [AdminBookController::class, 'edit']);
     $group->get('/books/{id:\d+}/preview', [AdminBookController::class, 'preview']);
     $group->post('/books/{id:\d+}', [AdminBookController::class, 'update']);
