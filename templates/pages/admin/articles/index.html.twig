@@ -37,6 +37,42 @@
                 <option value="{{ option.id }}"{% if filters.category|default(0) == option.id %} selected{% endif %}>{% if option.depth > 0 %}{% for i in 1..option.depth %}&nbsp;&nbsp;{% endfor %}{% endif %}{{ option.name }}</option>
             {% endfor %}
         </select>
+        <select class="form-select form-control-custom" name="tag" aria-label="Тег">
+            <option value="">Все теги</option>
+            {% for tag in tag_options %}
+                <option value="{{ tag.id }}"{% if filters.tag|default(0) == tag.id %} selected{% endif %}>{{ tag.name }}</option>
+            {% endfor %}
+        </select>
+        <select class="form-select form-control-custom" name="author" aria-label="Автор">
+            <option value="">Все авторы</option>
+            {% for author in author_options %}
+                <option value="{{ author.id }}"{% if filters.author|default(0) == author.id %} selected{% endif %}>{{ author.name }}</option>
+            {% endfor %}
+        </select>
+        <label class="filter-field">
+            <span>Опубликовано с</span>
+            <input type="date" class="form-control-custom" name="date_from" value="{{ filters.date_from|default('') }}">
+        </label>
+        <label class="filter-field">
+            <span>по</span>
+            <input type="date" class="form-control-custom" name="date_to" value="{{ filters.date_to|default('') }}">
+        </label>
+        <select class="form-select form-control-custom" name="sort" aria-label="Сортировка">
+            <option value="created_at"{% if current_sort == 'created_at' %} selected{% endif %}>Дата создания</option>
+            <option value="updated_at"{% if current_sort == 'updated_at' %} selected{% endif %}>Дата изменения</option>
+            <option value="published_at"{% if current_sort == 'published_at' %} selected{% endif %}>Дата публикации</option>
+            <option value="title"{% if current_sort == 'title' %} selected{% endif %}>Заголовок</option>
+            {% if trashed %}<option value="deleted_at"{% if current_sort == 'deleted_at' %} selected{% endif %}>Дата удаления</option>{% endif %}
+        </select>
+        <select class="form-select form-control-custom" name="dir" aria-label="Направление сортировки">
+            <option value="desc"{% if current_dir == 'desc' %} selected{% endif %}>По убыванию</option>
+            <option value="asc"{% if current_dir == 'asc' %} selected{% endif %}>По возрастанию</option>
+        </select>
+        <select class="form-select form-control-custom" name="per_page" aria-label="Строк на странице">
+            {% for size in [10, 20, 50] %}
+                <option value="{{ size }}"{% if per_page == size %} selected{% endif %}>{{ size }} на странице</option>
+            {% endfor %}
+        </select>
         <button type="submit" class="btn-custom">Найти</button>
         {% if filters is not empty %}
             <a href="/admin/articles{% if trashed %}?trashed=1{% endif %}" class="btn-outline-custom">Сбросить</a>
@@ -103,6 +139,7 @@
                             {% else %}
                                 <a href="{{ post.is_live ? post.view_url : post.edit_url }}" class="post-row-title">{{ post.title }}</a>
                             {% endif %}
+                            {% if post.author %}<div class="small text-muted-custom">{{ post.author }}</div>{% endif %}
                         </td>
                         <td>{{ post.category }}</td>
                         <td>{{ post.date }}</td>

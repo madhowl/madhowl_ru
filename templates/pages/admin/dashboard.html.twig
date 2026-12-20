@@ -94,6 +94,49 @@
     {% endif %}
 </div>
 
+<div class="panel-card mb-4" id="scheduled">
+    <div class="panel-header">
+        <span>Запланировано</span>
+        <span class="panel-header-meta">Ближайшие публикации</span>
+    </div>
+    <div class="panel-body">
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <h2 class="h6 fw-bold mb-3">Статьи</h2>
+                {% if scheduled_articles is empty %}
+                    <p class="text-muted-custom mb-0">Запланированных статей нет.</p>
+                {% else %}
+                    <ul class="draft-list">
+                        {% for item in scheduled_articles %}
+                            <li>
+                                <a href="{{ item.url }}" class="draft-link">{{ item.title }}</a>
+                                <span class="draft-date">{{ item.date }}</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    <a href="/admin/articles?status=scheduled" class="link-btn">Все запланированные статьи <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                {% endif %}
+            </div>
+            <div class="col-lg-6">
+                <h2 class="h6 fw-bold mb-3">Книги и учебники</h2>
+                {% if scheduled_books is empty %}
+                    <p class="text-muted-custom mb-0">Запланированных книг нет.</p>
+                {% else %}
+                    <ul class="draft-list">
+                        {% for item in scheduled_books %}
+                            <li>
+                                <a href="{{ item.url }}" class="draft-link">{{ item.title }}</a>
+                                <span class="draft-date">{{ item.date }}</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    <a href="/admin/books?status=scheduled" class="link-btn">Все запланированные книги <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="row g-4">
     <div class="col-lg-8">
         <div class="panel-card h-100">
