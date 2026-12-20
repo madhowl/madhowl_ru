@@ -548,6 +548,8 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->post('/articles/{id:\d+}/publish', [AdminArticleController::class, 'publish']);
     $group->post('/articles/{id:\d+}/unpublish', [AdminArticleController::class, 'unpublish']);
     $group->post('/articles/{id:\d+}/delete', [AdminArticleController::class, 'destroy']);
+    $group->post('/articles/{id:\d+}/restore', [AdminArticleController::class, 'restore']);
+    $group->post('/articles/{id:\d+}/force-delete', [AdminArticleController::class, 'forceDelete']);
 
     $group->get('/books', [AdminBookController::class, 'index']);
     $group->get('/books/create', [AdminBookController::class, 'create']);
@@ -608,6 +610,8 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/pages/{id:\d+}/edit', [AdminPageController::class, 'edit']);
     $group->post('/pages/{id:\d+}', [AdminPageController::class, 'update']);
     $group->post('/pages/{id:\d+}/delete', [AdminPageController::class, 'destroy']);
+    $group->post('/pages/{id:\d+}/restore', [AdminPageController::class, 'restore']);
+    $group->post('/pages/{id:\d+}/force-delete', [AdminPageController::class, 'forceDelete']);
 
     $group->get('/settings', [AdminSettingsController::class, 'edit']);
     $group->post('/settings', [AdminSettingsController::class, 'update']);

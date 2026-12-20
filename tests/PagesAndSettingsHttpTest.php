@@ -185,6 +185,44 @@ final class PagesAndSettingsHttpTest extends TestCase
         );
         self::assertSame(302, $delete->getStatusCode());
         self::assertNull(Page::query()->find($page->id));
+        self::assertNotNull(Page::withTrashed()->find($page->id));
+
+        $trash = $this->adminPageRequest(
+            'GET',
+            '/admin/pages?trashed=1',
+            static fn(AdminPageController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request),
+            query: ['trashed' => '1'],
+        );
+        $trashBody = (string) $trash->getBody();
+
+        self::assertSame(200, $trash->getStatusCode());
+        self::assertStringContainsString('Корзина страниц', $trashBody);
+        self::assertStringContainsString('About updated', $trashBody);
+        self::assertStringContainsString('/admin/pages/' . $page->id . '/restore', $trashBody);
+        self::assertStringContainsString('/admin/pages/' . $page->id . '/force-delete', $trashBody);
+
+        $restore = $this->adminPageRequest(
+            'POST',
+            '/admin/pages/' . $page->id . '/restore',
+            static fn(AdminPageController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['id' => (string) $page->id]),
+        );
+        self::assertSame(302, $restore->getStatusCode());
+        self::assertSame('/admin/pages', $restore->getHeaderLine('Location'));
+        self::assertNotNull(Page::query()->find($page->id));
+
+        $this->adminPageRequest(
+            'POST',
+            '/admin/pages/' . $page->id . '/delete',
+            static fn(AdminPageController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['id' => (string) $page->id]),
+        );
+        $forceDelete = $this->adminPageRequest(
+            'POST',
+            '/admin/pages/' . $page->id . '/force-delete',
+            static fn(AdminPageController $controller, ServerRequestInterface $request): ResponseInterface => $controller->forceDelete($request, ['id' => (string) $page->id]),
+        );
+        self::assertSame(302, $forceDelete->getStatusCode());
+        self::assertSame('/admin/pages?trashed=1', $forceDelete->getHeaderLine('Location'));
+        self::assertNull(Page::withTrashed()->find($page->id));
     }
 
     public function testAdminPageValidationAndCsrf(): void
