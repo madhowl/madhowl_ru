@@ -30,6 +30,7 @@ use App\Controllers\TagController;
 use App\Core\Csrf;
 use App\Core\Database;
 use App\Core\Flash;
+use App\Core\Logger;
 use App\Core\LoginThrottle;
 use App\Core\Pagination\PaginationPresenter;
 use App\Core\SecurityHeaders;
@@ -124,6 +125,7 @@ if (PHP_SAPI !== 'cli') {
 $container->addShared(Session::class, $session);
 $container->addShared(Csrf::class, new Csrf($session));
 $container->addShared(Flash::class, new Flash($session));
+$container->addShared(Logger::class, new Logger($basePath));
 
 $container->add(AdminSearchRepository::class);
 $container->add(ArticleRepository::class);
@@ -195,6 +197,8 @@ $container->add(SystemStatusService::class)
         $basePath,
         SystemStatusRepository::class,
         TaskStatusService::class,
+        null,
+        Logger::class,
     ]);
 
 $container->add(UserService::class)
@@ -208,6 +212,7 @@ $container->add(UserService::class)
 $container->add(ViewService::class)
     ->addArguments([
         ViewRepository::class,
+        Logger::class,
     ]);
 
 $container->add(SeoService::class)

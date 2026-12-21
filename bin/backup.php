@@ -8,6 +8,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 use App\Core\Database;
+use App\Core\Logger;
 use App\Services\BackupService;
 use App\Services\TaskStatusService;
 use Dotenv\Dotenv;
@@ -90,6 +91,7 @@ if (preg_match('/^[1-9]\d*$/', $keepRaw) !== 1) {
 
 $keep = (int) $keepRaw;
 $taskStatus = new TaskStatusService($basePath, envValue('TASK_STATUS_DIR', 'storage/cache/task-status'));
+$logger = new Logger($basePath);
 $startedAt = Carbon::now();
 
 try {
@@ -102,6 +104,7 @@ try {
         'Ошибка резервного копирования: ' . $exception->getMessage(),
         $startedAt,
     );
+    $logger->exception($exception, 'Ошибка резервного копирования');
     fwrite(STDERR, 'Ошибка резервного копирования: ' . $exception->getMessage() . "\n");
     exit(1);
 }

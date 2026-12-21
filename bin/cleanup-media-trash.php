@@ -7,20 +7,24 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
+use App\Core\Logger;
 use App\Services\MediaTrashCleanupTask;
 use App\Services\TaskStatusService;
+use Dotenv\Dotenv;
 use Illuminate\Support\Carbon;
 
 require __DIR__ . '/../vendor/autoload.php';
 
 $basePath = dirname(__DIR__);
+$dotenv = Dotenv::createImmutable($basePath);
+$dotenv->load();
 $options = getopt('', ['dry-run']);
 $dryRun = isset($options['dry-run']);
 $taskStatus = new TaskStatusService(
     $basePath,
     envValue('TASK_STATUS_DIR', 'storage/cache/task-status'),
 );
-$task = new MediaTrashCleanupTask($basePath, $taskStatus);
+$task = new MediaTrashCleanupTask($basePath, $taskStatus, new Logger($basePath));
 $startedAt = Carbon::now();
 
 try {

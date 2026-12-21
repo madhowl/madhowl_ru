@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Core\Logger;
 use App\Core\Schema;
 use App\Models\Article;
 use App\Models\ArticleStatus;
@@ -169,6 +170,33 @@ final class ViewServiceTest extends TestCase
         self::assertSame([], $this->views->totalsFor(ViewTarget::Chapter, [(int) $this->chapter->id]));
     }
 
+    public function testTrackLogsUnexpectedErrorsWithoutBreakingPage(): void
+    {
+        $basePath = sys_get_temp_dir() . '/mvc-view-log-' . bin2hex(random_bytes(6));
+        mkdir($basePath, 0o775, true);
+        Carbon::setTestNow(Carbon::parse('2026-12-21 10:15:00 UTC'));
+
+        try {
+            $views = new ViewService($this->repository, new Logger($basePath));
+            Article::query()->getConnection()->getSchemaBuilder()->dropIfExists('content_views');
+
+            $views->track($this->request(), ViewTarget::Article, (int) $this->article->id);
+
+            $path = $basePath . '/storage/logs/app-2026-12-21.log';
+            self::assertFileExists($path);
+            $raw = (string) file_get_contents($path);
+            $entry = json_decode(trim($raw), true, 512, JSON_THROW_ON_ERROR);
+
+            self::assertSame('error', $entry['level']);
+            self::assertStringContainsString('Не удалось учесть просмотр:', $entry['message']);
+            self::assertNotSame('', $entry['context']['exception']);
+            self::assertStringNotContainsString('secret123', $raw);
+        } finally {
+            Carbon::setTestNow();
+            $this->removeDirectory($basePath);
+        }
+    }
+
     /**
      * @param array<string, string> $headers
      */
@@ -179,5 +207,27 @@ final class ViewServiceTest extends TestCase
             uri: '/post/article',
             headers: ['User-Agent' => $userAgent] + $headers,
         );
+    }
+
+    private function removeDirectory(string $directory): void
+    {
+        if (!is_dir($directory)) {
+            return;
+        }
+
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+
+        foreach ($iterator as $entry) {
+            if ($entry->isDir() && !$entry->isLink()) {
+                @rmdir($entry->getPathname());
+            } else {
+                @unlink($entry->getPathname());
+            }
+        }
+
+        @rmdir($directory);
     }
 }

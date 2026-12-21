@@ -150,6 +150,14 @@ final class BackupCommandTest extends TestCase
         self::assertSame('backup', $marker['task']);
         self::assertSame('error', $marker['status']);
         self::assertStringContainsString('Unsupported DB driver: unknown', $marker['message']);
+
+        $logFiles = glob($this->tempDir . '/logs/app-*.log') ?: [];
+        self::assertCount(1, $logFiles);
+        $logRaw = (string) file_get_contents($logFiles[0]);
+        $logEntry = json_decode(trim($logRaw), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('error', $logEntry['level']);
+        self::assertStringContainsString('Ошибка резервного копирования: Unsupported DB driver: unknown', $logEntry['message']);
+        self::assertStringNotContainsString('secret123', $logRaw);
     }
 
     public function testCommandHelpAndInvalidOptionsDoNotWriteTaskStatusMarker(): void
@@ -198,6 +206,7 @@ final class BackupCommandTest extends TestCase
                 'DB_CONNECTION' => 'sqlite',
                 'DB_DATABASE' => $this->databasePath,
                 'TASK_STATUS_DIR' => $this->tempDir . '/task-status',
+                'LOG_DIR' => $this->tempDir . '/logs',
                 'PATH' => (string) getenv('PATH'),
             ],
         );
