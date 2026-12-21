@@ -20,6 +20,7 @@ use App\Services\AuthService;
 use App\Services\BookCoverService;
 use App\Services\BookService;
 use App\Services\CategoryService;
+use App\Services\ContentRevisionService;
 use App\Services\MediaManagerService;
 use App\Services\MediaReferenceService;
 use App\Services\SeoService;
@@ -51,6 +52,7 @@ final class BookController extends AbstractAdminController
         private readonly UserRepository $userRepository,
         private readonly SeoService $seoService,
         private readonly RedirectValidator $redirectValidator,
+        private readonly ContentRevisionService $revisions,
     ) {
         parent::__construct($authService, $flash, $frontView);
     }
@@ -156,6 +158,7 @@ final class BookController extends AbstractAdminController
             return $this->formView(null, [$exception->getMessage()], $form);
         }
 
+        $this->revisions->record(ContentRevisionService::TYPE_BOOK, $book);
         $this->flash->add('success', 'Книга создана. Добавьте главы.');
 
         return $this->redirect('/admin/books/' . $book->id . '/chapters');
@@ -224,6 +227,7 @@ final class BookController extends AbstractAdminController
             return $this->formView($book, [$exception->getMessage()], $form);
         }
 
+        $this->revisions->record(ContentRevisionService::TYPE_BOOK, $book);
         $this->deleteReplacedCover($oldCover, (string) ($book->cover_path ?? ''));
         $this->flash->add('success', 'Книга обновлена.');
 
@@ -292,6 +296,7 @@ final class BookController extends AbstractAdminController
 
         $cover = (string) ($book->cover_path ?? '');
         $this->viewService->forgetBook((int) $book->id);
+        $this->revisions->deleteForBook($book);
         $this->bookRepository->forceDelete($book);
         $this->deleteReplacedCover($cover, '');
         $this->flash->add('success', 'Книга удалена окончательно.');
@@ -399,6 +404,7 @@ final class BookController extends AbstractAdminController
 
                         $cover = (string) ($book->cover_path ?? '');
                         $this->viewService->forgetBook((int) $book->id);
+                        $this->revisions->deleteForBook($book);
                         $this->bookRepository->forceDelete($book);
                         $this->deleteReplacedCover($cover, '');
                         ++$done;

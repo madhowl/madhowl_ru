@@ -4539,3 +4539,44 @@ select.form-control-custom[size] {
     flex-wrap: wrap;
     gap: 0.5rem;
 }
+
+/* История версий материалов */
+.revision-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin: 0;
+}
+
+.revision-field {
+    padding: 0.75rem;
+    background-color: var(--bg-surface-2);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.revision-field dt {
+    margin-bottom: 0.35rem;
+    color: var(--text-dim);
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.revision-field dd {
+    margin: 0;
+    color: var(--text);
+}
+
+.revision-pre {
+    margin: 0;
+    padding: 0.75rem;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 0.8rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+}

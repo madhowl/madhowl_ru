@@ -1,0 +1,63 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — История версий{% endblock %}
+{% block description %}История версий материала {{ subject_title }}.{% endblock %}
+
+{% block content %}
+<div class="panel-card">
+    <div class="panel-header">
+        <span>История версий: {{ subject_title }}</span>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ back_url }}" class="btn-outline-custom"><i class="bi bi-arrow-left" aria-hidden="true"></i> К редактированию</a>
+            {% if preview_url %}
+                <a href="{{ preview_url }}" class="btn-outline-custom" target="_blank" rel="noopener"><i class="bi bi-eye" aria-hidden="true"></i> Предпросмотр</a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if revisions is empty %}
+        <div class="p-4 text-muted-custom">Версий пока нет: они появляются после сохранения материала.</div>
+    {% else %}
+        <div class="table-responsive">
+            <table class="table-custom">
+                <thead>
+                <tr>
+                    <th scope="col">Версия</th>
+                    <th scope="col">Сохранена</th>
+                    <th scope="col">Заголовок и slug</th>
+                    <th scope="col" class="text-end">Действия</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for revision in revisions %}
+                    <tr>
+                        <td>
+                            <strong>#{{ revision.number }}</strong>
+                            {% if revision.is_latest %}
+                                <span class="badge-custom success">Последняя</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ revision.created_at }}</td>
+                        <td>
+                            {{ revision.title }}
+                            {% if revision.slug %}
+                                <div class="small text-muted-custom"><code>{{ revision.slug }}</code></div>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="row-actions">
+                                <a href="{{ revision.view_url }}" class="icon-btn" title="Просмотреть версию" aria-label="Просмотреть версию #{{ revision.number }}"><i class="bi bi-eye" aria-hidden="true"></i></a>
+                                <form action="{{ revision.restore_url }}" method="post" class="d-inline m-0" data-confirm="Восстановить версию #{{ revision.number }}? Текущие текстовые поля будут заменены, будет создана новая версия.">
+                                    <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                    <button type="submit" class="icon-btn" title="Восстановить версию" aria-label="Восстановить версию #{{ revision.number }}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
