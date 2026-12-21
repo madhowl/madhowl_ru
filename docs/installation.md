@@ -102,6 +102,8 @@ chmod 600 .env
 - `curl -I https://example.com/` содержит CSP и HSTS;
 - каталоги `storage/cache/`, `storage/cache/twig/`, `storage/cache/task-status/`, `storage/logs/`, `storage/trash/`, `storage/backups/`, `public/images/posts/`,
   `public/uploads/editor/`, `public/uploads/thumbs/` доступны на запись;
+- ошибки приложения пишутся в `storage/logs/app-YYYY-MM-DD.log` и видны в блоке «Журнал ошибок» на `/admin/system`,
+  а `LOG_RETENTION_DAYS` (по умолчанию 14) задаёт срок их хранения;
 - `APP_DEBUG=false`, `APP_URL` с `https://`;
 - добавьте в cron очистку корзины медиатеки, например раз в сутки:
   `php /путь/к/сайту/bin/cleanup-media-trash.php`;

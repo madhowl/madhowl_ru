@@ -21,7 +21,7 @@ Controller ──▶ Service ──▶ Repository ──▶ Eloquent Model ─�
 | Filter     | `src/Filters`            | Типизированные DTO фильтров списков админки: разбор query-параметров, белые списки сортировки и сборка URL     |
 | Model      | `src/Models`             | Eloquent-модели, отношения, casts, query scopes, вычисляемые аксессоры                                          |
 | View       | `src/Views`, `templates` | Рендеринг Twig-шаблонов в HTML/XML-строку                                                                       |
-| Core       | `src/Core`               | Инфраструктура: БД, схема, сессия, CSRF, flash-сообщения, заголовки безопасности, throttling, EXIF-ориентация, пагинация |
+| Core       | `src/Core`               | Инфраструктура: БД, схема, сессия, CSRF, flash-сообщения, заголовки безопасности, throttling, логирование, EXIF-ориентация, пагинация |
 | Security   | `src/Security`           | Политики безопасности: безопасные редиректы и требования к паролям                                        |
 | Install    | `src/Install`            | Мастер установки: окружение, `.env`, БД, администратор, демо-контент, lock-файл                            |
 
@@ -110,8 +110,9 @@ graph TD
 7. Контроллер передаёт данные во `FrontView`, получает строку и оборачивает её в
    `Laminas\Diactoros\Response` через `responseWrapper()`. JSON-эндпоинты (медиатека) используют `json()`.
 8. `public/index.php` обрабатывает `HttpExceptionInterface` (404 — отдельная страница, остальные — `pages/error.html.twig`)
-   и `Throwable` (500 с логированием; в `APP_DEBUG=true` исключение уходит в Whoops). Для JSON-эндпоинтов
-   `/admin/media/*` ошибки возвращаются в JSON.
+   и `Throwable` (500 с записью в `App\Core\Logger`; в `APP_DEBUG=true` исключение уходит в Whoops без записи).
+   HTTP-ошибки со статусом 500+ и необработанные исключения пишутся в `storage/logs/app-YYYY-MM-DD.log`.
+   Для JSON-эндпоинтов `/admin/media/*` ошибки возвращаются в JSON.
 9. Ко всем ответам добавляются заголовки `Content-Security-Policy` (с nonce), `X-Content-Type-Options`,
    `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` и, при HTTPS, `Strict-Transport-Security`.
 10. `SapiEmitter` отправляет ответ клиенту.
@@ -152,7 +153,7 @@ graph TD
 | `GET` | `/dashboard`                      | `HomeController::dashboardRedirect`   | 301-редирект на `/admin`                                       |
 | `GET` | `/admin`                          | `Admin\DashboardController::index`    | Дашборд                                                        |
 | `GET` | `/admin/search?q=`                | `Admin\GlobalSearchController::index` | Глобальный поиск по материалам админки, включая корзину         |
-| `GET` | `/admin/system`                   | `Admin\SystemController::index`        | Системный статус: PHP, БД, файлы, права, cron-маркеры, кэш Twig |
+| `GET` | `/admin/system`                   | `Admin\SystemController::index`        | Системный статус: PHP, БД, файлы, права, cron-маркеры, последние ошибки журнала и кэш Twig |
 | `POST`| `/admin/system/clear-cache`       | `Admin\SystemController::clearTwigCache` | Очистка `storage/cache/twig` с проверкой CSRF                  |
 | `GET` | `/admin/articles`                 | `Admin\ArticleController::index`      | Список статей с поиском и фильтрами                            |
 | `GET` | `/admin/articles/create`          | `Admin\ArticleController::create`     | Форма новой статьи                                             |
@@ -323,13 +324,30 @@ $container->add(MediaReferenceService::class)
 - `SystemStatusRepository` отдаёт драйвер, имя/размер БД (SQLite — файл и WAL; MySQL — `information_schema.tables`)
   без сырого SQL в сервисах и контроллерах.
 - `SystemStatusService` собирает сведения о PHP, расширениях, БД, диске, медиатеке, резервных копиях, правах на
-  запись, кэше Twig и статусах cron; очищает только содержимое `storage/cache/twig`.
+  запись, последних ошибках журнала, кэше Twig и статусах cron; очищает только содержимое `storage/cache/twig`.
 - `TaskStatusService` атомарно пишет JSON-маркеры в `storage/cache/task-status/{task}.json` (статус, время
   старта/финиша, краткое сообщение). Каталог можно переопределить через `TASK_STATUS_DIR`.
 - `MediaTrashCleanupTask` инкапсулирует очистку корзины медиатеки и запись маркера для
   `bin/cleanup-media-trash.php`; `bin/backup.php` пишет маркер после успешного создания архива или ошибки.
 - `Admin\SystemController` рендерит `templates/pages/admin/system.html.twig`; POST-очистка кэша защищена
   `CsrfMiddleware`.
+
+## Логирование
+
+- `App\Core\Logger` зарегистрирован в контейнере как shared-сервис и пишет JSON-строки в
+  `storage/logs/app-YYYY-MM-DD.log` (`LOG_DIR` переопределяет каталог, `LOG_RETENTION_DAYS` — срок хранения в
+  днях, по умолчанию 14, допустимо 1–365). Старые дневные файлы удаляются при записи новой записи; чужие файлы
+  и символические ссылки не затрагиваются.
+- Перед записью сообщение и контекст очищаются от секретов: значений переменных окружения с именами
+  `*_PASSWORD`, `*_SECRET`, `*_TOKEN`, `*_API_KEY`, `*_APP_KEY` и т. п., паролей/токенов в тексте, `Bearer`/`Basic`,
+  userinfo в URL и JWT. Стек вызовов хранится без аргументов, размеры строк и глубина контекста ограничены.
+- `LOG_DIR` и `LOG_RETENTION_DAYS` читаются из `.env` и в веб-запросах, и в CLI-скриптах (`bin/backup.php`,
+  `bin/cleanup-media-trash.php`).
+- `public/index.php` логирует исключения со статусом 500+ и необработанные `Throwable`; `ViewService` —
+  ошибки учёта просмотров; `bin/backup.php` и `MediaTrashCleanupTask` — сбои CLI-задач. В `APP_DEBUG=true`
+  Whoops получает исключение без записи в файл.
+- `SystemStatusService::logs()` отдаёт каталог, срок хранения, число файлов, объём и последние 20 ошибок для
+  блока «Журнал ошибок» на `/admin/system`.
 
 ## Каталог `src/Core`
 
@@ -343,6 +361,8 @@ $container->add(MediaReferenceService::class)
 - `LoginThrottle.php` — файловые счётчики неудачных входов (email+IP и IP) с блокировкой и `Retry-After`.
 - `Csrf.php` — токен в сессии и сравнение через `hash_equals()`.
 - `Flash.php` — одноразовые сообщения для шаблонов.
+- `Logger.php` — файловый JSON-логгер `storage/logs/app-YYYY-MM-DD.log` с маскированием секретов, ротацией по
+  `LOG_RETENTION_DAYS` и чтением последних ошибок для админки.
 - `ImageOrientation.php` — отображение EXIF-ориентаций 1–8 на поворот/отражение GD-изображения.
 - `Pagination/Page.php` — неизменяемый DTO результата выборки.
 - `Pagination/PaginationPresenter.php` — преобразует `Page` в массив для `partials/pagination.html.twig`.
