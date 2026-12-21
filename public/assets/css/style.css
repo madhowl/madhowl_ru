@@ -1955,6 +1955,45 @@ a.category-badge:hover {
     gap: 0.5rem;
 }
 
+.admin-topbar-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1 1 220px;
+    max-width: 320px;
+}
+
+.admin-topbar-search > i {
+    position: absolute;
+    left: 0.65rem;
+    transform: translateY(-50%);
+    top: 50%;
+    color: var(--text-dim);
+    pointer-events: none;
+}
+
+.admin-topbar-search .input-custom {
+    padding: 0.35rem 2.35rem 0.35rem 2rem;
+    min-height: 38px;
+    font-size: 0.85rem;
+}
+
+.admin-topbar-search .icon-btn {
+    position: absolute;
+    right: 3px;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    background-color: transparent;
+    border-radius: 8px;
+}
+
+.admin-topbar-search .icon-btn:hover {
+    background-color: var(--brand);
+    box-shadow: none;
+    transform: none;
+}
+
 .admin-action-btn {
     padding: 0.45rem 1rem;
     font-size: 0.85rem;
@@ -2923,6 +2962,12 @@ select.form-control-custom[size] {
 
     .admin-topbar-actions {
         width: 100%;
+    }
+
+    .admin-topbar-search {
+        flex-basis: 100%;
+        max-width: none;
+        order: -1;
     }
 
     .admin-site-link-text {
