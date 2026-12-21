@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use App\Controllers\Admin\ArticleController;
+use App\Controllers\Admin\RevisionController;
 use App\Core\Csrf;
 use App\Core\Flash;
 use App\Core\LoginThrottle;
@@ -16,18 +17,24 @@ use App\Http\Middleware\CsrfMiddleware;
 use App\Models\Article;
 use App\Models\ArticleStatus;
 use App\Models\Category;
+use App\Models\ContentRevision;
 use App\Models\ContentView;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
+use App\Repositories\BookChapterRepository;
+use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
+use App\Repositories\ContentRevisionRepository;
+use App\Repositories\PageRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Repositories\ViewRepository;
 use App\Security\RedirectValidator;
 use App\Services\AuthService;
 use App\Services\CategoryService;
+use App\Services\ContentRevisionService;
 use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\ImageOptimizationService;
@@ -522,6 +529,113 @@ final class AdminArticleHttpTest extends TestCase
         return $article;
     }
 
+    public function testRevisionHistoryViewRestoreAndCsrfProtection(): void
+    {
+        $store = $this->request(
+            'POST',
+            '/admin/articles',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->store($request),
+            body: [
+                'title' => 'Версия один',
+                'slug' => 'revision-http',
+                'excerpt' => 'Кратко',
+                'content' => '<p>Первый текст</p>',
+                'status' => 'draft',
+                'published_at' => '',
+                'cover_path' => '',
+            ],
+        );
+        self::assertSame(302, $store->getStatusCode());
+
+        $article = Article::query()->where('slug', 'revision-http')->first();
+        self::assertNotNull($article);
+
+        $update = $this->request(
+            'POST',
+            '/admin/articles/' . $article->id,
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->update($request, ['id' => (string) $article->id]),
+            body: [
+                'title' => 'Версия два',
+                'slug' => 'revision-http',
+                'excerpt' => 'Кратко 2',
+                'content' => '<p>Второй текст</p>',
+                'status' => 'draft',
+                'published_at' => '',
+                'cover_path' => '',
+            ],
+        );
+        self::assertSame(302, $update->getStatusCode());
+
+        $revisions = ContentRevision::query()
+            ->where('revisionable_type', ContentRevisionService::TYPE_ARTICLE)
+            ->where('revisionable_id', $article->id)
+            ->orderBy('revision_number')
+            ->get();
+        self::assertCount(2, $revisions);
+        self::assertSame([1, 2], $revisions->pluck('revision_number')->all());
+        self::assertSame('Версия один', $revisions[0]->snapshot['title'] ?? null);
+        $firstRevisionId = (int) $revisions[0]->id;
+
+        $history = $this->revisionRequest(
+            'GET',
+            '/admin/revisions/article/' . $article->id,
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request, ['type' => 'article', 'id' => (string) $article->id]),
+        );
+        $historyBody = (string) $history->getBody();
+        self::assertSame(200, $history->getStatusCode());
+        self::assertStringContainsString('История версий', $historyBody);
+        self::assertStringContainsString('#2', $historyBody);
+        self::assertStringContainsString('/admin/revisions/article/' . $article->id . '/' . $firstRevisionId . '/restore', $historyBody);
+
+        $show = $this->revisionRequest(
+            'GET',
+            '/admin/revisions/article/' . $article->id . '/' . $firstRevisionId,
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->show($request, ['type' => 'article', 'id' => (string) $article->id, 'revisionId' => (string) $firstRevisionId]),
+        );
+        $showBody = (string) $show->getBody();
+        self::assertSame(200, $show->getStatusCode());
+        self::assertStringContainsString('Версия #1', $showBody);
+        self::assertStringContainsString('Версия один', $showBody);
+        self::assertStringContainsString('&lt;p&gt;Первый текст&lt;/p&gt;', $showBody);
+        self::assertStringContainsString('Восстановить версию #1', $showBody);
+
+        $restoreWithoutCsrfRejected = false;
+
+        try {
+            $this->revisionRequest(
+                'POST',
+                '/admin/revisions/article/' . $article->id . '/' . $firstRevisionId . '/restore',
+                static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['type' => 'article', 'id' => (string) $article->id, 'revisionId' => (string) $firstRevisionId]),
+                csrf: false,
+            );
+        } catch (ForbiddenException) {
+            $restoreWithoutCsrfRejected = true;
+        }
+
+        self::assertTrue($restoreWithoutCsrfRejected);
+
+        $restore = $this->revisionRequest(
+            'POST',
+            '/admin/revisions/article/' . $article->id . '/' . $firstRevisionId . '/restore',
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['type' => 'article', 'id' => (string) $article->id, 'revisionId' => (string) $firstRevisionId]),
+        );
+        self::assertSame(302, $restore->getStatusCode());
+        self::assertSame('/admin/revisions/article/' . $article->id, $restore->getHeaderLine('Location'));
+
+        $restored = Article::query()->find($article->id);
+        self::assertSame('Версия один', $restored?->title);
+        self::assertSame('<p>Первый текст</p>', $restored?->content);
+        self::assertSame(
+            3,
+            ContentRevision::query()
+                ->where('revisionable_type', ContentRevisionService::TYPE_ARTICLE)
+                ->where('revisionable_id', $article->id)
+                ->count()
+        );
+        $flash = (new Flash($this->session))->pull();
+        self::assertStringContainsString('новая версия #3', $flash[0]['message'] ?? '');
+    }
+
     public function testFormsExposeLocalAutosaveContract(): void
     {
         $article = $this->article('autosave-contract', 'Статья для автосохранения', ArticleStatus::Draft, null);
@@ -602,6 +716,7 @@ final class AdminArticleHttpTest extends TestCase
             ]),
             new RedirectValidator(),
             new ViewService(new ViewRepository()),
+            $this->revisionService(),
         );
 
         $request = new ServerRequest(
@@ -644,6 +759,85 @@ final class AdminArticleHttpTest extends TestCase
         };
 
         return (new CsrfMiddleware($this->csrf))->process($request, $withAuth);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    private function revisionRequest(
+        string $method,
+        string $uri,
+        callable $action,
+        array $body = [],
+        bool $csrf = true,
+    ): ResponseInterface {
+        $_SESSION['auth_user_id'] = $this->userId;
+
+        $authService = new AuthService(
+            $this->session,
+            $this->users,
+            new LoginThrottle($this->throttleDir)
+        );
+        $flash = new Flash($this->session);
+        $controller = new RevisionController(
+            $authService,
+            $flash,
+            $this->frontView($flash),
+            $this->revisionService(),
+        );
+
+        $request = new ServerRequest(
+            method: $method,
+            uri: $uri,
+            parsedBody: $method === 'POST' ? $body : null,
+        );
+
+        if ($csrf && $method === 'POST') {
+            $request = $request->withHeader('X-CSRF-Token', $this->csrf->token());
+        }
+
+        $core = new class ($action, $controller) implements RequestHandlerInterface {
+            /** @var callable */
+            private $action;
+
+            public function __construct(callable $action, private RevisionController $controller)
+            {
+                $this->action = $action;
+            }
+
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                return ($this->action)($this->controller, $request);
+            }
+        };
+
+        $authMiddleware = new AuthMiddleware($authService);
+        $withAuth = new class ($authMiddleware, $core) implements RequestHandlerInterface {
+            public function __construct(
+                private AuthMiddleware $middleware,
+                private RequestHandlerInterface $next,
+            ) {}
+
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                return $this->middleware->process($request, $this->next);
+            }
+        };
+
+        return (new CsrfMiddleware($this->csrf))->process($request, $withAuth);
+    }
+
+    private function revisionService(): ContentRevisionService
+    {
+        return new ContentRevisionService(
+            new ContentRevisionRepository(),
+            new ArticleRepository(),
+            new BookRepository(),
+            new BookChapterRepository(),
+            new PageRepository(),
+            new ContentSanitizer(),
+            $this->projectDir,
+        );
     }
 
     private function frontView(Flash $flash): FrontView

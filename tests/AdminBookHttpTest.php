@@ -6,6 +6,7 @@ namespace Tests;
 
 use App\Controllers\Admin\BookChapterController;
 use App\Controllers\Admin\BookController;
+use App\Controllers\Admin\RevisionController;
 use App\Core\Csrf;
 use App\Core\Flash;
 use App\Core\LoginThrottle;
@@ -18,6 +19,7 @@ use App\Models\Book;
 use App\Models\BookChapter;
 use App\Models\BookStatus;
 use App\Models\BookType;
+use App\Models\ContentRevision;
 use App\Models\ContentView;
 use App\Models\User;
 use App\Models\ViewTarget;
@@ -25,6 +27,8 @@ use App\Repositories\ArticleRepository;
 use App\Repositories\BookChapterRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
+use App\Repositories\ContentRevisionRepository;
+use App\Repositories\PageRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Repositories\ViewRepository;
@@ -33,6 +37,7 @@ use App\Services\AuthService;
 use App\Services\BookCoverService;
 use App\Services\BookService;
 use App\Services\CategoryService;
+use App\Services\ContentRevisionService;
 use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\ImageOptimizationService;
@@ -49,6 +54,7 @@ use Illuminate\Support\Carbon;
 use Laminas\Diactoros\ServerRequest;
 use Laminas\Diactoros\UploadedFile;
 use League\Route\Http\Exception\ForbiddenException;
+use League\Route\Http\Exception\NotFoundException;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -350,6 +356,181 @@ final class AdminBookHttpTest extends TestCase
         self::assertSame(4, $updatedChapter?->sort_order);
         self::assertStringNotContainsString('javascript:', (string) $updatedChapter?->content);
         self::assertStringContainsString('<p>Новый текст</p>', (string) $updatedChapter?->content);
+    }
+
+    public function testBookAndChapterSaveRevisionHistoryAndRestore(): void
+    {
+        $create = $this->request(
+            'POST',
+            '/admin/books',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->store($request),
+            body: [
+                'type' => 'book',
+                'title' => 'Книга версий',
+                'slug' => 'revision-book',
+                'subtitle' => 'Первая редакция',
+                'annotation' => 'Аннотация 1',
+                'meta_description' => 'Meta 1',
+                'status' => 'draft',
+                'published_at' => '',
+                'sort_order' => '1',
+            ],
+        );
+        self::assertSame(302, $create->getStatusCode());
+
+        $book = Book::query()->where('slug', 'revision-book')->first();
+        self::assertNotNull($book);
+
+        $bookRevisions = ContentRevision::query()
+            ->where('revisionable_type', ContentRevisionService::TYPE_BOOK)
+            ->where('revisionable_id', $book->id)
+            ->orderBy('revision_number')
+            ->get();
+        self::assertCount(1, $bookRevisions);
+        self::assertSame('Книга версий', $bookRevisions[0]->snapshot['title'] ?? null);
+        $firstBookRevisionId = (int) $bookRevisions[0]->id;
+
+        $update = $this->request(
+            'POST',
+            '/admin/books/' . $book->id,
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->update($request, ['id' => (string) $book->id]),
+            body: [
+                'type' => 'book',
+                'title' => 'Книга версий 2',
+                'slug' => 'revision-book',
+                'subtitle' => 'Вторая редакция',
+                'annotation' => 'Аннотация 2',
+                'meta_description' => 'Meta 2',
+                'status' => 'draft',
+                'published_at' => '',
+                'sort_order' => '1',
+            ],
+        );
+        self::assertSame(302, $update->getStatusCode());
+
+        $bookRevisions = ContentRevision::query()
+            ->where('revisionable_type', ContentRevisionService::TYPE_BOOK)
+            ->where('revisionable_id', $book->id)
+            ->orderBy('revision_number')
+            ->get();
+        self::assertCount(2, $bookRevisions);
+        self::assertSame([1, 2], $bookRevisions->pluck('revision_number')->all());
+
+        $chapterCreate = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/chapters',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->store($request, ['bookId' => (string) $book->id]),
+            body: [
+                'title' => 'Глава версий',
+                'slug' => 'revision-chapter',
+                'content' => '<p>Первый текст главы</p>',
+                'sort_order' => '1',
+            ],
+        );
+        self::assertSame(302, $chapterCreate->getStatusCode());
+
+        $chapter = BookChapter::query()->where('slug', 'revision-chapter')->first();
+        self::assertNotNull($chapter);
+        $chapterRevisions = ContentRevision::query()
+            ->where('revisionable_type', ContentRevisionService::TYPE_CHAPTER)
+            ->where('revisionable_id', $chapter->id)
+            ->orderBy('revision_number')
+            ->get();
+        self::assertCount(1, $chapterRevisions);
+        $firstChapterRevisionId = (int) $chapterRevisions[0]->id;
+
+        $chapterUpdate = $this->request(
+            'POST',
+            '/admin/books/' . $book->id . '/chapters/' . $chapter->id,
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->update($request, ['bookId' => (string) $book->id, 'id' => (string) $chapter->id]),
+            body: [
+                'title' => 'Глава версий 2',
+                'slug' => 'revision-chapter',
+                'content' => '<p>Второй текст главы</p>',
+                'sort_order' => '1',
+            ],
+        );
+        self::assertSame(302, $chapterUpdate->getStatusCode());
+        self::assertSame(
+            2,
+            ContentRevision::query()
+                ->where('revisionable_type', ContentRevisionService::TYPE_CHAPTER)
+                ->where('revisionable_id', $chapter->id)
+                ->count()
+        );
+
+        $history = $this->request(
+            'GET',
+            '/admin/revisions/book/' . $book->id,
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request, ['type' => 'book', 'id' => (string) $book->id]),
+        );
+        $historyBody = (string) $history->getBody();
+        self::assertSame(200, $history->getStatusCode());
+        self::assertStringContainsString('История версий', $historyBody);
+        self::assertStringContainsString('#2', $historyBody);
+        self::assertStringContainsString('/admin/revisions/book/' . $book->id . '/' . $firstBookRevisionId . '/restore', $historyBody);
+
+        $show = $this->request(
+            'GET',
+            '/admin/revisions/chapter/' . $chapter->id . '/' . $firstChapterRevisionId,
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->show($request, ['type' => 'chapter', 'id' => (string) $chapter->id, 'revisionId' => (string) $firstChapterRevisionId]),
+        );
+        $showBody = (string) $show->getBody();
+        self::assertSame(200, $show->getStatusCode());
+        self::assertStringContainsString('Первый текст главы', $showBody);
+        self::assertStringContainsString('&lt;p&gt;Первый текст главы&lt;/p&gt;', $showBody);
+
+        $restoreBook = $this->request(
+            'POST',
+            '/admin/revisions/book/' . $book->id . '/' . $firstBookRevisionId . '/restore',
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['type' => 'book', 'id' => (string) $book->id, 'revisionId' => (string) $firstBookRevisionId]),
+        );
+        self::assertSame(302, $restoreBook->getStatusCode());
+        self::assertSame('/admin/revisions/book/' . $book->id, $restoreBook->getHeaderLine('Location'));
+        $restoredBook = Book::query()->find($book->id);
+        self::assertSame('Книга версий', $restoredBook?->title);
+        self::assertSame('Первая редакция', $restoredBook?->subtitle);
+        self::assertSame('Аннотация 1', $restoredBook?->annotation);
+        self::assertSame('Meta 1', $restoredBook?->meta_description);
+        self::assertSame(
+            3,
+            ContentRevision::query()
+                ->where('revisionable_type', ContentRevisionService::TYPE_BOOK)
+                ->where('revisionable_id', $book->id)
+                ->count()
+        );
+
+        $restoreChapter = $this->request(
+            'POST',
+            '/admin/revisions/chapter/' . $chapter->id . '/' . $firstChapterRevisionId . '/restore',
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['type' => 'chapter', 'id' => (string) $chapter->id, 'revisionId' => (string) $firstChapterRevisionId]),
+        );
+        self::assertSame(302, $restoreChapter->getStatusCode());
+        self::assertSame('/admin/revisions/chapter/' . $chapter->id, $restoreChapter->getHeaderLine('Location'));
+        $restoredChapter = BookChapter::query()->find($chapter->id);
+        self::assertSame('Глава версий', $restoredChapter?->title);
+        self::assertSame('<p>Первый текст главы</p>', $restoredChapter?->content);
+        self::assertSame(
+            3,
+            ContentRevision::query()
+                ->where('revisionable_type', ContentRevisionService::TYPE_CHAPTER)
+                ->where('revisionable_id', $chapter->id)
+                ->count()
+        );
+
+        $unknownTypeNotFound = false;
+
+        try {
+            $this->request(
+                'GET',
+                '/admin/revisions/unknown/' . $book->id,
+                static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request, ['type' => 'unknown', 'id' => (string) $book->id]),
+            );
+        } catch (NotFoundException) {
+            $unknownTypeNotFound = true;
+        }
+
+        self::assertTrue($unknownTypeNotFound);
     }
 
     public function testPublishRequiresChaptersAndProtectsLastChapter(): void
@@ -888,8 +1069,15 @@ final class AdminBookHttpTest extends TestCase
             'url' => 'https://example.com',
             'assets_base' => '',
         ]);
-        $controller = $isChapter
-            ? new BookChapterController(
+        if (str_contains($uri, '/admin/revisions/')) {
+            $controller = new RevisionController(
+                $authService,
+                $flash,
+                $frontView,
+                $this->revisionService(),
+            );
+        } elseif ($isChapter) {
+            $controller = new BookChapterController(
                 $authService,
                 $flash,
                 $frontView,
@@ -901,8 +1089,10 @@ final class AdminBookHttpTest extends TestCase
                 new CategoryService(new CategoryRepository()),
                 new TagRepository(),
                 $seoService,
-            )
-            : new BookController(
+                $this->revisionService(),
+            );
+        } else {
+            $controller = new BookController(
                 $authService,
                 $flash,
                 $frontView,
@@ -918,7 +1108,9 @@ final class AdminBookHttpTest extends TestCase
                 new UserRepository(),
                 $seoService,
                 new RedirectValidator(),
+                $this->revisionService(),
             );
+        }
 
         $request = new ServerRequest(
             uri: $uri,
@@ -961,6 +1153,19 @@ final class AdminBookHttpTest extends TestCase
         };
 
         return (new CsrfMiddleware($this->csrf))->process($request, $withAuth);
+    }
+
+    private function revisionService(): ContentRevisionService
+    {
+        return new ContentRevisionService(
+            new ContentRevisionRepository(),
+            new ArticleRepository(),
+            new BookRepository(),
+            new BookChapterRepository(),
+            new PageRepository(),
+            new ContentSanitizer(),
+            $this->projectDir,
+        );
     }
 
     private function mediaManagerService(): MediaManagerService
