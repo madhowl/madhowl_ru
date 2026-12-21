@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Core\Logger;
 use Illuminate\Support\Carbon;
 use Throwable;
 
@@ -15,6 +16,7 @@ final class MediaTrashCleanupTask
     public function __construct(
         private readonly string $basePath,
         private readonly TaskStatusService $taskStatusService,
+        private readonly ?Logger $logger = null,
     ) {}
 
     /**
@@ -28,6 +30,8 @@ final class MediaTrashCleanupTask
             $service = new MediaTrashService($this->basePath, new MediaThumbnailService($this->basePath));
             $expired = $service->purgeExpired($dryRun);
         } catch (Throwable $exception) {
+            $this->logger?->exception($exception, 'Ошибка очистки корзины медиатеки');
+
             if (!$dryRun) {
                 $this->taskStatusService->failure(
                     TaskStatusService::TASK_CLEANUP_MEDIA_TRASH,

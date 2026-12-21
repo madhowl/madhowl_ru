@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Core\Logger;
 use App\Core\RequestContext;
 use App\Core\SecurityHeaders;
 use Laminas\Diactoros\Response;
@@ -42,6 +43,12 @@ try {
 } catch (HttpExceptionInterface $exception) {
     $status = $exception->getStatusCode();
 
+    if ($status >= 500) {
+        /** @var Logger $logger */
+        $logger = $container->get(Logger::class);
+        $logger->exception($exception, 'HTTP-ошибка ' . $status);
+    }
+
     if ($isMediaRequest) {
         $response = new Response();
         $response->getBody()->write(json_encode([
@@ -67,7 +74,9 @@ try {
         throw $exception;
     }
 
-    error_log((string) $exception);
+    /** @var Logger $logger */
+    $logger = $container->get(Logger::class);
+    $logger->exception($exception, 'Необработанное исключение');
 
     if ($isMediaRequest) {
         $response = new Response();

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Core\Logger;
 use App\Models\Article;
 use App\Models\Book;
 use App\Models\BookChapter;
@@ -17,7 +18,10 @@ final class ViewService
     private const string SESSION_KEY = 'viewed_content';
     private const string BOT_PATTERN = '/bot|crawl|spider|slurp|bingpreview|facebookexternalhit|mediapartners|python-requests|curl\/|wget\/|go-http-client|ahrefs|semrush|mj12bot|dotbot|petalbot|yandexbot|googlebot/i';
 
-    public function __construct(private readonly ViewRepository $viewRepository) {}
+    public function __construct(
+        private readonly ViewRepository $viewRepository,
+        private readonly ?Logger $logger = null,
+    ) {}
 
     public function track(ServerRequestInterface $request, ViewTarget $target, int $targetId): void
     {
@@ -41,7 +45,7 @@ final class ViewService
             $viewed[$key] = true;
             $_SESSION[self::SESSION_KEY] = $viewed;
         } catch (\Throwable $exception) {
-            error_log('Не удалось учесть просмотр: ' . $exception->getMessage());
+            $this->logger?->exception($exception, 'Не удалось учесть просмотр');
         }
     }
 
