@@ -148,6 +148,7 @@ graph TD
 | `POST`| `/admin/users/{id}/delete`        | `Admin\UserController::destroy`       | Удаление автора с проверкой защит                              |
 | `GET` | `/dashboard`                      | `HomeController::dashboardRedirect`   | 301-редирект на `/admin`                                       |
 | `GET` | `/admin`                          | `Admin\DashboardController::index`    | Дашборд                                                        |
+| `GET` | `/admin/search?q=`                | `Admin\GlobalSearchController::index` | Глобальный поиск по материалам админки, включая корзину         |
 | `GET` | `/admin/articles`                 | `Admin\ArticleController::index`      | Список статей с поиском и фильтрами                            |
 | `GET` | `/admin/articles/create`          | `Admin\ArticleController::create`     | Форма новой статьи                                             |
 | `POST`| `/admin/articles`                 | `Admin\ArticleController::store`      | Создание статьи                                                |
@@ -381,6 +382,9 @@ $container->add(MediaReferenceService::class)
 - `MediaReferenceService` — карта использования набора файлов (обложки и HTML-контент), перезапись префиксов папок
   и точная замена пути файла в статьях, книгах и главах; учитывает мягко удалённые статьи, книги и главы через
   `withTrashed()`.
+- `AdminSearchService` — глобальный поиск админки через `AdminSearchRepository`: группы статей, книг, глав,
+  страниц, категорий и тегов, лимит 20 результатов на группу, статусы/корзина, ссылки редактирования и
+  просмотра, экранирование `LIKE` через `ESCAPE '!'` и eager-загрузка книги для глав без N+1.
 - `SearchService` — универсальный сниппет результата поиска для `Article|Book|BookChapter|string`:
   `before`/`match`/`after`, подсветка без `|raw`, обрезка по границе слова.
 - `BackupService` — CLI-архивация в ZIP: снимок SQLite через `VACUUM INTO` или MySQL-дамп через
@@ -427,6 +431,8 @@ $container->add(MediaReferenceService::class)
 - `Admin\DashboardController` — реальные счётчики статей и книг (включая главы), последние статьи, черновики,
   блок «Запланировано» с ближайшими статьями и книгами, график публикаций и просмотров за 14 дней, топ материалов
   и просмотры по типам за всё время.
+- `Admin\GlobalSearchController` — страница `/admin/search`: нормализует запрос, получает сгруппированную
+  выдачу из `AdminSearchService` и показывает статусы, ссылки редактирования и открытия/предпросмотра.
 - `Admin\ArticleController` — CRUD статей, поиск/фильтры (включая запланированные и корзину), предпросмотр любого
   статуса, быстрые публикация/снятие с публикации, категории/теги, загрузка обложки, мягкое удаление,
   восстановление и окончательное удаление с очисткой просмотров. `Article::isScheduled()` и `Article::isLive()`

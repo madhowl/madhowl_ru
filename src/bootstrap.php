@@ -7,6 +7,7 @@ use App\Controllers\Admin\BookChapterController as AdminBookChapterController;
 use App\Controllers\Admin\BookController as AdminBookController;
 use App\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Controllers\Admin\GlobalSearchController as AdminGlobalSearchController;
 use App\Controllers\Admin\MediaController as AdminMediaController;
 use App\Controllers\Admin\PageController as AdminPageController;
 use App\Controllers\Admin\ProfileController as AdminProfileController;
@@ -34,6 +35,7 @@ use App\Core\SecurityHeaders;
 use App\Core\Session;
 use App\Http\Middleware\AuthMiddleware;
 use App\Http\Middleware\CsrfMiddleware;
+use App\Repositories\AdminSearchRepository;
 use App\Repositories\ArticleRepository;
 use App\Repositories\BookChapterRepository;
 use App\Repositories\BookRepository;
@@ -47,6 +49,7 @@ use App\Repositories\UserRepository;
 use App\Repositories\ViewRepository;
 use App\Security\PasswordPolicy;
 use App\Security\RedirectValidator;
+use App\Services\AdminSearchService;
 use App\Services\AuthService;
 use App\Services\BookCoverService;
 use App\Services\BookService;
@@ -105,6 +108,7 @@ $container->addShared(Session::class, $session);
 $container->addShared(Csrf::class, new Csrf($session));
 $container->addShared(Flash::class, new Flash($session));
 
+$container->add(AdminSearchRepository::class);
 $container->add(ArticleRepository::class);
 $container->add(BookRepository::class);
 $container->add(BookChapterRepository::class);
@@ -154,6 +158,12 @@ $container->add(SettingsService::class)
 
 $container->add(SearchService::class);
 $container->add(SearchRepository::class);
+
+$container->add(AdminSearchService::class)
+    ->addArguments([
+        AdminSearchRepository::class,
+        CategoryService::class,
+    ]);
 
 $container->add(UserService::class)
     ->addArguments([
@@ -400,6 +410,14 @@ $container->add(AdminDashboardController::class)
         ViewService::class,
     ]);
 
+$container->add(AdminGlobalSearchController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        AdminSearchService::class,
+    ]);
+
 $container->add(AdminArticleController::class)
     ->addArguments([
         AuthService::class,
@@ -563,6 +581,7 @@ $router->post('/login', [AuthController::class, 'login']);
 
 $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/', [AdminDashboardController::class, 'index']);
+    $group->get('/search', [AdminGlobalSearchController::class, 'index']);
     $group->post('/logout', [AuthController::class, 'logout']);
 
     $group->get('/profile', [AdminProfileController::class, 'edit']);

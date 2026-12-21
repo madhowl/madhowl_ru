@@ -1,0 +1,104 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — Поиск{% endblock %}
+{% block description %}Глобальный поиск по материалам админки {{ site.name }}.{% endblock %}
+
+{% block content %}
+<div class="panel-card mb-4">
+    <div class="panel-header">
+        <span>Глобальный поиск</span>
+        {% if query != '' %}
+            <span class="panel-header-meta">{{ total }}{% if has_more %}+{% endif %} найдено</span>
+        {% endif %}
+    </div>
+    <form action="/admin/search" method="get" class="table-toolbar" role="search">
+        <div class="table-search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <label class="visually-hidden" for="adminSearchQuery">Поисковый запрос</label>
+            <input type="search" class="input-custom" id="adminSearchQuery" name="q" value="{{ query }}"
+                   placeholder="Статьи, книги, главы, страницы, категории, теги..." maxlength="100" autofocus>
+        </div>
+        <button type="submit" class="btn-custom"><i class="bi bi-search" aria-hidden="true"></i> Найти</button>
+        {% if query != '' %}
+            <a href="/admin/search" class="btn-outline-custom">Сбросить</a>
+        {% endif %}
+    </form>
+</div>
+
+{% if query == '' %}
+    <div class="panel-card">
+        <div class="p-4 text-muted-custom">
+            Введите запрос — поиск выполняется по статьям, книгам и главам, страницам, категориям и тегам,
+            включая материалы в корзине.
+        </div>
+    </div>
+{% elseif total == 0 %}
+    <div class="panel-card">
+        <div class="p-4 text-muted-custom">
+            По запросу «{{ query }}» ничего не найдено.
+        </div>
+    </div>
+{% else %}
+    {% if has_more %}
+        <p class="small text-muted-custom mb-3">
+            Показаны первые {{ limit }} результатов в каждой группе.
+        </p>
+    {% endif %}
+
+    {% for group in groups %}
+        {% if group.items is not empty %}
+            <div class="panel-card mb-4">
+                <div class="panel-header">
+                    <span><i class="bi {{ group.icon }}" aria-hidden="true"></i> {{ group.label }}</span>
+                    <span class="panel-header-meta">{{ group.items|length }}{% if group.has_more %}+{% endif %}</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table-custom">
+                        <thead>
+                        <tr>
+                            <th scope="col">Название</th>
+                            <th scope="col">Статус</th>
+                            <th scope="col" class="text-end">Действия</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        {% for item in group.items %}
+                            <tr>
+                                <td data-label="Название">
+                                    <div>
+                                        <a href="{{ item.edit_url }}" class="post-row-title">{{ item.title }}</a>
+                                        <div class="small text-muted-custom"><code>{{ item.meta }}</code></div>
+                                    </div>
+                                </td>
+                                <td data-label="Статус">
+                                    <span class="badge-custom {{ item.status_class }}">{{ item.status_label }}</span>
+                                </td>
+                                <td data-label="Действия" class="text-end">
+                                    <div class="row-actions">
+                                        <a href="{{ item.edit_url }}" class="icon-btn" title="Редактировать"
+                                           aria-label="Редактировать «{{ item.title }}»">
+                                            <i class="bi bi-pencil" aria-hidden="true"></i>
+                                        </a>
+                                        {% if item.view_url %}
+                                            <a href="{{ item.view_url }}" class="icon-btn" title="{{ item.view_label }}"
+                                               aria-label="{{ item.view_label }} «{{ item.title }}»" target="_blank" rel="noopener">
+                                                <i class="bi {{ item.view_label == 'Открыть' ? 'bi-box-arrow-up-right' : 'bi-eye' }}" aria-hidden="true"></i>
+                                            </a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if group.has_more %}
+                    <div class="p-3 small text-muted-custom">
+                        Показаны первые {{ limit }} результатов в группе «{{ group.label }}».
+                    </div>
+                {% endif %}
+            </div>
+        {% endif %}
+    {% endfor %}
+{% endif %}
+{% endblock %}
