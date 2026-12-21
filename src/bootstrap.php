@@ -13,6 +13,7 @@ use App\Controllers\Admin\PageController as AdminPageController;
 use App\Controllers\Admin\ProfileController as AdminProfileController;
 use App\Controllers\Admin\RevisionController as AdminRevisionController;
 use App\Controllers\Admin\SettingsController as AdminSettingsController;
+use App\Controllers\Admin\SystemController as AdminSystemController;
 use App\Controllers\Admin\TagController as AdminTagController;
 use App\Controllers\Admin\UserController as AdminUserController;
 use App\Controllers\AuthController;
@@ -44,6 +45,7 @@ use App\Repositories\ContentRevisionRepository;
 use App\Repositories\PageRepository;
 use App\Repositories\SearchRepository;
 use App\Repositories\SettingsRepository;
+use App\Repositories\SystemStatusRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Repositories\ViewRepository;
@@ -66,6 +68,8 @@ use App\Services\MediaTrashService;
 use App\Services\SearchService;
 use App\Services\SeoService;
 use App\Services\SettingsService;
+use App\Services\SystemStatusService;
+use App\Services\TaskStatusService;
 use App\Services\UserService;
 use App\Services\ViewService;
 use App\Views\FrontView;
@@ -87,6 +91,19 @@ $dotenv = Dotenv::createImmutable($basePath);
 $dotenv->load();
 
 $siteConfig = require $basePath . '/config/site.php';
+$taskStatusDirectory = getenv('TASK_STATUS_DIR');
+
+if (!is_string($taskStatusDirectory) || trim($taskStatusDirectory) === '') {
+    $taskStatusDirectory = $_ENV['TASK_STATUS_DIR'] ?? null;
+}
+
+if (!is_string($taskStatusDirectory) || trim($taskStatusDirectory) === '') {
+    $taskStatusDirectory = $_SERVER['TASK_STATUS_DIR'] ?? null;
+}
+
+if (!is_string($taskStatusDirectory) || trim($taskStatusDirectory) === '') {
+    $taskStatusDirectory = null;
+}
 
 $container = new Container();
 $container->addShared(SecurityHeaders::class, new SecurityHeaders());
@@ -115,6 +132,8 @@ $container->add(BookChapterRepository::class);
 $container->add(CategoryRepository::class);
 $container->add(PageRepository::class);
 $container->add(SettingsRepository::class);
+$container->add(SystemStatusRepository::class)
+    ->addArgument(ConnectionInterface::class);
 $container->add(TagRepository::class);
 $container->add(UserRepository::class);
 $container->add(ViewRepository::class);
@@ -163,6 +182,19 @@ $container->add(AdminSearchService::class)
     ->addArguments([
         AdminSearchRepository::class,
         CategoryService::class,
+    ]);
+
+$container->add(TaskStatusService::class)
+    ->addArguments([
+        $basePath,
+        $taskStatusDirectory,
+    ]);
+
+$container->add(SystemStatusService::class)
+    ->addArguments([
+        $basePath,
+        SystemStatusRepository::class,
+        TaskStatusService::class,
     ]);
 
 $container->add(UserService::class)
@@ -418,6 +450,14 @@ $container->add(AdminGlobalSearchController::class)
         AdminSearchService::class,
     ]);
 
+$container->add(AdminSystemController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        SystemStatusService::class,
+    ]);
+
 $container->add(AdminArticleController::class)
     ->addArguments([
         AuthService::class,
@@ -582,6 +622,8 @@ $router->post('/login', [AuthController::class, 'login']);
 $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/', [AdminDashboardController::class, 'index']);
     $group->get('/search', [AdminGlobalSearchController::class, 'index']);
+    $group->get('/system', [AdminSystemController::class, 'index']);
+    $group->post('/system/clear-cache', [AdminSystemController::class, 'clearTwigCache']);
     $group->post('/logout', [AuthController::class, 'logout']);
 
     $group->get('/profile', [AdminProfileController::class, 'edit']);

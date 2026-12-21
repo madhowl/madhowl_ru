@@ -4625,3 +4625,82 @@ select.form-control-custom[size] {
     white-space: pre-wrap;
     word-break: break-word;
 }
+
+/* Системный статус админки */
+.system-meta {
+    display: grid;
+    gap: 0.6rem;
+    margin: 0;
+}
+
+.system-meta > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px dashed var(--border-soft);
+}
+
+.system-meta > div:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.system-meta dt {
+    color: var(--text-dim);
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.system-meta dd {
+    margin: 0;
+    color: var(--text);
+    font-weight: 700;
+    text-align: right;
+    word-break: break-word;
+}
+
+.system-extension-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.9rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.system-extension-list li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.system-progress {
+    height: 12px;
+    overflow: hidden;
+    background-color: var(--bg-surface-2);
+    border: 2px solid var(--border);
+    border-radius: 999px;
+}
+
+.system-progress > span {
+    display: block;
+    height: 100%;
+    background-color: var(--brand);
+    border-radius: 999px;
+}
+
+@media (max-width: 576px) {
+    .system-meta > div {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.2rem;
+    }
+
+    .system-meta dd {
+        text-align: left;
+    }
+}

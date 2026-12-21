@@ -33,5 +33,6 @@ return [
         ['key' => 'pages', 'label' => 'Страницы', 'url' => '/admin/pages', 'icon' => 'bi-file-earmark-richtext'],
         ['key' => 'users', 'label' => 'Авторы', 'url' => '/admin/users', 'icon' => 'bi-people'],
         ['key' => 'settings', 'label' => 'Настройки', 'url' => '/admin/settings', 'icon' => 'bi-gear'],
+        ['key' => 'system', 'label' => 'Система', 'url' => '/admin/system', 'icon' => 'bi-cpu'],
     ],
 ];
