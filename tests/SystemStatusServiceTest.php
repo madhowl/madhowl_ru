@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Core\Logger;
 use App\Repositories\SystemStatusRepository;
 use App\Services\SystemStatusService;
 use App\Services\TaskStatusService;
@@ -222,6 +223,52 @@ final class SystemStatusServiceTest extends TestCase
         self::assertSame(0, $after['twig_cache']['files']);
         self::assertSame(0, $after['twig_cache']['bytes']);
         self::assertSame(0, $service->clearTwigCache());
+    }
+
+    public function testOverviewIncludesRecentErrorLogEntries(): void
+    {
+        $logFile = $this->basePath . '/storage/logs/app-2026-12-21.log';
+        file_put_contents(
+            $logFile,
+            json_encode([
+                'timestamp' => '2026-12-21T10:15:00+00:00',
+                'level' => 'info',
+                'message' => 'Информация',
+                'context' => [],
+            ], JSON_THROW_ON_ERROR) . "\n"
+            . json_encode([
+                'timestamp' => '2026-12-21T10:16:00+00:00',
+                'level' => 'error',
+                'message' => 'Сбой задачи: таймаут',
+                'context' => [
+                    'exception' => 'RuntimeException',
+                    'file' => $this->basePath . '/src/Service.php',
+                    'line' => 42,
+                    'trace' => '#0 ' . $this->basePath . '/src/Service.php:42 Demo::run()',
+                ],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n",
+        );
+
+        $service = new SystemStatusService(
+            $this->basePath,
+            new SystemStatusRepository($this->capsule->getConnection()),
+            new TaskStatusService($this->basePath),
+            'storage/backups',
+            new Logger($this->basePath, null, 7),
+        );
+        $logs = $service->overview()['logs'];
+
+        self::assertSame('storage/logs', $logs['directory']);
+        self::assertSame(7, $logs['retention_days']);
+        self::assertSame(1, $logs['files']);
+        self::assertSame('Ошибка', $logs['errors'][0]['level_label']);
+        self::assertSame('Сбой задачи: таймаут', $logs['errors'][0]['message']);
+        self::assertSame('RuntimeException', $logs['errors'][0]['exception']);
+        self::assertSame('src/Service.php', $logs['errors'][0]['file']);
+        self::assertSame('#0 src/Service.php:42 Demo::run()', $logs['errors'][0]['trace']);
+        self::assertSame(42, $logs['errors'][0]['line']);
+        self::assertSame('21.12.2026 10:16:00', $logs['errors'][0]['timestamp_formatted']);
+        self::assertCount(1, $logs['errors']);
     }
 
     public function testFormatsBytes(): void

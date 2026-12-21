@@ -144,6 +144,44 @@ final class AdminSystemHttpTest extends TestCase
         self::assertStringNotContainsString('Запустить резервное копирование', $body);
     }
 
+    public function testSystemPageShowsRecentErrorsAndEscapesLogOutput(): void
+    {
+        $logFile = $this->projectDir . '/storage/logs/app-2026-12-21.log';
+        file_put_contents(
+            $logFile,
+            json_encode([
+                'timestamp' => '2026-12-21T10:16:00+00:00',
+                'level' => 'error',
+                'message' => 'Сбой <script>alert(1)</script>',
+                'context' => [
+                    'exception' => 'RuntimeException',
+                    'file' => $this->projectDir . '/src/Service.php',
+                    'line' => 42,
+                    'trace' => '#0 ' . $this->projectDir . '/src/Service.php:42 Demo::run()',
+                ],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n",
+        );
+
+        $response = $this->systemRequest(
+            'GET',
+            '/admin/system',
+            static fn(SystemController $controller): ResponseInterface => $controller->index(),
+        );
+        $body = (string) $response->getBody();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('Журнал ошибок', $body);
+        self::assertStringContainsString('хранение 14 дн.', $body);
+        self::assertStringContainsString('Сбой &lt;script&gt;alert(1)&lt;/script&gt;', $body);
+        self::assertStringContainsString('src/Service.php:42', $body);
+        self::assertStringContainsString('#0 src/Service.php:42 Demo::run()', $body);
+        self::assertStringContainsString('RuntimeException', $body);
+        self::assertStringContainsString('Стек вызовов', $body);
+        self::assertStringNotContainsString('Сбой <script>alert(1)</script>', $body);
+        self::assertStringNotContainsString($this->projectDir . '/src/Service.php', $body);
+        self::assertStringNotContainsString($this->projectDir . '/storage/logs', $body);
+    }
+
     public function testClearTwigCacheRequiresCsrfToken(): void
     {
         try {
