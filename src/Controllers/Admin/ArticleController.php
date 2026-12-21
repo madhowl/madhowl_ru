@@ -17,6 +17,7 @@ use App\Repositories\UserRepository;
 use App\Security\RedirectValidator;
 use App\Services\AuthService;
 use App\Services\CategoryService;
+use App\Services\ContentRevisionService;
 use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\MediaManagerService;
@@ -48,6 +49,7 @@ final class ArticleController extends AbstractAdminController
         private readonly SeoService $seoService,
         private readonly RedirectValidator $redirectValidator,
         private readonly ViewService $viewService,
+        private readonly ContentRevisionService $revisions,
     ) {
         parent::__construct($authService, $flash, $frontView);
     }
@@ -154,6 +156,7 @@ final class ArticleController extends AbstractAdminController
             return $this->formView(null, [$exception->getMessage()], $form);
         }
 
+        $this->revisions->record(ContentRevisionService::TYPE_ARTICLE, $article);
         $this->flash->add('success', 'Статья создана.');
 
         return $this->redirect('/admin/articles/' . $article->id . '/edit');
@@ -271,6 +274,7 @@ final class ArticleController extends AbstractAdminController
             return $this->formView($article, [$exception->getMessage()], $form);
         }
 
+        $this->revisions->record(ContentRevisionService::TYPE_ARTICLE, $article);
         $this->deleteReplacedCover($oldCover, (string) ($article->cover_path ?? ''));
 
         $this->flash->add('success', 'Статья обновлена.');
@@ -311,6 +315,7 @@ final class ArticleController extends AbstractAdminController
         }
 
         $cover = (string) ($article->cover_path ?? '');
+        $this->revisions->deleteFor(ContentRevisionService::TYPE_ARTICLE, (int) $article->id);
         $this->articleRepository->forceDelete($article);
         $this->viewService->forget(ViewTarget::Article, (int) $article->id);
         $this->deleteReplacedCover($cover, '');
@@ -467,6 +472,7 @@ final class ArticleController extends AbstractAdminController
                         }
 
                         $cover = (string) ($article->cover_path ?? '');
+                        $this->revisions->deleteFor(ContentRevisionService::TYPE_ARTICLE, (int) $article->id);
                         $this->articleRepository->forceDelete($article);
                         $this->viewService->forget(ViewTarget::Article, (int) $article->id);
                         $this->deleteReplacedCover($cover, '');

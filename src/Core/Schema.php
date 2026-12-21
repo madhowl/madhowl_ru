@@ -17,6 +17,7 @@ final class Schema
         'book_chapters',
         'books',
         'categories',
+        'content_revisions',
         'content_views',
         'pages',
         'settings',
@@ -221,6 +222,26 @@ final class Schema
                 $table->string('name')->unique();
                 $table->text('value')->nullable();
                 $table->timestamps();
+            });
+        }
+
+        if (!$schema->hasTable('content_revisions')) {
+            $schema->create('content_revisions', static function (Blueprint $table): void {
+                $table->id();
+                $table->string('revisionable_type', 20);
+                $table->unsignedBigInteger('revisionable_id');
+                $table->unsignedInteger('revision_number');
+                $table->longText('snapshot');
+                $table->timestamps();
+
+                $table->unique(
+                    ['revisionable_type', 'revisionable_id', 'revision_number'],
+                    'content_revisions_target_version_unique'
+                );
+                $table->index(
+                    ['revisionable_type', 'revisionable_id', 'created_at'],
+                    'content_revisions_target_created'
+                );
             });
         }
 

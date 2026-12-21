@@ -91,6 +91,7 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 | `settings`         | Настройки сайта (ключ `name` → `value`)             |
 | `books`            | Книги и учебники (`type`, `status`, обложка, soft delete) |
 | `book_chapters`    | HTML-главы книг (`book_id` → `books.id` ON DELETE CASCADE) |
+| `content_revisions`| JSON-снимки текстовых полей статей, книг, глав и страниц (`revisionable_type`, `revisionable_id`, номер, `snapshot`) |
 | `content_views`    | Дневные агрегаты просмотров статей, книг и глав (`viewable_type`, `viewable_id`, `viewed_on`, `view_count`) |
 | `article_category` | Pivot статья ↔ категория                            |
 | `article_tag`      | Pivot статья ↔ тег                                  |
@@ -110,6 +111,14 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 
 У всех таблиц есть `created_at` и `updated_at`, поэтому `$timestamps = true` (по умолчанию) работает без настройки.
 Формат дат по умолчанию — `Y-m-d H:i:s`, совпадает с БД.
+
+`content_revisions` хранит историю версий материалов: `revisionable_type` (`article|book|chapter|page`) и
+`revisionable_id` образуют полиморфную ссылку без внешнего ключа, `revision_number` — номер версии с начала
+истории, `snapshot` — JSON-объект с текстовыми полями. Уникальный индекс
+`content_revisions_target_version_unique` по `(revisionable_type, revisionable_id, revision_number)` защищает от
+дублей, индекс `content_revisions_target_created` ускоряет выборку истории. Таблица создаётся идемпотентно в
+`Schema::create()` и присутствует в `sql/create.sql`; при окончательном удалении материала его записи удаляются
+через `ContentRevisionService`.
 
 `content_views` не имеет внешних ключей: полиморфная ссылка `(viewable_type, viewable_id)` хранит тип из
 `App\Models\ViewTarget` (`article`, `book`, `chapter`) и ID материала, `viewed_on` — дату просмотра, а

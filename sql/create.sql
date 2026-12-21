@@ -166,6 +166,20 @@ CREATE TABLE `settings` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+CREATE TABLE `content_revisions` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `revisionable_type` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `revisionable_id` bigint unsigned NOT NULL,
+  `revision_number` int unsigned NOT NULL,
+  `snapshot` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `content_revisions_target_version_unique` (`revisionable_type`,`revisionable_id`,`revision_number`),
+  KEY `content_revisions_target_created` (`revisionable_type`,`revisionable_id`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 CREATE TABLE `content_views` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `viewable_type` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,

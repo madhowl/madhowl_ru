@@ -10,6 +10,7 @@ use App\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Controllers\Admin\MediaController as AdminMediaController;
 use App\Controllers\Admin\PageController as AdminPageController;
 use App\Controllers\Admin\ProfileController as AdminProfileController;
+use App\Controllers\Admin\RevisionController as AdminRevisionController;
 use App\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Controllers\Admin\TagController as AdminTagController;
 use App\Controllers\Admin\UserController as AdminUserController;
@@ -37,6 +38,7 @@ use App\Repositories\ArticleRepository;
 use App\Repositories\BookChapterRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
+use App\Repositories\ContentRevisionRepository;
 use App\Repositories\PageRepository;
 use App\Repositories\SearchRepository;
 use App\Repositories\SettingsRepository;
@@ -49,6 +51,7 @@ use App\Services\AuthService;
 use App\Services\BookCoverService;
 use App\Services\BookService;
 use App\Services\CategoryService;
+use App\Services\ContentRevisionService;
 use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\ImageOptimizationService;
@@ -129,6 +132,18 @@ $container->add(CategoryService::class)
     ->addArgument(CategoryRepository::class);
 
 $container->add(ContentSanitizer::class);
+$container->add(ContentRevisionRepository::class);
+
+$container->add(ContentRevisionService::class)
+    ->addArguments([
+        ContentRevisionRepository::class,
+        ArticleRepository::class,
+        BookRepository::class,
+        BookChapterRepository::class,
+        PageRepository::class,
+        ContentSanitizer::class,
+        $basePath,
+    ]);
 
 $container->add(SettingsService::class)
     ->addArguments([
@@ -401,6 +416,7 @@ $container->add(AdminArticleController::class)
         SeoService::class,
         RedirectValidator::class,
         ViewService::class,
+        ContentRevisionService::class,
     ]);
 
 $container->add(BookController::class)
@@ -432,6 +448,7 @@ $container->add(AdminBookController::class)
         UserRepository::class,
         SeoService::class,
         RedirectValidator::class,
+        ContentRevisionService::class,
     ]);
 
 $container->add(AdminBookChapterController::class)
@@ -447,6 +464,7 @@ $container->add(AdminBookChapterController::class)
         CategoryService::class,
         TagRepository::class,
         SeoService::class,
+        ContentRevisionService::class,
     ]);
 
 $container->add(AdminMediaController::class)
@@ -482,6 +500,15 @@ $container->add(AdminPageController::class)
         FrontView::class,
         PageRepository::class,
         ContentSanitizer::class,
+        ContentRevisionService::class,
+    ]);
+
+$container->add(AdminRevisionController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        ContentRevisionService::class,
     ]);
 
 $container->add(AdminSettingsController::class)
@@ -582,6 +609,10 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->post('/books/{bookId:\d+}/chapters/{id:\d+}/delete', [AdminBookChapterController::class, 'destroy']);
     $group->post('/books/{bookId:\d+}/chapters/{id:\d+}/restore', [AdminBookChapterController::class, 'restore']);
     $group->post('/books/{bookId:\d+}/chapters/{id:\d+}/force-delete', [AdminBookChapterController::class, 'forceDelete']);
+
+    $group->get('/revisions/{type:[a-z]+}/{id:\d+}', [AdminRevisionController::class, 'index']);
+    $group->get('/revisions/{type:[a-z]+}/{id:\d+}/{revisionId:\d+}', [AdminRevisionController::class, 'show']);
+    $group->post('/revisions/{type:[a-z]+}/{id:\d+}/{revisionId:\d+}/restore', [AdminRevisionController::class, 'restore']);
 
     $group->get('/media', [AdminMediaController::class, 'index']);
     $group->get('/media/items', [AdminMediaController::class, 'items']);

@@ -9,6 +9,7 @@ use App\Core\Flash;
 use App\Models\Page;
 use App\Repositories\PageRepository;
 use App\Services\AuthService;
+use App\Services\ContentRevisionService;
 use App\Services\ContentSanitizer;
 use App\Views\FrontView;
 use Illuminate\Support\Str;
@@ -24,6 +25,7 @@ final class PageController extends AbstractAdminController
         FrontView $frontView,
         private readonly PageRepository $pageRepository,
         private readonly ContentSanitizer $contentSanitizer,
+        private readonly ContentRevisionService $revisions,
     ) {
         parent::__construct($authService, $flash, $frontView);
     }
@@ -59,6 +61,7 @@ final class PageController extends AbstractAdminController
         $page = new Page();
         $this->fill($page, $form);
         $this->pageRepository->save($page);
+        $this->revisions->record(ContentRevisionService::TYPE_PAGE, $page);
 
         $this->flash->add('success', 'Страница создана.');
 
@@ -84,6 +87,7 @@ final class PageController extends AbstractAdminController
 
         $this->fill($page, $form);
         $this->pageRepository->save($page);
+        $this->revisions->record(ContentRevisionService::TYPE_PAGE, $page);
 
         $this->flash->add('success', 'Страница обновлена.');
 
@@ -121,6 +125,7 @@ final class PageController extends AbstractAdminController
             throw new NotFoundException('Страница не найдена в корзине.');
         }
 
+        $this->revisions->deleteFor(ContentRevisionService::TYPE_PAGE, (int) $page->id);
         $this->pageRepository->forceDelete($page);
         $this->flash->add('success', 'Страница удалена окончательно.');
 

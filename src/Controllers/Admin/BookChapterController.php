@@ -16,6 +16,7 @@ use App\Repositories\TagRepository;
 use App\Services\AuthService;
 use App\Services\BookService;
 use App\Services\CategoryService;
+use App\Services\ContentRevisionService;
 use App\Services\ContentSanitizer;
 use App\Services\SeoService;
 use App\Services\ViewService;
@@ -39,6 +40,7 @@ final class BookChapterController extends AbstractAdminController
         private readonly CategoryService $categoryService,
         private readonly TagRepository $tagRepository,
         private readonly SeoService $seoService,
+        private readonly ContentRevisionService $revisions,
     ) {
         parent::__construct($authService, $flash, $frontView);
     }
@@ -108,6 +110,7 @@ final class BookChapterController extends AbstractAdminController
         $chapter->book_id = (int) $book->id;
         $this->fill($chapter, $form);
         $this->chapterRepository->save($chapter);
+        $this->revisions->record(ContentRevisionService::TYPE_CHAPTER, $chapter);
 
         $this->flash->add('success', 'Глава создана.');
 
@@ -167,6 +170,7 @@ final class BookChapterController extends AbstractAdminController
 
         $this->fill($chapter, $form);
         $this->chapterRepository->save($chapter);
+        $this->revisions->record(ContentRevisionService::TYPE_CHAPTER, $chapter);
         $this->flash->add('success', 'Глава обновлена.');
 
         return $this->redirect('/admin/books/' . $book->id . '/chapters');
@@ -226,6 +230,7 @@ final class BookChapterController extends AbstractAdminController
             throw new NotFoundException('Глава не найдена в корзине.');
         }
 
+        $this->revisions->deleteFor(ContentRevisionService::TYPE_CHAPTER, (int) $chapter->id);
         $this->chapterRepository->forceDelete($chapter);
         $this->viewService->forget(ViewTarget::Chapter, (int) $chapter->id);
         $this->flash->add('success', 'Глава удалена окончательно.');

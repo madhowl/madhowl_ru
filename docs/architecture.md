@@ -181,6 +181,9 @@ graph TD
 | `POST`| `/admin/books/{bookId}/chapters/{id}/delete` | `Admin\BookChapterController::destroy` | Мягкое удаление главы                                 |
 | `POST`| `/admin/books/{bookId}/chapters/{id}/restore` | `Admin\BookChapterController::restore` | Восстановление главы                                   |
 | `POST`| `/admin/books/{bookId}/chapters/{id}/force-delete` | `Admin\BookChapterController::forceDelete` | Окончательное удаление главы                     |
+| `GET` | `/admin/revisions/{type}/{id}`    | `Admin\RevisionController::index`     | История версий материала (`article|book|chapter|page`)         |
+| `GET` | `/admin/revisions/{type}/{id}/{revisionId}` | `Admin\RevisionController::show` | Просмотр снимка версии                              |
+| `POST`| `/admin/revisions/{type}/{id}/{revisionId}/restore` | `Admin\RevisionController::restore` | Восстановление версии с созданием новой записи |
 | `GET` | `/admin/media`                    | `Admin\MediaController::index`        | Страница медиатеки                                             |
 | `GET` | `/admin/media/items`              | `Admin\MediaController::items`        | JSON-список файлов и папок: `scope`, `path`, `q`, `sort`, `dir`, `page`, `per_page`, `unused` |
 | `GET` | `/admin/media/folders`            | `Admin\MediaController::folders`      | JSON-дерево папок для перемещения                              |
@@ -313,7 +316,7 @@ $container->add(MediaReferenceService::class)
 
 - `Database.php` — инициализация Eloquent Capsule для MySQL и SQLite, разрешение пути SQLite и pragmas.
 - `Schema.php` — переносимая схема таблиц для MySQL/SQLite через `Illuminate\Database\Schema\Blueprint`;
-  идемпотентно добавляет `deleted_at` существующим таблицам `articles` и `pages`.
+  идемпотентно добавляет `deleted_at` существующим таблицам `articles` и `pages`, таблицу `content_revisions`.
 - `Session.php` — старт сессии, cookie `HttpOnly`, `SameSite=Lax`, `Secure` при HTTPS или по `SESSION_SECURE`,
   регенерация и уничтожение.
 - `RequestContext.php` — единое определение HTTPS и IP клиента, доверие `X-Forwarded-*` только при `TRUST_PROXY=1`.
@@ -349,6 +352,10 @@ $container->add(MediaReferenceService::class)
   `password_verify()`, `password_needs_rehash()` и интеграция с `LoginThrottle`.
 - `ContentSanitizer` — allowlist-очистка HTML статей, статических страниц и глав книг перед сохранением
   (`symfony/html-sanitizer`).
+- `ContentRevisionService` — снимки текстовых полей статей, книг, глав и страниц в `content_revisions` при
+  сохранении (без дублей при неизменных полях), история и просмотр версий, восстановление с созданием новой
+  версии, проверка наличия файла обложки и подбор уникального `slug`, очистка версий при окончательном удалении
+  (для книги — вместе с главами).
 - `ImageOptimizationService` — кодирование GD с подбором качества под лимит веса: JPEG/WebP 85 → 40, PNG
   compression level 9 и перекодирование крупного PNG в WebP с сохранением прозрачности; лимиты 512 КБ для
   обложек и 1 МБ для изображений статей.
@@ -445,6 +452,8 @@ $container->add(MediaReferenceService::class)
 - `Admin\TagController` — CRUD тегов, счётчик связанных статей и такое же серверное подтверждение удаления.
 - `Admin\PageController` — CRUD статических страниц: заголовок, slug, HTML-контент через `ContentSanitizer`,
   meta description, флаг `show_in_footer`, порядок сортировки, корзина с восстановлением и окончательным удалением.
+- `Admin\RevisionController` — история версий, просмотр и восстановление для `article|book|chapter|page`; типы
+  перечислены в `ContentRevisionService`, неизвестный тип или материал отдают 404.
 - `Admin\SettingsController` — редактирование настроек сайта: основные данные, контакты и JSON-список соцсетей.
 
 ## Каталог `src/Security`

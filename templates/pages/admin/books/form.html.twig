@@ -107,6 +107,7 @@
         <button type="submit" class="btn-custom"><i class="bi bi-check-lg" aria-hidden="true"></i> Сохранить</button>
         {% if book %}
             <a href="/admin/books/{{ book.id }}/preview" class="btn-outline-custom" target="_blank" rel="noopener"><i class="bi bi-eye" aria-hidden="true"></i> Предпросмотр</a>
+            <a href="/admin/revisions/book/{{ book.id }}" class="btn-outline-custom"><i class="bi bi-clock-history" aria-hidden="true"></i> История версий</a>
             <a href="/admin/books/{{ book.id }}/chapters" class="btn-outline-custom"><i class="bi bi-list-ol" aria-hidden="true"></i> Главы книги</a>
             {% if book_live %}
                 <a href="/books/{{ book.slug }}" class="btn-outline-custom" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Открыть</a>

@@ -24,6 +24,25 @@ final class BookChapterRepository
             ->find($id);
     }
 
+    public function findByIdAny(int $id, bool $withTrashed = false): ?BookChapter
+    {
+        $query = $withTrashed ? BookChapter::withTrashed() : BookChapter::query();
+
+        return $query->find($id);
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function findIdsByBook(int $bookId): array
+    {
+        return BookChapter::withTrashed()
+            ->where('book_id', $bookId)
+            ->pluck('id')
+            ->map(static fn(mixed $id): int => (int) $id)
+            ->all();
+    }
+
     public function findBySlug(int $bookId, string $slug): ?BookChapter
     {
         return BookChapter::query()

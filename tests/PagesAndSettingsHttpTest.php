@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use App\Controllers\Admin\PageController as AdminPageController;
+use App\Controllers\Admin\RevisionController as AdminRevisionController;
 use App\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Controllers\PageController;
 use App\Controllers\SitemapController;
@@ -15,17 +16,21 @@ use App\Core\Schema;
 use App\Core\Session;
 use App\Http\Middleware\AuthMiddleware;
 use App\Http\Middleware\CsrfMiddleware;
+use App\Models\ContentRevision;
 use App\Models\Page;
 use App\Models\User;
 use App\Repositories\ArticleRepository;
+use App\Repositories\BookChapterRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
+use App\Repositories\ContentRevisionRepository;
 use App\Repositories\PageRepository;
 use App\Repositories\SettingsRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Services\AuthService;
 use App\Services\CategoryService;
+use App\Services\ContentRevisionService;
 use App\Services\ContentSanitizer;
 use App\Services\SeoService;
 use App\Services\SettingsService;
@@ -264,6 +269,124 @@ final class PagesAndSettingsHttpTest extends TestCase
         );
     }
 
+    public function testPageRevisionsHistoryViewRestoreAndCleanup(): void
+    {
+        $create = $this->adminPageRequest(
+            'POST',
+            '/admin/pages',
+            static fn(AdminPageController $controller, ServerRequestInterface $request): ResponseInterface => $controller->store($request),
+            [
+                'title' => 'Страница версий',
+                'slug' => 'page-revisions',
+                'content' => '<p>Первая версия</p>',
+                'meta_description' => 'Первое описание',
+                'show_in_footer' => '0',
+                'sort_order' => '1',
+            ],
+        );
+        self::assertSame(302, $create->getStatusCode());
+
+        $page = Page::query()->where('slug', 'page-revisions')->first();
+        self::assertNotNull($page);
+        $firstRevision = ContentRevision::query()
+            ->where('revisionable_type', ContentRevisionService::TYPE_PAGE)
+            ->where('revisionable_id', $page->id)
+            ->orderBy('revision_number')
+            ->first();
+        self::assertNotNull($firstRevision);
+        self::assertSame(1, $firstRevision->revision_number);
+        self::assertSame('Страница версий', $firstRevision->snapshot['title'] ?? null);
+
+        $update = $this->adminPageRequest(
+            'POST',
+            '/admin/pages/' . $page->id,
+            static fn(AdminPageController $controller, ServerRequestInterface $request): ResponseInterface => $controller->update($request, ['id' => (string) $page->id]),
+            [
+                'title' => 'Страница версий 2',
+                'slug' => 'page-revisions',
+                'content' => '<p>Вторая версия</p>',
+                'meta_description' => 'Второе описание',
+                'sort_order' => '2',
+            ],
+        );
+        self::assertSame(302, $update->getStatusCode());
+        self::assertSame(
+            2,
+            ContentRevision::query()
+                ->where('revisionable_type', ContentRevisionService::TYPE_PAGE)
+                ->where('revisionable_id', $page->id)
+                ->count()
+        );
+
+        $history = $this->adminRevisionRequest(
+            'GET',
+            '/admin/revisions/page/' . $page->id,
+            static fn(AdminRevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request, ['type' => 'page', 'id' => (string) $page->id]),
+        );
+        $historyBody = (string) $history->getBody();
+        self::assertSame(200, $history->getStatusCode());
+        self::assertStringContainsString('История версий', $historyBody);
+        self::assertStringContainsString('#2', $historyBody);
+        self::assertStringContainsString('/admin/revisions/page/' . $page->id . '/' . $firstRevision->id . '/restore', $historyBody);
+
+        $show = $this->adminRevisionRequest(
+            'GET',
+            '/admin/revisions/page/' . $page->id . '/' . $firstRevision->id,
+            static fn(AdminRevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->show($request, ['type' => 'page', 'id' => (string) $page->id, 'revisionId' => (string) $firstRevision->id]),
+        );
+        $showBody = (string) $show->getBody();
+        self::assertSame(200, $show->getStatusCode());
+        self::assertStringContainsString('Версия #1', $showBody);
+        self::assertStringContainsString('&lt;p&gt;Первая версия&lt;/p&gt;', $showBody);
+        self::assertStringContainsString('Восстановить версию #1', $showBody);
+
+        $restore = $this->adminRevisionRequest(
+            'POST',
+            '/admin/revisions/page/' . $page->id . '/' . $firstRevision->id . '/restore',
+            static fn(AdminRevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['type' => 'page', 'id' => (string) $page->id, 'revisionId' => (string) $firstRevision->id]),
+        );
+        self::assertSame(302, $restore->getStatusCode());
+        self::assertSame('/admin/revisions/page/' . $page->id, $restore->getHeaderLine('Location'));
+        $restored = Page::query()->find($page->id);
+        self::assertSame('Страница версий', $restored?->title);
+        self::assertSame('<p>Первая версия</p>', $restored?->content);
+        self::assertSame('Первое описание', $restored?->meta_description);
+        self::assertSame(
+            3,
+            ContentRevision::query()
+                ->where('revisionable_type', ContentRevisionService::TYPE_PAGE)
+                ->where('revisionable_id', $page->id)
+                ->count()
+        );
+
+        $this->adminPageRequest(
+            'POST',
+            '/admin/pages/' . $page->id . '/delete',
+            static fn(AdminPageController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['id' => (string) $page->id]),
+        );
+        self::assertSame(
+            3,
+            ContentRevision::query()
+                ->where('revisionable_type', ContentRevisionService::TYPE_PAGE)
+                ->where('revisionable_id', $page->id)
+                ->count()
+        );
+
+        $forceDelete = $this->adminPageRequest(
+            'POST',
+            '/admin/pages/' . $page->id . '/force-delete',
+            static fn(AdminPageController $controller, ServerRequestInterface $request): ResponseInterface => $controller->forceDelete($request, ['id' => (string) $page->id]),
+        );
+        self::assertSame(302, $forceDelete->getStatusCode());
+        self::assertSame(
+            0,
+            ContentRevision::query()
+                ->where('revisionable_type', ContentRevisionService::TYPE_PAGE)
+                ->where('revisionable_id', $page->id)
+                ->count()
+        );
+    }
+
     public function testAdminSettingsUpdateAndValidation(): void
     {
         $edit = $this->adminSettingsRequest(
@@ -463,6 +586,7 @@ final class PagesAndSettingsHttpTest extends TestCase
             $this->frontView($flash, $this->settingsService()),
             new PageRepository(),
             new ContentSanitizer(),
+            $this->revisionService(),
         );
 
         return $this->runAdmin($controller, $action, $method, $uri, $body, $query, $csrf);
@@ -472,6 +596,42 @@ final class PagesAndSettingsHttpTest extends TestCase
      * @param array<string, mixed> $body
      * @param array<string, mixed> $query
      */
+    /**
+     * @param array<string, mixed> $body
+     * @param array<string, mixed> $query
+     */
+    private function adminRevisionRequest(
+        string $method,
+        string $uri,
+        callable $action,
+        array $body = [],
+        array $query = [],
+        bool $csrf = true,
+    ): ResponseInterface {
+        $flash = new Flash($this->session);
+        $controller = new AdminRevisionController(
+            $this->authService(),
+            $flash,
+            $this->frontView($flash, $this->settingsService()),
+            $this->revisionService(),
+        );
+
+        return $this->runAdmin($controller, $action, $method, $uri, $body, $query, $csrf);
+    }
+
+    private function revisionService(): ContentRevisionService
+    {
+        return new ContentRevisionService(
+            new ContentRevisionRepository(),
+            new ArticleRepository(),
+            new BookRepository(),
+            new BookChapterRepository(),
+            new PageRepository(),
+            new ContentSanitizer(),
+            dirname(__DIR__),
+        );
+    }
+
     private function adminSettingsRequest(
         string $method,
         string $uri,
