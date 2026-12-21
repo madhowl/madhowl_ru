@@ -108,6 +108,61 @@ final class BackupCommandTest extends TestCase
         self::assertCount(1, glob($this->outputDir . '/backup-*.zip') ?: []);
     }
 
+    public function testCommandWritesSuccessTaskStatusMarkerWithoutSecrets(): void
+    {
+        $result = $this->runCommand([
+            '--output=' . $this->outputDir,
+            '--db-only',
+            '--quiet',
+        ]);
+
+        self::assertSame(0, $result['exit']);
+
+        $markerPath = $this->tempDir . '/task-status/backup.json';
+        self::assertFileExists($markerPath);
+        $raw = (string) file_get_contents($markerPath);
+        $marker = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame('backup', $marker['task']);
+        self::assertSame('success', $marker['status']);
+        self::assertStringContainsString('Архив создан: таблиц 12, строк 1, файлов 0.', $marker['message']);
+        self::assertNotSame('', $marker['started_at']);
+        self::assertNotSame('', $marker['finished_at']);
+        self::assertStringNotContainsString('secret123', $raw);
+        self::assertStringNotContainsString('password_hash', $raw);
+        self::assertSame([], glob($this->tempDir . '/task-status/.*.tmp') ?: []);
+    }
+
+    public function testCommandFailureWritesErrorTaskStatusMarker(): void
+    {
+        $result = $this->runCommand(
+            ['--output=' . $this->outputDir, '--db-only', '--quiet'],
+            ['DB_CONNECTION' => 'unknown'],
+        );
+
+        self::assertSame(1, $result['exit']);
+        self::assertStringContainsString('Ошибка резервного копирования', $result['output']);
+
+        $markerPath = $this->tempDir . '/task-status/backup.json';
+        self::assertFileExists($markerPath);
+        $marker = json_decode((string) file_get_contents($markerPath), true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame('backup', $marker['task']);
+        self::assertSame('error', $marker['status']);
+        self::assertStringContainsString('Unsupported DB driver: unknown', $marker['message']);
+    }
+
+    public function testCommandHelpAndInvalidOptionsDoNotWriteTaskStatusMarker(): void
+    {
+        $help = $this->runCommand(['--help']);
+        self::assertSame(0, $help['exit']);
+        self::assertFileDoesNotExist($this->tempDir . '/task-status/backup.json');
+
+        $invalid = $this->runCommand(['--keep=0', '--db-only']);
+        self::assertSame(1, $invalid['exit']);
+        self::assertFileDoesNotExist($this->tempDir . '/task-status/backup.json');
+    }
+
     public function testCommandHelpAndInvalidOptions(): void
     {
         $help = $this->runCommand(['--help']);
@@ -142,6 +197,7 @@ final class BackupCommandTest extends TestCase
             $env + [
                 'DB_CONNECTION' => 'sqlite',
                 'DB_DATABASE' => $this->databasePath,
+                'TASK_STATUS_DIR' => $this->tempDir . '/task-status',
                 'PATH' => (string) getenv('PATH'),
             ],
         );
