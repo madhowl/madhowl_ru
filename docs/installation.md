@@ -100,13 +100,14 @@ chmod 600 .env
 - `https://example.com/login` пускает созданного администратора;
 - `https://example.com/admin` доступен только после входа;
 - `curl -I https://example.com/` содержит CSP и HSTS;
-- каталоги `storage/cache/`, `storage/logs/`, `storage/trash/`, `storage/backups/`, `public/images/posts/`,
+- каталоги `storage/cache/`, `storage/cache/twig/`, `storage/cache/task-status/`, `storage/logs/`, `storage/trash/`, `storage/backups/`, `public/images/posts/`,
   `public/uploads/editor/`, `public/uploads/thumbs/` доступны на запись;
 - `APP_DEBUG=false`, `APP_URL` с `https://`;
 - добавьте в cron очистку корзины медиатеки, например раз в сутки:
   `php /путь/к/сайту/bin/cleanup-media-trash.php`;
 - настройте cron резервного копирования (архивы и восстановление — в [backup.md](backup.md)), например раз в
-  сутки: `php /путь/к/сайту/bin/backup.php --quiet`.
+  сутки: `php /путь/к/сайту/bin/backup.php --quiet`. После запуска скрипты пишут маркеры в
+  `storage/cache/task-status/`, а их статусы видны на `/admin/system`.
 
 Полный чек-лист безопасности — в [security.md](security.md).
 
