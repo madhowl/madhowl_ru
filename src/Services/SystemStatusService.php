@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Core\Logger;
 use App\Repositories\SystemStatusRepository;
 use Illuminate\Support\Carbon;
 
@@ -49,6 +50,7 @@ final class SystemStatusService
         private readonly SystemStatusRepository $repository,
         private readonly TaskStatusService $taskStatusService,
         private readonly ?string $backupDirectory = null,
+        private readonly ?Logger $logger = null,
     ) {}
 
     /**
@@ -96,6 +98,7 @@ final class SystemStatusService
             'permissions' => $permissions,
             'permission_problems' => $permissionProblems,
             'twig_cache' => $this->twigCache(),
+            'logs' => $this->logs(),
         ];
     }
 
@@ -393,6 +396,49 @@ final class SystemStatusService
         );
 
         return $permissions;
+    }
+
+    /**
+     * @return array{
+     *     directory: string,
+     *     retention_days: int,
+     *     files: int,
+     *     bytes: int,
+     *     total_size: string,
+     *     errors: list<array<string, mixed>>
+     * }
+     */
+    private function logs(): array
+    {
+        $logger = $this->logger ?? new Logger($this->basePath);
+        $directory = $logger->directory();
+        $stats = $this->directoryStats($directory);
+        $errors = [];
+
+        foreach ($logger->recentErrors(20) as $entry) {
+            if ($entry['file'] !== '') {
+                $entry['file'] = $this->displayPath($entry['file']);
+            }
+
+            if ($entry['trace'] !== '') {
+                $entry['trace'] = str_replace(
+                    [$this->basePath . '/', $this->basePath . '\\'],
+                    '',
+                    $entry['trace'],
+                );
+            }
+
+            $errors[] = $entry;
+        }
+
+        return [
+            'directory' => $this->displayPath($directory),
+            'retention_days' => $logger->retentionDays(),
+            'files' => $stats['files'],
+            'bytes' => $stats['bytes'],
+            'total_size' => $this->formatBytes($stats['bytes']),
+            'errors' => $errors,
+        ];
     }
 
     /**

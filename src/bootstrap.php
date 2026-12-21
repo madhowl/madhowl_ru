@@ -197,6 +197,8 @@ $container->add(SystemStatusService::class)
         $basePath,
         SystemStatusRepository::class,
         TaskStatusService::class,
+        null,
+        Logger::class,
     ]);
 
 $container->add(UserService::class)

@@ -241,6 +241,48 @@
     </div>
 </div>
 
+<div class="panel-card mb-4" id="logs">
+    <div class="panel-header">
+        <span>Журнал ошибок</span>
+        <span class="panel-header-meta">{{ system.logs.files }} файлов · {{ system.logs.total_size }} · хранение {{ system.logs.retention_days }} дн.</span>
+    </div>
+    <div class="panel-body">
+        <p class="small text-muted-custom mb-3">
+            Каталог <code>{{ system.logs.directory }}</code>. Показываются последние {{ system.logs.errors|length }} ошибок
+            из файлов <code>app-YYYY-MM-DD.log</code>; пароли и токены маскируются.
+        </p>
+        {% if system.logs.errors is empty %}
+            <p class="small text-muted-custom mb-0">Ошибок в журнале нет.</p>
+        {% else %}
+            <div class="d-flex flex-column gap-3">
+                {% for error in system.logs.errors %}
+                    <article class="border rounded p-3">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                            <span class="badge-custom danger">{{ error.level_label }}</span>
+                            <time datetime="{{ error.timestamp }}" class="small text-muted-custom">{{ error.timestamp_formatted }}</time>
+                        </div>
+                        <div class="fw-bold text-break">{{ error.message }}</div>
+                        {% if error.exception is not empty or error.file is not empty %}
+                            <div class="small text-muted-custom text-break mt-1">
+                                {% if error.exception is not empty %}<code>{{ error.exception }}</code>{% endif %}
+                                {% if error.file is not empty %}
+                                    {{ error.file }}{% if error.line is not null %}:{{ error.line }}{% endif %}
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                        {% if error.trace is not empty %}
+                            <details class="small mt-2">
+                                <summary>Стек вызовов</summary>
+                                <pre class="mb-0 mt-2 text-break" style="white-space: pre-wrap;">{{ error.trace }}</pre>
+                            </details>
+                        {% endif %}
+                    </article>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+</div>
+
 <div class="row g-4">
     <div class="col-lg-7">
         <div class="panel-card h-100">
