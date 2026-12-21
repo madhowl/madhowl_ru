@@ -1,0 +1,315 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — Система{% endblock %}
+{% block description %}Состояние окружения, базы данных, медиатеки и обслуживания сайта.{% endblock %}
+
+{% block content %}
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <span>PHP и окружение</span>
+                <span class="panel-header-meta">PHP {{ system.php.version }}</span>
+            </div>
+            <div class="panel-body">
+                <dl class="system-meta mb-3">
+                    <div>
+                        <dt>Версия PHP</dt>
+                        <dd>{{ system.php.version }}</dd>
+                    </div>
+                    <div>
+                        <dt>Интерфейс</dt>
+                        <dd>{{ system.php.sapi }}</dd>
+                    </div>
+                    <div>
+                        <dt>Лимит памяти</dt>
+                        <dd>{{ system.php.memory_limit }}</dd>
+                    </div>
+                </dl>
+
+                <h2 class="h6 fw-bold mb-2">Расширения</h2>
+                {% if system.php.missing_required > 0 %}
+                    <p class="text-danger fw-bold small mb-2">Не загружено обязательных расширений: {{ system.php.missing_required }}.</p>
+                {% endif %}
+                <ul class="system-extension-list">
+                    {% for extension in system.php.extensions %}
+                        <li>
+                            <span class="badge-custom {{ extension.loaded ? 'success' : (extension.required ? 'danger' : 'secondary') }}"
+                                  title="{{ extension.hint }}">
+                                <i class="bi {{ extension.loaded ? 'bi-check-lg' : 'bi-x-lg' }}" aria-hidden="true"></i>
+                                {{ extension.name }}
+                            </span>
+                            <span class="small text-muted-custom">{{ extension.loaded ? 'загружено' : (extension.required ? 'не загружено' : 'необязательно') }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5 d-flex flex-column gap-4">
+        <div class="panel-card">
+            <div class="panel-header">
+                <span>База данных</span>
+                <span class="panel-header-meta">{{ system.database.driver_label }}</span>
+            </div>
+            <div class="panel-body">
+                <dl class="system-meta mb-0">
+                    <div>
+                        <dt>Драйвер</dt>
+                        <dd>{{ system.database.driver_label }}</dd>
+                    </div>
+                    <div>
+                        <dt>База / файл</dt>
+                        <dd><code>{{ system.database.name }}</code></dd>
+                    </div>
+                    <div>
+                        <dt>Размер</dt>
+                        <dd>{{ system.database.size }}</dd>
+                    </div>
+                </dl>
+            </div>
+        </div>
+
+        <div class="panel-card">
+            <div class="panel-header">
+                <span>Свободное место</span>
+                <span class="panel-header-meta">{{ system.disk.used_percent is not null ? system.disk.used_percent ~ '% занято' : 'н/д' }}</span>
+            </div>
+            <div class="panel-body">
+                {% if system.disk.available %}
+                    <div class="system-progress mb-2" role="progressbar"
+                         aria-label="Занятое место на диске"
+                         aria-valuenow="{{ system.disk.used_percent }}"
+                         aria-valuemin="0" aria-valuemax="100">
+                        <span style="width: {{ system.disk.used_percent }}%"></span>
+                    </div>
+                {% endif %}
+                <dl class="system-meta mb-0">
+                    <div>
+                        <dt>Свободно</dt>
+                        <dd>{{ system.disk.free }}</dd>
+                    </div>
+                    <div>
+                        <dt>Всего</dt>
+                        <dd>{{ system.disk.total }}</dd>
+                    </div>
+                </dl>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-5">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <span>Медиатека</span>
+                <span class="panel-header-meta">{{ system.media.total_size }}</span>
+            </div>
+            <div class="panel-body">
+                <p class="small text-muted-custom mb-3">
+                    Файлов: <strong>{{ system.media.total_files }}</strong>, общий объём: <strong>{{ system.media.total_size }}</strong>.
+                </p>
+                <div class="table-responsive">
+                    <table class="table-custom">
+                        <thead>
+                        <tr>
+                            <th scope="col">Раздел</th>
+                            <th scope="col">Файлов</th>
+                            <th scope="col">Размер</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        {% for item in system.media.items %}
+                            <tr>
+                                <td>
+                                    <div class="fw-bold">{{ item.label }}</div>
+                                    <code class="small">{{ item.path }}</code>
+                                </td>
+                                <td>{{ item.files }}</td>
+                                <td>{{ item.size }}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <span>Резервные копии</span>
+                <span class="panel-header-meta">{{ system.backups.files }} шт. · {{ system.backups.total_size }}</span>
+            </div>
+            <div class="panel-body">
+                <dl class="system-meta mb-3">
+                    <div>
+                        <dt>Каталог</dt>
+                        <dd><code>{{ system.backups.directory }}</code></dd>
+                    </div>
+                    <div>
+                        <dt>Последний архив</dt>
+                        <dd>
+                            {% if system.backups.latest is not null %}
+                                {{ system.backups.latest.name }} · {{ system.backups.latest.size }} · {{ system.backups.latest.modified_at }}
+                            {% else %}
+                                Архивов пока нет
+                            {% endif %}
+                        </dd>
+                    </div>
+                </dl>
+
+                {% if system.backups.items is not empty %}
+                    <div class="table-responsive mb-3">
+                        <table class="table-custom">
+                            <thead>
+                            <tr>
+                                <th scope="col">Архив</th>
+                                <th scope="col">Размер</th>
+                                <th scope="col">Изменён</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            {% for item in system.backups.items %}
+                                <tr>
+                                    <td>{{ item.name }}</td>
+                                    <td>{{ item.size }}</td>
+                                    <td>{{ item.modified_at }}</td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% if system.backups.more > 0 %}
+                        <p class="small text-muted-custom mb-3">Ещё архивов: {{ system.backups.more }}.</p>
+                    {% endif %}
+                {% endif %}
+
+                <div class="alert alert-secondary small mb-0" role="note">
+                    Резервные копии создаются только из командной строки и cron
+                    (<code>php bin/backup.php --quiet</code>). Запуск резервного копирования из веб-интерфейса
+                    отключён.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="panel-card mb-4">
+    <div class="panel-header">
+        <span>Cron-задачи</span>
+        <span class="panel-header-meta">Статусы по файлам-маркерам</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table-custom">
+            <thead>
+            <tr>
+                <th scope="col">Задача</th>
+                <th scope="col">Статус</th>
+                <th scope="col">Последний запуск</th>
+                <th scope="col">Команда</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for task in system.tasks %}
+                <tr>
+                    <td>
+                        <div class="fw-bold">{{ task.label }}</div>
+                        <div class="small text-muted-custom">{{ task.description }}</div>
+                    </td>
+                    <td>
+                        <span class="badge-custom {{ task.status_class }}">{{ task.status_label }}</span>
+                        {% if task.message is not empty %}
+                            <div class="small text-muted-custom mt-1">{{ task.message }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if task.status == 'never' %}
+                            <span class="text-muted-custom">Запусков не было</span>
+                        {% else %}
+                            <time datetime="{{ task.finished_at }}">{{ task.finished_at_formatted }}</time>
+                        {% endif %}
+                    </td>
+                    <td><code>{{ task.command }}</code></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <span>Права на запись</span>
+                <span class="panel-header-meta">{{ system.permission_problems }} проблем</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table-custom">
+                    <thead>
+                    <tr>
+                        <th scope="col">Каталог / файл</th>
+                        <th scope="col">Путь</th>
+                        <th scope="col">Статус</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for permission in system.permissions %}
+                        <tr>
+                            <td>{{ permission.label }}</td>
+                            <td><code>{{ permission.path }}</code></td>
+                            <td>
+                                <span class="badge-custom {{ permission.ok ? 'success' : (permission.exists ? 'danger' : 'warning') }}">
+                                    {{ permission.status_label }}
+                                </span>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <span>Кэш Twig</span>
+                <span class="panel-header-meta">{{ system.twig_cache.files }} файлов · {{ system.twig_cache.size }}</span>
+            </div>
+            <div class="panel-body">
+                <dl class="system-meta mb-3">
+                    <div>
+                        <dt>Каталог</dt>
+                        <dd><code>{{ system.twig_cache.path }}</code></dd>
+                    </div>
+                    <div>
+                        <dt>Состояние</dt>
+                        <dd>
+                            {% if system.twig_cache.writable %}
+                                <span class="badge-custom success">Доступен для записи</span>
+                            {% elseif system.twig_cache.exists %}
+                                <span class="badge-custom danger">Нет прав на запись</span>
+                            {% else %}
+                                <span class="badge-custom warning">Каталог не найден</span>
+                            {% endif %}
+                        </dd>
+                    </div>
+                </dl>
+
+                <form action="/admin/system/clear-cache" method="post" class="m-0">
+                    <input type="hidden" name="_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn-custom" data-confirm="Очистить весь кэш Twig? Шаблоны будут скомпилированы заново.">
+                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Очистить кэш Twig
+                    </button>
+                    <div class="form-text mt-2">Удаляются только скомпилированные шаблоны из <code>storage/cache/twig</code>.</div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -7,17 +7,29 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-use App\Services\MediaThumbnailService;
-use App\Services\MediaTrashService;
+use App\Services\MediaTrashCleanupTask;
+use App\Services\TaskStatusService;
+use Illuminate\Support\Carbon;
 
 require __DIR__ . '/../vendor/autoload.php';
 
 $basePath = dirname(__DIR__);
 $options = getopt('', ['dry-run']);
 $dryRun = isset($options['dry-run']);
+$taskStatus = new TaskStatusService(
+    $basePath,
+    envValue('TASK_STATUS_DIR', 'storage/cache/task-status'),
+);
+$task = new MediaTrashCleanupTask($basePath, $taskStatus);
+$startedAt = Carbon::now();
 
-$service = new MediaTrashService($basePath, new MediaThumbnailService($basePath));
-$expired = $service->purgeExpired($dryRun);
+try {
+    $expired = $task->run($dryRun, $startedAt);
+} catch (Throwable $exception) {
+    fwrite(STDERR, 'Ошибка очистки корзины медиатеки: ' . $exception->getMessage() . "\n");
+    exit(1);
+}
+
 $count = count($expired);
 
 if ($count === 0) {
@@ -32,3 +44,18 @@ if ($dryRun) {
 }
 
 echo "Удалено из корзины: {$count}.\n";
+
+function envValue(string $key, string $default): string
+{
+    $value = getenv($key);
+
+    if ($value !== false && $value !== '') {
+        return $value;
+    }
+
+    if (array_key_exists($key, $_ENV) && is_string($_ENV[$key]) && $_ENV[$key] !== '') {
+        return $_ENV[$key];
+    }
+
+    return $default;
+}

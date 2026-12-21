@@ -362,7 +362,11 @@ composer test
   отчёт `--dry-run`, применение `--apply` без изменения `updated_at`, сохранение безопасного контента;
 - `BackupServiceTest` — SQLite-снимок, состав ZIP и manifest, `--db-only`, ротация архивов и валидация `--keep`;
 - `BackupCommandTest` — запуск `bin/backup.php` через `proc_open`: создание архива, `--quiet`, `BACKUP_DIR`,
-  `--keep`, `--help` и ошибки опций;
+  `--keep`, `--help`, ошибки опций и маркеры cron;
+- `TaskStatusServiceTest` — маркеры статусов cron без секретов, повреждённые/отсутствующие файлы;
+- `MediaTrashCleanupTaskTest` — `--dry-run`, удаление просроченной корзины и маркеры задачи;
+- `SystemStatusServiceTest` — PHP/расширения, БД, диск, медиатека, бэкапы, права, cron и очистка кэша Twig;
+- `AdminSystemHttpTest` — `/admin/system`, пункт меню, CSRF-защита очистки кэша, flash и отсутствие веб-запуска бэкапа;
 - `MySqlDumpServiceTest` — форматирование SQL-литералов и идентификаторов для MySQL;
 - `AuthServiceTest` — вход, выход, блокировка после 5 ошибок;
 - `UserServiceTest` — создание автора с нормализацией email и хешированием пароля, подсчёт материалов с корзиной,

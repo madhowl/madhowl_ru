@@ -38,6 +38,9 @@ graph TD
     C --> BR[BookRepository]
     C --> BCR[BookChapterRepository]
     C --> SRCH[SearchRepository]
+    C --> SYS[SystemStatusService]
+    SYS --> SYSR[SystemStatusRepository]
+    SYS --> TSS[TaskStatusService]
     C --> CR[CategoryRepository]
     C --> PR[PageRepository]
     C --> TR[TagRepository]
@@ -149,6 +152,8 @@ graph TD
 | `GET` | `/dashboard`                      | `HomeController::dashboardRedirect`   | 301-редирект на `/admin`                                       |
 | `GET` | `/admin`                          | `Admin\DashboardController::index`    | Дашборд                                                        |
 | `GET` | `/admin/search?q=`                | `Admin\GlobalSearchController::index` | Глобальный поиск по материалам админки, включая корзину         |
+| `GET` | `/admin/system`                   | `Admin\SystemController::index`        | Системный статус: PHP, БД, файлы, права, cron-маркеры, кэш Twig |
+| `POST`| `/admin/system/clear-cache`       | `Admin\SystemController::clearTwigCache` | Очистка `storage/cache/twig` с проверкой CSRF                  |
 | `GET` | `/admin/articles`                 | `Admin\ArticleController::index`      | Список статей с поиском и фильтрами                            |
 | `GET` | `/admin/articles/create`          | `Admin\ArticleController::create`     | Форма новой статьи                                             |
 | `POST`| `/admin/articles`                 | `Admin\ArticleController::store`      | Создание статьи                                                |
@@ -312,6 +317,19 @@ $container->add(MediaReferenceService::class)
 - `add` — для stateless-сервисов, репозиториев и контроллеров.
 - Зависимости передаются явно через `addArgument()` или `addArguments()`.
 - Twig получает `cache` (`storage/cache/twig`), `debug`, `strict_variables` и `auto_reload` от `APP_DEBUG`.
+
+## Системный статус и cron-маркеры
+
+- `SystemStatusRepository` отдаёт драйвер, имя/размер БД (SQLite — файл и WAL; MySQL — `information_schema.tables`)
+  без сырого SQL в сервисах и контроллерах.
+- `SystemStatusService` собирает сведения о PHP, расширениях, БД, диске, медиатеке, резервных копиях, правах на
+  запись, кэше Twig и статусах cron; очищает только содержимое `storage/cache/twig`.
+- `TaskStatusService` атомарно пишет JSON-маркеры в `storage/cache/task-status/{task}.json` (статус, время
+  старта/финиша, краткое сообщение). Каталог можно переопределить через `TASK_STATUS_DIR`.
+- `MediaTrashCleanupTask` инкапсулирует очистку корзины медиатеки и запись маркера для
+  `bin/cleanup-media-trash.php`; `bin/backup.php` пишет маркер после успешного создания архива или ошибки.
+- `Admin\SystemController` рендерит `templates/pages/admin/system.html.twig`; POST-очистка кэша защищена
+  `CsrfMiddleware`.
 
 ## Каталог `src/Core`
 

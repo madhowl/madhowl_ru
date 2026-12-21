@@ -9,7 +9,9 @@ if (PHP_SAPI !== 'cli') {
 
 use App\Core\Database;
 use App\Services\BackupService;
+use App\Services\TaskStatusService;
 use Dotenv\Dotenv;
+use Illuminate\Support\Carbon;
 
 require __DIR__ . '/../vendor/autoload.php';
 
@@ -87,15 +89,33 @@ if (preg_match('/^[1-9]\d*$/', $keepRaw) !== 1) {
 }
 
 $keep = (int) $keepRaw;
+$taskStatus = new TaskStatusService($basePath, envValue('TASK_STATUS_DIR', 'storage/cache/task-status'));
+$startedAt = Carbon::now();
 
 try {
     $capsule = Database::boot($basePath);
     $service = new BackupService($basePath, $capsule->getConnection());
     $result = $service->create($outputDir, $keep, $includeFiles);
 } catch (Throwable $exception) {
+    $taskStatus->failure(
+        TaskStatusService::TASK_BACKUP,
+        'Ошибка резервного копирования: ' . $exception->getMessage(),
+        $startedAt,
+    );
     fwrite(STDERR, 'Ошибка резервного копирования: ' . $exception->getMessage() . "\n");
     exit(1);
 }
+
+$taskStatus->success(
+    TaskStatusService::TASK_BACKUP,
+    sprintf(
+        'Архив создан: таблиц %d, строк %d, файлов %d.',
+        $result['tables'],
+        $result['rows'],
+        $result['files'],
+    ),
+    $startedAt,
+);
 
 if (!$quiet) {
     echo "Бэкап создан: {$result['path']}\n";
