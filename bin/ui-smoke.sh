@@ -11,7 +11,7 @@ fi
 
 port="${UI_PORT:-8766}"
 base_url="http://127.0.0.1:${port}"
-tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/mvc-ui-smoke.XXXXXX")"
+tmp_dir="$(mktemp -d /tmp/mvc-ui-smoke.XXXXXX)"
 db_path="${tmp_dir}/smoke.sqlite"
 server_log="${tmp_dir}/server.log"
 server_pid=""
