@@ -29,7 +29,7 @@ final class SqliteSchemaTest extends TestCase
 
             $schema = $capsule->getConnection()->getSchemaBuilder();
 
-            foreach (['users', 'categories', 'articles', 'tags', 'article_category', 'article_tag', 'pages', 'settings', 'books', 'book_chapters', 'content_views'] as $table) {
+            foreach (['users', 'categories', 'articles', 'tags', 'article_category', 'article_tag', 'pages', 'settings', 'books', 'book_chapters', 'content_views', 'redirects', 'not_found_logs'] as $table) {
                 self::assertTrue($schema->hasTable($table), "Таблица {$table} не создана.");
             }
 
