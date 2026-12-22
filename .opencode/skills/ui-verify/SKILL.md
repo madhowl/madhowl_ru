@@ -24,6 +24,8 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/opencode/ui-smoke.sqlite \
 
 - Готовый автоматический смоук: `composer ui:smoke` (временная SQLite, компактный JSON; требует один раз
   `npm install` и `npx playwright install chromium`).
+- Для ручного исследования: `composer dev` поднимает чистую временную SQLite-БД с сидом и админом, не
+  затрагивая `.env`.
 - Не запрашивать полный accessibility snapshot и скриншоты на каждом шаге.
 - Использовать `browser_evaluate` и возвращать короткий JSON: `{ok, url, counts, classes, colors}`.
 - Скриншот — только при визуальном дефекте.
