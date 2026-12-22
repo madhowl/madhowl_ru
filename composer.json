@@ -43,6 +43,7 @@
   "scripts": {
     "lint": "find src public bin install config tests -name '*.php' -exec php -l {} \\;",
     "twig:lint": "php bin/lint-twig.php",
+    "frontend:check": "bash bin/check-frontend.sh",
     "cs": "vendor/bin/php-cs-fixer fix",
     "cs:check": "vendor/bin/php-cs-fixer fix --dry-run --diff",
     "test": "vendor/bin/phpunit",
@@ -54,6 +55,7 @@
     "check": [
       "@lint",
       "@twig:lint",
+      "@frontend:check",
       "@cs:check",
       "@test",
       "@stan"

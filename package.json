@@ -1,11 +1,12 @@
 {
   "name": "mvc-2026-tools",
   "private": true,
-  "description": "Browser smoke checks for mvc-2026",
+  "description": "Frontend linting and browser smoke checks for mvc-2026",
   "scripts": {
     "ui:smoke": "node tools/ui-smoke.mjs"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
     "playwright": "^1.66.1"
   }
 }
