@@ -19,7 +19,9 @@ final class Schema
         'categories',
         'content_revisions',
         'content_views',
+        'not_found_logs',
         'pages',
+        'redirects',
         'settings',
         'tags',
         'users',
@@ -259,6 +261,32 @@ final class Schema
                     'content_views_target_date_unique',
                 );
                 $table->index('viewed_on', 'content_views_viewed_on_index');
+            });
+        }
+
+        if (!$schema->hasTable('redirects')) {
+            $schema->create('redirects', static function (Blueprint $table): void {
+                $table->id();
+                $table->string('source_path')->unique();
+                $table->string('target_url', 1024);
+                $table->unsignedSmallInteger('status_code')->default(301);
+                $table->boolean('is_active')->default(true);
+                $table->unsignedBigInteger('hits')->default(0);
+                $table->timestamps();
+
+                $table->index('is_active', 'idx_redirects_is_active');
+            });
+        }
+
+        if (!$schema->hasTable('not_found_logs')) {
+            $schema->create('not_found_logs', static function (Blueprint $table): void {
+                $table->id();
+                $table->string('path')->unique();
+                $table->unsignedBigInteger('hits')->default(1);
+                $table->dateTime('last_seen_at');
+                $table->timestamps();
+
+                $table->index('last_seen_at', 'idx_not_found_logs_last_seen');
             });
         }
     }
