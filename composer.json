@@ -41,6 +41,7 @@
     "ext-exif": "Поворот JPEG-превью по EXIF; без расширения фото с телефона могут быть повёрнуты"
   },
   "scripts": {
+    "dev": "bash bin/dev-server.sh",
     "lint": "find src public bin install config tests -name '*.php' -exec php -l {} \\;",
     "twig:lint": "php bin/lint-twig.php",
     "frontend:check": "bash bin/check-frontend.sh",
