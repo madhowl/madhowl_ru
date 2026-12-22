@@ -138,6 +138,12 @@ final class AdminBookHttpTest extends TestCase
         self::assertStringContainsString('name="date_from"', $body);
         self::assertStringContainsString('name="per_page"', $body);
         self::assertStringContainsString('name="sort"', $body);
+        self::assertStringContainsString('<option value="10"', $body);
+        self::assertStringContainsString('<option value="20"', $body);
+        self::assertStringContainsString('<option value="50"', $body);
+        self::assertStringContainsString('aria-label="Выбрать все книги"', $body);
+        self::assertStringContainsString('aria-label="Выбрать книгу «', $body);
+        self::assertStringContainsString('role="status" aria-live="polite" aria-atomic="true"', $body);
 
         for ($i = 1; $i <= 10; $i++) {
             $book = $this->makeBook('scheduled-page-' . $i, 'Запланированная книга ' . $i, BookStatus::Published);

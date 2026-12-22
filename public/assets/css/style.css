@@ -88,9 +88,9 @@
     --border-soft: #4A5670;
     --shadow: #1E1F29;
     --brand: #F1FA8C;
-    --action: #FF79C6;
+    --action: #FF9AD5;
     --link: #8BE9FD;
-    --link-hover: #FF79C6;
+    --link-hover: #FF9AD5;
     --focus: #8BE9FD;
 
     --on-solid: #282A36;
@@ -100,7 +100,7 @@
     --success-fill: #50FA7B;
     --success-text: #50FA7B;
     --warning: #FFB86C;
-    --danger: #FF5555;
+    --danger: #FFA0A0;
 
     --cat-php: #F1FA8C;
     --cat-python: #8BE9FD;
@@ -161,7 +161,15 @@ a:hover {
 .btn-to-top:focus-visible,
 .btn-details:focus-visible,
 .btn-outline-custom:focus-visible,
+.btn-custom:focus-visible,
+.btn-search:focus-visible,
 .btn-subscribe:focus-visible,
+.form-control-custom:focus-visible,
+.input-custom:focus-visible,
+.form-check-input:focus-visible,
+.bulk-check:focus-visible,
+select:focus-visible,
+summary:focus-visible,
 .nav-link:focus-visible,
 .dropdown-item:focus-visible,
 .nav-login:focus-visible,
@@ -169,13 +177,35 @@ a:hover {
 .admin-brand:focus-visible,
 .admin-logout:focus-visible,
 .admin-sidebar-close:focus-visible,
+.admin-sidebar-toggle:focus-visible,
 .filter-btn:focus-visible,
 .sort-btn:focus-visible,
 .pagination-btn:focus-visible,
 .link-btn:focus-visible,
-.btn-danger-custom:focus-visible {
+.btn-danger-custom:focus-visible,
+.media-tab:focus-visible,
+.media-view-btn:focus-visible,
+.media-icon-btn:focus-visible,
+.media-card:focus-visible,
+.media-folder-main:focus-visible,
+.media-crumb:focus-visible,
+.media-select:focus-visible,
+.media-filter input:focus-visible,
+.media-bulk-btn:focus-visible,
+.media-trash-action:focus-visible,
+.media-load-more:focus-visible {
     outline: 3px solid var(--focus);
     outline-offset: 4px;
+}
+
+.admin-sidebar a:focus-visible,
+.admin-sidebar button:focus-visible,
+.admin-sidebar summary:focus-visible,
+.admin-sidebar input:focus-visible,
+.admin-sidebar select:focus-visible,
+.admin-sidebar textarea:focus-visible {
+    outline: 3px solid var(--admin-sidebar-active);
+    outline-offset: 2px;
 }
 
 /* ===== НАВИГАЦИЯ ===== */
@@ -1874,7 +1904,7 @@ a.category-badge:hover {
 }
 
 .admin-user-profile:focus-visible {
-    outline: 2px solid var(--admin-sidebar-accent);
+    outline: 3px solid var(--admin-sidebar-active);
     outline-offset: 2px;
 }
 
@@ -3134,7 +3164,7 @@ select.form-control-custom[size] {
 }
 
 .media-status.is-error {
-    background-color: rgba(255, 85, 85, 0.12);
+    background-color: var(--bg-surface-2);
     border-color: var(--danger);
     color: var(--danger);
 }
