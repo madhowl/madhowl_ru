@@ -113,8 +113,14 @@ php -S localhost:8000 -t public public/router.php
 | Стиль кода                   | `composer cs` или `vendor/bin/php-cs-fixer fix`                           |
 | Проверка стиля без изменений | `composer cs:check` или `vendor/bin/php-cs-fixer fix --dry-run --diff`    |
 | Тесты                        | `composer test` или `vendor/bin/phpunit`                                  |
+| Один тест                    | `composer test:one -- tests/AdminDashboardHttpTest.php`                    |
+| Синтаксис Twig               | `composer twig:lint`                                                      |
 | Статический анализ           | `composer stan` или `vendor/bin/phpstan analyse`                          |
 | Все проверки                 | `composer check`                                                          |
+| Все проверки кратко          | `composer check:quiet`                                                    |
+| Быстрая проверка изменённых PHP | `composer check:fast` или `bash bin/check-fast.sh <files...>`          |
+| Включить git hooks           | `bash bin/install-git-hooks.sh`                                           |
+| Playwright UX-смоук          | `composer ui:smoke` (после `npm install` и `npx playwright install chromium`) |
 | Инициализация SQLite         | `php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --fresh` |
 | Демо-данные                  | `php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --seed=sql/seed_blog_data_deepseek.sql` |
 | Первый администратор         | `php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'` |
@@ -125,6 +131,38 @@ php -S localhost:8000 -t public public/router.php
 | Очистка корзины медиатеки    | `php bin/cleanup-media-trash.php --dry-run` / без флага — удалить просроченные |
 | Резервная копия               | `php bin/backup.php --output=storage/backups --keep=7`                    |
 | Пересборка автозагрузки      | `composer dump-autoload`                                                  |
+
+## Инструменты и ускорение разработки
+
+- **Pre-commit hook**: `bash bin/install-git-hooks.sh` задаёт `core.hooksPath=.githooks`. Перед коммитом
+  `.githooks/pre-commit` запускает `bin/check-fast.sh` только для staged PHP-файлов: `php -l`,
+  `php-cs-fixer --path-mode=intersection` и PHPStan по изменённым файлам `src/`. Полный `composer check`
+  всё равно выполняется перед merge.
+- **Тихие проверки**: `composer check:quiet` запускает полный набор (`php -l`, Twig lint, CS Fixer, PHPUnit,
+  PHPStan), сохраняет вывод в временный лог и печатает одну итоговую строку. При ошибке показывает хвост лога
+  и путь к полному файлу.
+- **Один тест**: `composer test:one -- tests/AdminDashboardHttpTest.php`.
+- **Twig**: `composer twig:lint` разбирает все `templates/**/*.twig` через `Twig\Environment::tokenize()/parse()`
+  без поднятия HTTP-сервера. Можно указать каталог: `php bin/lint-twig.php path/to/templates`.
+- **Project-skills**: `.opencode/skills/{admin-feature,db-schema,media-library,ui-verify,release-check}/SKILL.md`
+  подхватываются OpenCode автоматически; агент загружает нужный skill через `skill` вместо чтения всей
+  документации. В локальном `opencode.json` (gitignored) для PHP можно включить `"lsp": true`
+  (PHP Intelephense встроен в OpenCode).
+- **Поиск**: `.ignore` исключает из `rg` тяжёлые SQL-сиды, `public/assets/vendors/`, кеши и lock-файлы;
+  `sql/create.sql` остаётся доступным для поиска.
+- **Playwright UX-смоук**: `composer ui:smoke` поднимает временную SQLite-БД в `/tmp`, PHP-сервер на порту
+  `8766` (`UI_PORT`), выполняет сценарий `tools/ui-smoke.mjs` (вход в админку, быстрые действия,
+  `focus-visible`, `per_page`/сортировка в URL и пагинации, клавиатурный bulk-выбор, `data-confirm`,
+  доступный flash, `window.adminConfirm` и порядок скриптов медиатеки) и печатает компактный JSON.
+  Требуется Node.js и однократная подготовка:
+  ```bash
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install
+  npx playwright install chromium
+  ```
+  Для существующего Chromium можно задать `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chrome-headless-shell`.
+- **MCP**: Context7 — точечные запросы по API; MySQL MCP — только схема/индексы/`EXPLAIN` и точечные выборки;
+  Playwright MCP — исследование UI с компактным `browser_evaluate`-JSON вместо полных snapshot. Временные
+  скрипты и БД — только в `/tmp`.
 
 ## Соглашения по коду
 
@@ -422,7 +460,9 @@ composer test
 - `ContentRevisionServiceTest` — снимки и отсутствие дублей для статей, книг, глав и страниц, восстановление с
   созданием новой версии, проверка существования обложки, подбор уникального slug и очистка истории;
 - `SqliteSchemaTest` — создание и повторное применение схемы SQLite, включая `books`, `book_chapters`,
-  `content_views`, `content_revisions`, `redirects` и `not_found_logs`.
+  `content_views`, `content_revisions`, `redirects` и `not_found_logs`;
+- `TwigLintCommandTest` — `bin/lint-twig.php`: валидные вложенные шаблоны, ошибка синтаксиса с файлом и
+  отсутствующий каталог.
 
 ## Статический анализ
 
@@ -436,10 +476,8 @@ PHPStan уровня 5 анализирует `src/`. Для Eloquent-модел
 ## Чек-лист перед коммитом/merge
 
 - [ ] `composer validate --no-check-publish`
-- [ ] `php -l` по изменённым файлам
-- [ ] `composer cs:check` — без замечаний
-- [ ] `composer test` — все тесты проходят
-- [ ] `composer stan` — без ошибок
+- [ ] `composer check` или `composer check:quiet` (включает `php -l`, Twig lint, CS Fixer, PHPUnit, PHPStan)
+- [ ] Для staged PHP достаточно `composer check:fast` (pre-commit hook)
 - [ ] Smoke на MySQL и SQLite (если затронуты БД/запросы)
 - [ ] Проверен рендер затронутых Twig-шаблонов
 - [ ] В `git status` нет `.env`, `vendor/`, `*.sqlite`, `.php-cs-fixer.cache`

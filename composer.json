@@ -42,12 +42,18 @@
   },
   "scripts": {
     "lint": "find src public bin install config tests -name '*.php' -exec php -l {} \\;",
+    "twig:lint": "php bin/lint-twig.php",
     "cs": "vendor/bin/php-cs-fixer fix",
     "cs:check": "vendor/bin/php-cs-fixer fix --dry-run --diff",
     "test": "vendor/bin/phpunit",
+    "test:one": "vendor/bin/phpunit",
     "stan": "vendor/bin/phpstan analyse",
+    "check:fast": "bash bin/check-fast.sh",
+    "check:quiet": "bash bin/check-quiet.sh",
+    "ui:smoke": "bash bin/ui-smoke.sh",
     "check": [
       "@lint",
+      "@twig:lint",
       "@cs:check",
       "@test",
       "@stan"
