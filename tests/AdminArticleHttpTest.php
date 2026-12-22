@@ -175,6 +175,13 @@ final class AdminArticleHttpTest extends TestCase
         self::assertStringContainsString('name="date_from"', $body);
         self::assertStringContainsString('name="date_to"', $body);
         self::assertStringContainsString('name="per_page"', $body);
+        self::assertStringContainsString('value="10" selected', $body);
+        self::assertStringContainsString('<option value="10"', $body);
+        self::assertStringContainsString('<option value="20"', $body);
+        self::assertStringContainsString('<option value="50"', $body);
+        self::assertStringContainsString('aria-label="Выбрать все статьи"', $body);
+        self::assertStringContainsString('aria-label="Выбрать статью «', $body);
+        self::assertStringContainsString('role="status" aria-live="polite" aria-atomic="true"', $body);
         self::assertStringContainsString('value="title" selected', $body);
         self::assertStringContainsString('value="asc" selected', $body);
 

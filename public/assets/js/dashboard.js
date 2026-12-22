@@ -515,7 +515,7 @@
             }
             if (deleteModal) {
                 deleteModal.show();
-            } else if (window.confirm('Удалить статью «' + title + '»?')) {
+            } else if (window.adminConfirm('Удалить статью «' + title + '»?')) {
                 pendingRow.remove();
                 pendingRow = null;
                 refreshRows();

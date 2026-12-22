@@ -77,7 +77,7 @@
         <form id="booksBulkForm" action="/admin/books/bulk" method="post" class="bulk-bar" data-bulk-form>
             <input type="hidden" name="_token" value="{{ csrf_token }}">
             <input type="hidden" name="redirect" value="{{ current_url }}">
-            <span class="bulk-count" aria-live="polite">Выбрано: <span data-bulk-count>0</span></span>
+            <span class="bulk-count" role="status" aria-live="polite" aria-atomic="true">Выбрано: <span data-bulk-count>0</span></span>
             {% if trashed %}
                 <button type="submit" name="action" value="restore" class="btn-outline-custom bulk-btn"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Восстановить</button>
                 <button type="submit" name="action" value="force_delete" class="btn-outline-custom bulk-btn is-danger" data-confirm="Удалить выбранные книги окончательно? Главы и статистика будут удалены."><i class="bi bi-x-octagon" aria-hidden="true"></i> Удалить окончательно</button>

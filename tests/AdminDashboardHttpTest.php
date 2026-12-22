@@ -245,6 +245,53 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertStringContainsString('/admin/books/' . $scheduledBook->id . '/edit', $body);
         self::assertStringContainsString('/admin/articles?status=scheduled', $body);
         self::assertStringContainsString('/admin/books?status=scheduled', $body);
+        self::assertStringContainsString('Быстрые действия', $body);
+        self::assertStringContainsString('aria-label="Быстрые действия"', $body);
+        self::assertStringContainsString('href="/admin/articles/create"', $body);
+        self::assertStringContainsString('href="/admin/books/create"', $body);
+        self::assertStringContainsString('href="/admin/pages/create"', $body);
+        self::assertStringContainsString('Новая статья', $body);
+        self::assertStringContainsString('Новая книга', $body);
+        self::assertStringContainsString('Новая страница', $body);
+    }
+
+    public function testDashboardRendersAccessibleFlashAndSharedScripts(): void
+    {
+        $flash = new Flash($this->session);
+        $flash->add('error', 'Опасное действие не выполнено.');
+        $flash->add('success', 'Материал сохранён.');
+
+        $controller = new DashboardController(
+            new AuthService($this->session, $this->users, new LoginThrottle($this->throttleDir)),
+            $flash,
+            $this->frontView(),
+            new ArticleRepository(),
+            new BookRepository(),
+            new CategoryRepository(),
+            new TagRepository(),
+            new ViewService(new ViewRepository()),
+        );
+
+        $response = $controller->index();
+        $body = (string) $response->getBody();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('aria-live="polite" aria-atomic="true"', $body);
+        self::assertStringContainsString('class="alert alert-danger alert-dismissible fade show" role="alert"', $body);
+        self::assertStringNotContainsString('alert-error', $body);
+        self::assertStringContainsString('Опасное действие не выполнено.', $body);
+        self::assertStringContainsString('class="alert alert-success alert-dismissible fade show" role="status"', $body);
+        self::assertStringContainsString('Материал сохранён.', $body);
+
+        $confirmPos = strpos($body, '/assets/js/confirm-actions.js');
+        $bulkPos = strpos($body, '/assets/js/admin-bulk.js');
+        $dashboardPos = strpos($body, '/assets/js/dashboard.js');
+
+        self::assertNotFalse($confirmPos);
+        self::assertNotFalse($bulkPos);
+        self::assertNotFalse($dashboardPos);
+        self::assertLessThan($dashboardPos, $confirmPos);
+        self::assertLessThan($dashboardPos, $bulkPos);
     }
 
     private function frontView(): FrontView

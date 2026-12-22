@@ -4,6 +4,26 @@
 {% block description %}Панель управления {{ site.name }}.{% endblock %}
 
 {% block content %}
+<div class="panel-card mb-4">
+    <div class="panel-header">
+        <span>Быстрые действия</span>
+        <span class="panel-header-meta">Создать материал</span>
+    </div>
+    <div class="panel-body">
+        <nav class="quick-actions" aria-label="Быстрые действия">
+            <a href="/admin/articles/create" class="btn-custom quick-action-link">
+                <i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Новая статья
+            </a>
+            <a href="/admin/books/create" class="btn-custom quick-action-link">
+                <i class="bi bi-book" aria-hidden="true"></i> Новая книга
+            </a>
+            <a href="/admin/pages/create" class="btn-custom quick-action-link">
+                <i class="bi bi-file-earmark-text" aria-hidden="true"></i> Новая страница
+            </a>
+        </nav>
+    </div>
+</div>
+
 <div class="row g-4 mb-4">
     {% for stat in stats %}
         <div class="col-sm-6 col-xl-3">

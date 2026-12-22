@@ -741,7 +741,7 @@
             return;
         }
 
-        if (!window.confirm('Переместить выбранные файлы (' + paths.length + ') в корзину? Используемые файлы будут пропущены.')) {
+        if (!window.adminConfirm('Переместить выбранные файлы (' + paths.length + ') в корзину? Используемые файлы будут пропущены.')) {
             return;
         }
 
@@ -1129,7 +1129,7 @@
     }
 
     function deleteTrashItem(item) {
-        if (!window.confirm('Удалить файл «' + item.name + '» навсегда? Восстановить его будет нельзя.')) {
+        if (!window.adminConfirm('Удалить файл «' + item.name + '» навсегда? Восстановить его будет нельзя.')) {
             return;
         }
 
@@ -1151,7 +1151,7 @@
             return;
         }
 
-        if (!window.confirm('Очистить корзину? Все файлы будут удалены навсегда.')) {
+        if (!window.adminConfirm('Очистить корзину? Все файлы будут удалены навсегда.')) {
             return;
         }
 
@@ -1289,7 +1289,7 @@
     }
 
     function removeFile(item) {
-        if (!window.confirm('Переместить файл «' + item.name + '» в корзину?')) {
+        if (!window.adminConfirm('Переместить файл «' + item.name + '» в корзину?')) {
             return;
         }
 
@@ -1400,7 +1400,7 @@
     }
 
     function removeFolder(folder) {
-        if (!window.confirm('Удалить папку «' + folder.name + '»? Удалить можно только пустую папку.')) {
+        if (!window.adminConfirm('Удалить папку «' + folder.name + '»? Удалить можно только пустую папку.')) {
             return;
         }
 
