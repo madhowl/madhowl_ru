@@ -245,6 +245,14 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertStringContainsString('/admin/books/' . $scheduledBook->id . '/edit', $body);
         self::assertStringContainsString('/admin/articles?status=scheduled', $body);
         self::assertStringContainsString('/admin/books?status=scheduled', $body);
+        self::assertStringContainsString('Быстрые действия', $body);
+        self::assertStringContainsString('aria-label="Быстрые действия"', $body);
+        self::assertStringContainsString('href="/admin/articles/create"', $body);
+        self::assertStringContainsString('href="/admin/books/create"', $body);
+        self::assertStringContainsString('href="/admin/pages/create"', $body);
+        self::assertStringContainsString('Новая статья', $body);
+        self::assertStringContainsString('Новая книга', $body);
+        self::assertStringContainsString('Новая страница', $body);
     }
 
     private function frontView(): FrontView
