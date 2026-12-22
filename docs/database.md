@@ -93,6 +93,8 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 | `book_chapters`    | HTML-главы книг (`book_id` → `books.id` ON DELETE CASCADE) |
 | `content_revisions`| JSON-снимки текстовых полей статей, книг, глав и страниц (`revisionable_type`, `revisionable_id`, номер, `snapshot`) |
 | `content_views`    | Дневные агрегаты просмотров статей, книг и глав (`viewable_type`, `viewable_id`, `viewed_on`, `view_count`) |
+| `redirects`        | Правила перенаправлений (`source_path` unique, `target_url`, код 301/302/308, активность, `hits`) |
+| `not_found_logs`   | Агрегированный журнал 404 (`path` unique, `hits`, `last_seen_at`) |
 | `article_category` | Pivot статья ↔ категория                            |
 | `article_tag`      | Pivot статья ↔ тег                                  |
 
@@ -125,6 +127,15 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 `view_count` — счётчик за день. Уникальный индекс `content_views_target_date_unique` по
 `(viewable_type, viewable_id, viewed_on)` обеспечивает одну запись на материал в сутки. Модель
 `App\Models\ContentView` приведена в [statistics.md](statistics.md).
+
+`redirects` хранит правила редиректов без внешних ключей: уникальный `source_path` (нормализованный путь до
+255 символов), `target_url` до 1024 символов, `status_code` (`301`/`302`/`308`), `is_active` (индекс
+`idx_redirects_is_active`) и `hits` (счётчик переходов, обновляется без изменения `updated_at`). Валидация пути,
+цели и петель выполняется `RedirectService`; разрешение правил — только при обработке 404. `not_found_logs`
+хранит агрегированные 404 без внешних ключей: уникальный `path` до 255 символов, `hits` и `last_seen_at` с
+индексом `idx_not_found_logs_last_seen`; query-строка и статика не записываются. Обе таблицы создаются
+идемпотентно в `Schema::create()` и присутствуют в `sql/create.sql`; для существующей БД достаточно запустить
+`php bin/db-init.php` без `--fresh`.
 
 Для SQLite схема создаётся через `Schema::create()`, поэтому `sql/create.sql` (MySQL-синтаксис) для неё не нужен.
 
@@ -373,6 +384,34 @@ class User extends Model
 > **Важно:** колонка пароля называется `password_hash`, а не стандартная `password` Laravel. Встроенную auth-логику без
 > адаптации не подключать.
 
+### RedirectRule и NotFoundLog
+
+```php
+class RedirectRule extends Model
+{
+    protected $table = 'redirects';
+    protected $fillable = ['source_path', 'target_url', 'status_code', 'is_active', 'hits'];
+    protected $casts = [
+        'status_code' => 'integer',
+        'is_active' => 'boolean',
+        'hits' => 'integer',
+    ];
+}
+
+class NotFoundLog extends Model
+{
+    protected $fillable = ['path', 'hits', 'last_seen_at'];
+    protected $casts = [
+        'hits' => 'integer',
+        'last_seen_at' => 'datetime',
+    ];
+}
+```
+
+Модели не объявляются `final` и не содержат логики валидации: правила путей, URL, петель и фильтрация
+статики/`GET`/`HEAD` находятся в `RedirectService` и `NotFoundLogService`. Для `RedirectRule` явно задана
+таблица `redirects` (иначе Eloquent ожидал бы `redirect_rules`).
+
 ### ArticleStatus
 
 ```php
@@ -511,6 +550,8 @@ $category->delete();
 | `SearchRepository`   | `paginatePublished` — единая выдача статей, книг и глав с релевантностью и пагинацией |
 | `CategoryRepository` | `findById`, `findBySlug`, `findByPath`, `findAll`, `findAllWithLinkedArticleCounts`, `countLinkedArticles`, `getTree`, `findSubtreeById`, `getAncestors`, `findByArticleId`, `save`, `delete` |
 | `PageRepository`     | `findById`, `findByIdWithTrashed`, `findBySlug`, `findAll`, `findAllInTrash`, `findForFooter`, `slugExists`, `save`, `delete`, `restore`, `forceDelete` |
+| `RedirectRepository` | `findById`, `findBySourcePath`, `findActiveBySourcePath`, `findAll`, `sourceTargetMap`, `save`, `delete`, `incrementHits`                                  |
+| `NotFoundLogRepository` | `findById`, `findByPath`, `findAll`, `recordVisit`, `save`, `delete`, `clear`                                                                                      |
 | `SettingsRepository` | `all`, `saveMany`                                                                                                                    |
 | `TagRepository`      | `findById`, `findBySlug`, `findAll`, `findAllWithCounts` (с корзиной), `countLinkedArticles`, `findByArticleId`, `save`, `delete` |
 | `UserRepository`     | `findById`, `findByEmail`, `findAllWithContentCounts`, `countAll`, `emailExists`, `save`, `delete`                                   |
