@@ -64,6 +64,21 @@ Controller ──▶ Service ──▶ Repository ──▶ Eloquent Model ─�
 
 ---
 
+## Инструменты и ускорение разработки
+
+- Полный набор проверок: `composer check`; компактный вывод без длинных логов — `composer check:quiet`.
+- Быстрая проверка только staged/указанных PHP-файлов: `composer check:fast` или `bash bin/check-fast.sh <files...>`.
+- Один тест: `composer test:one -- tests/AdminDashboardHttpTest.php`.
+- Проверка синтаксиса Twig-шаблонов: `composer twig:lint`.
+- UX-смоук Playwright на временной SQLite: `composer ui:smoke` (после `npm install` и установки браузера).
+- Git hooks включаются один раз: `bash bin/install-git-hooks.sh` (pre-commit запускает `bin/check-fast.sh`).
+- Project-skills в `.opencode/skills/`: `admin-feature`, `db-schema`, `media-library`, `ui-verify`,
+  `release-check`. Загружать через `skill` вместо перечитывания всей документации.
+- Поиск: `.ignore` исключает тяжёлые SQL-сиды и `public/assets/vendors/`; для структурного поиска использовать
+  `rg`/`ast-grep` вместо чтения больших файлов.
+- В локальном `opencode.json` (gitignored) можно включить `"lsp": true` для PHP Intelephense; MCP-серверы
+  Context7/MySQL/Playwright использовать точечно и возвращать компактный JSON без полных snapshot.
+
 ## Регламент Gitflow (строго обязателен)
 
 1. Основная ветка разработки — `dev`. Прямые коммиты в `dev` и `master` запрещены.
@@ -99,4 +114,6 @@ Controller ──▶ Service ──▶ Repository ──▶ Eloquent Model ─�
    composer validate --no-check-publish
    ```
 4. Временные скрипты запускать только из `/tmp`. В `git status` не должно быть `.env`, `vendor/`, `*.sqlite`, `.php-cs-fixer.cache` и временных файлов.
+5. Быстрая предпроверка изменённых файлов — `composer check:fast` (автоматически в pre-commit после
+   `bash bin/install-git-hooks.sh`), полный набор перед merge — `composer check` или `composer check:quiet`.
 
