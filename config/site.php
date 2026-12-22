@@ -32,6 +32,7 @@ return [
         ['key' => 'tags', 'label' => 'Теги', 'url' => '/admin/tags', 'icon' => 'bi-tags'],
         ['key' => 'pages', 'label' => 'Страницы', 'url' => '/admin/pages', 'icon' => 'bi-file-earmark-richtext'],
         ['key' => 'users', 'label' => 'Авторы', 'url' => '/admin/users', 'icon' => 'bi-people'],
+        ['key' => 'redirects', 'label' => 'Редиректы', 'url' => '/admin/redirects', 'icon' => 'bi-signpost-split'],
         ['key' => 'settings', 'label' => 'Настройки', 'url' => '/admin/settings', 'icon' => 'bi-gear'],
         ['key' => 'system', 'label' => 'Система', 'url' => '/admin/system', 'icon' => 'bi-cpu'],
     ],
