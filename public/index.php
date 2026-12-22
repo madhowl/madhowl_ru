@@ -57,15 +57,56 @@ try {
         $response = $response
             ->withStatus($status)
             ->withHeader('Content-Type', 'application/json; charset=UTF-8');
+    } elseif ($status === 404) {
+        $response = null;
+        $method = strtoupper($request->getMethod());
+        $requestPath = $request->getUri()->getPath();
+
+        /** @var Logger $logger */
+        $logger = $container->get(Logger::class);
+
+        if ($method === 'GET' || $method === 'HEAD') {
+            try {
+                /** @var \App\Services\RedirectService $redirectService */
+                $redirectService = $container->get(App\Services\RedirectService::class);
+                $redirect = $redirectService->resolve($requestPath);
+
+                if ($redirect !== null) {
+                    $response = (new Response())
+                        ->withStatus($redirect['status_code'])
+                        ->withHeader('Location', $redirect['target_url']);
+                }
+            } catch (Throwable $redirectException) {
+                $logger->exception($redirectException, 'Не удалось обработать редирект для 404');
+            }
+
+            if ($response === null) {
+                /** @var \App\Services\NotFoundLogService $notFoundLogService */
+                $notFoundLogService = $container->get(App\Services\NotFoundLogService::class);
+
+                try {
+                    $notFoundLogService->recordRequest($request);
+                } catch (Throwable $logException) {
+                    $logger->exception($logException, 'Не удалось записать ошибку 404 в журнал');
+                }
+            }
+        }
+
+        if ($response === null) {
+            /** @var \App\Views\FrontView $frontView */
+            $frontView = $container->get(App\Views\FrontView::class);
+
+            $response = new Response();
+            $response->getBody()->write($frontView->error404());
+            $response = $response->withStatus(404);
+        }
     } else {
         /** @var \App\Views\FrontView $frontView */
         $frontView = $container->get(App\Views\FrontView::class);
 
         $response = new Response();
         $response->getBody()->write(
-            $status === 404
-                ? $frontView->error404()
-                : $frontView->errorPage($status, $exception->getMessage() !== '' ? $exception->getMessage() : 'Ошибка запроса.')
+            $frontView->errorPage($status, $exception->getMessage() !== '' ? $exception->getMessage() : 'Ошибка запроса.')
         );
         $response = $response->withStatus($status);
     }
