@@ -194,4 +194,32 @@ CREATE TABLE `content_views` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+CREATE TABLE `redirects` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `source_path` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `target_url` varchar(1024) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status_code` smallint unsigned NOT NULL DEFAULT '301',
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `hits` bigint unsigned NOT NULL DEFAULT '0',
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `source_path` (`source_path`),
+  KEY `idx_redirects_is_active` (`is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+CREATE TABLE `not_found_logs` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `path` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `hits` bigint unsigned NOT NULL DEFAULT '1',
+  `last_seen_at` datetime NOT NULL,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `path` (`path`),
+  KEY `idx_not_found_logs_last_seen` (`last_seen_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 -- 2026-11-20 04:57:26

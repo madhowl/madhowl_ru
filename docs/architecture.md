@@ -112,7 +112,9 @@ graph TD
 8. `public/index.php` обрабатывает `HttpExceptionInterface` (404 — отдельная страница, остальные — `pages/error.html.twig`)
    и `Throwable` (500 с записью в `App\Core\Logger`; в `APP_DEBUG=true` исключение уходит в Whoops без записи).
    HTTP-ошибки со статусом 500+ и необработанные исключения пишутся в `storage/logs/app-YYYY-MM-DD.log`.
-   Для JSON-эндпоинтов `/admin/media/*` ошибки возвращаются в JSON.
+   Для JSON-эндпоинтов `/admin/media/*` ошибки возвращаются в JSON. Для 404 вне медиатеки `GET`/`HEAD` сначала
+   ищется активное правило в `RedirectService` (ответ `301`/`302`/`308` с `Location` и инкрементом `hits`), иначе
+   запрос агрегируется в `NotFoundLogService`; ошибки этих шагов логируются `Logger`, но страница 404 отдаётся.
 9. Ко всем ответам добавляются заголовки `Content-Security-Policy` (с nonce), `X-Content-Type-Options`,
    `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` и, при HTTPS, `Strict-Transport-Security`.
 10. `SapiEmitter` отправляет ответ клиенту.
@@ -155,6 +157,14 @@ graph TD
 | `GET` | `/admin/search?q=`                | `Admin\GlobalSearchController::index` | Глобальный поиск по материалам админки, включая корзину         |
 | `GET` | `/admin/system`                   | `Admin\SystemController::index`        | Системный статус: PHP, БД, файлы, права, cron-маркеры, последние ошибки журнала и кэш Twig |
 | `POST`| `/admin/system/clear-cache`       | `Admin\SystemController::clearTwigCache` | Очистка `storage/cache/twig` с проверкой CSRF                  |
+| `GET` | `/admin/redirects`                | `Admin\RedirectController::index`      | Правила редиректов и вкладка журнала 404 (`?tab=404`)           |
+| `GET` | `/admin/redirects/create`         | `Admin\RedirectController::create`     | Форма нового редиректа (с `?source_path=`)                      |
+| `POST`| `/admin/redirects`                | `Admin\RedirectController::store`      | Создание редиректа                                              |
+| `POST`| `/admin/redirects/not-found/clear` | `Admin\RedirectController::clearNotFound` | Очистка журнала 404                                       |
+| `POST`| `/admin/redirects/not-found/{id}/delete` | `Admin\RedirectController::destroyNotFound` | Удаление записи журнала 404                         |
+| `GET` | `/admin/redirects/{id}/edit`       | `Admin\RedirectController::edit`       | Редактирование редиректа                                       |
+| `POST`| `/admin/redirects/{id}`            | `Admin\RedirectController::update`     | Обновление редиректа                                            |
+| `POST`| `/admin/redirects/{id}/delete`     | `Admin\RedirectController::destroy`    | Удаление редиректа                                              |
 | `GET` | `/admin/articles`                 | `Admin\ArticleController::index`      | Список статей с поиском и фильтрами                            |
 | `GET` | `/admin/articles/create`          | `Admin\ArticleController::create`     | Форма новой статьи                                             |
 | `POST`| `/admin/articles`                 | `Admin\ArticleController::store`      | Создание статьи                                                |
@@ -343,9 +353,10 @@ $container->add(MediaReferenceService::class)
   userinfo в URL и JWT. Стек вызовов хранится без аргументов, размеры строк и глубина контекста ограничены.
 - `LOG_DIR` и `LOG_RETENTION_DAYS` читаются из `.env` и в веб-запросах, и в CLI-скриптах (`bin/backup.php`,
   `bin/cleanup-media-trash.php`).
-- `public/index.php` логирует исключения со статусом 500+ и необработанные `Throwable`; `ViewService` —
-  ошибки учёта просмотров; `bin/backup.php` и `MediaTrashCleanupTask` — сбои CLI-задач. В `APP_DEBUG=true`
-  Whoops получает исключение без записи в файл.
+- `public/index.php` логирует исключения со статусом 500+ и необработанные `Throwable`, а также ошибки обработки
+  редиректа и записи в журнал 404 (при этом 404 продолжает отдаваться); `ViewService` — ошибки учёта просмотров;
+  `bin/backup.php` и `MediaTrashCleanupTask` — сбои CLI-задач. В `APP_DEBUG=true` Whoops получает исключение без
+  записи в файл.
 - `SystemStatusService::logs()` отдаёт каталог, срок хранения, число файлов, объём и последние 20 ошибок для
   блока «Журнал ошибок» на `/admin/system`.
 
@@ -353,7 +364,8 @@ $container->add(MediaReferenceService::class)
 
 - `Database.php` — инициализация Eloquent Capsule для MySQL и SQLite, разрешение пути SQLite и pragmas.
 - `Schema.php` — переносимая схема таблиц для MySQL/SQLite через `Illuminate\Database\Schema\Blueprint`;
-  идемпотентно добавляет `deleted_at` существующим таблицам `articles` и `pages`, таблицу `content_revisions`.
+  идемпотентно добавляет `deleted_at` существующим таблицам `articles` и `pages`, таблицы `content_revisions`,
+  `redirects` и `not_found_logs`.
 - `Session.php` — старт сессии, cookie `HttpOnly`, `SameSite=Lax`, `Secure` при HTTPS или по `SESSION_SECURE`,
   регенерация и уничтожение.
 - `RequestContext.php` — единое определение HTTPS и IP клиента, доверие `X-Forwarded-*` только при `TRUST_PROXY=1`.
@@ -363,6 +375,8 @@ $container->add(MediaReferenceService::class)
 - `Flash.php` — одноразовые сообщения для шаблонов.
 - `Logger.php` — файловый JSON-логгер `storage/logs/app-YYYY-MM-DD.log` с маскированием секретов, ротацией по
   `LOG_RETENTION_DAYS` и чтением последних ошибок для админки.
+- `PathNormalizer.php` — нормализация пути запроса (слеши, управляющие символы) и распознавание статики для
+  правил редиректов и журнала 404.
 - `ImageOrientation.php` — отображение EXIF-ориентаций 1–8 на поворот/отражение GD-изображения.
 - `Pagination/Page.php` — неизменяемый DTO результата выборки.
 - `Pagination/PaginationPresenter.php` — преобразует `Page` в массив для `partials/pagination.html.twig`.
@@ -423,6 +437,11 @@ $container->add(MediaReferenceService::class)
 - `AdminSearchService` — глобальный поиск админки через `AdminSearchRepository`: группы статей, книг, глав,
   страниц, категорий и тегов, лимит 20 результатов на группу, статусы/корзина, ссылки редактирования и
   просмотра, экранирование `LIKE` через `ESCAPE '!'` и eager-загрузка книги для глав без N+1.
+- `RedirectService` — валидация и CRUD правил редиректов, проверка дублей `source_path` и петель по цепочке
+  локальных целей (включая неактивные правила), нормализация пути/цели и `resolve()` для 404 с инкрементом `hits`.
+- `NotFoundLogService` — запись 404 только для `GET`/`HEAD` вне статики с нормализацией пути и ограничением 255
+  символов, чтение/удаление/очистка агрегированного журнала и безопасное проглатывание ошибок записи с
+  логированием через `Logger`.
 - `SearchService` — универсальный сниппет результата поиска для `Article|Book|BookChapter|string`:
   `before`/`match`/`after`, подсветка без `|raw`, обрезка по границе слова.
 - `BackupService` — CLI-архивация в ZIP: снимок SQLite через `VACUUM INTO` или MySQL-дамп через
@@ -498,6 +517,8 @@ $container->add(MediaReferenceService::class)
   meta description, флаг `show_in_footer`, порядок сортировки, корзина с восстановлением и окончательным удалением.
 - `Admin\RevisionController` — история версий, просмотр и восстановление для `article|book|chapter|page`; типы
   перечислены в `ContentRevisionService`, неизвестный тип или материал отдают 404.
+- `Admin\RedirectController` — вкладки «Правила» и «Журнал 404» (`?tab=404`), CRUD редиректов с валидацией и
+  flash-сообщениями, создание правила из 404-записи с предзаполненным путём, удаление записи журнала и его очистка.
 - `Admin\SettingsController` — редактирование настроек сайта: основные данные, контакты и JSON-список соцсетей.
 
 ## Каталог `src/Security`

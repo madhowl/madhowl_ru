@@ -125,7 +125,7 @@ final class BackupCommandTest extends TestCase
 
         self::assertSame('backup', $marker['task']);
         self::assertSame('success', $marker['status']);
-        self::assertStringContainsString('Архив создан: таблиц 12, строк 1, файлов 0.', $marker['message']);
+        self::assertStringContainsString('Архив создан: таблиц 14, строк 1, файлов 0.', $marker['message']);
         self::assertNotSame('', $marker['started_at']);
         self::assertNotSame('', $marker['finished_at']);
         self::assertStringNotContainsString('secret123', $raw);

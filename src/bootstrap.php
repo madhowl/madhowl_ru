@@ -11,6 +11,7 @@ use App\Controllers\Admin\GlobalSearchController as AdminGlobalSearchController;
 use App\Controllers\Admin\MediaController as AdminMediaController;
 use App\Controllers\Admin\PageController as AdminPageController;
 use App\Controllers\Admin\ProfileController as AdminProfileController;
+use App\Controllers\Admin\RedirectController as AdminRedirectController;
 use App\Controllers\Admin\RevisionController as AdminRevisionController;
 use App\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Controllers\Admin\SystemController as AdminSystemController;
@@ -43,7 +44,9 @@ use App\Repositories\BookChapterRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\ContentRevisionRepository;
+use App\Repositories\NotFoundLogRepository;
 use App\Repositories\PageRepository;
+use App\Repositories\RedirectRepository;
 use App\Repositories\SearchRepository;
 use App\Repositories\SettingsRepository;
 use App\Repositories\SystemStatusRepository;
@@ -66,6 +69,8 @@ use App\Services\MediaMetadataService;
 use App\Services\MediaReferenceService;
 use App\Services\MediaThumbnailService;
 use App\Services\MediaTrashService;
+use App\Services\NotFoundLogService;
+use App\Services\RedirectService;
 use App\Services\SearchService;
 use App\Services\SeoService;
 use App\Services\SettingsService;
@@ -132,7 +137,9 @@ $container->add(ArticleRepository::class);
 $container->add(BookRepository::class);
 $container->add(BookChapterRepository::class);
 $container->add(CategoryRepository::class);
+$container->add(NotFoundLogRepository::class);
 $container->add(PageRepository::class);
+$container->add(RedirectRepository::class);
 $container->add(SettingsRepository::class);
 $container->add(SystemStatusRepository::class)
     ->addArgument(ConnectionInterface::class);
@@ -179,6 +186,15 @@ $container->add(SettingsService::class)
 
 $container->add(SearchService::class);
 $container->add(SearchRepository::class);
+
+$container->add(RedirectService::class)
+    ->addArgument(RedirectRepository::class);
+
+$container->add(NotFoundLogService::class)
+    ->addArguments([
+        NotFoundLogRepository::class,
+        Logger::class,
+    ]);
 
 $container->add(AdminSearchService::class)
     ->addArguments([
@@ -574,6 +590,15 @@ $container->add(AdminRevisionController::class)
         ContentRevisionService::class,
     ]);
 
+$container->add(AdminRedirectController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        RedirectService::class,
+        NotFoundLogService::class,
+    ]);
+
 $container->add(AdminSettingsController::class)
     ->addArguments([
         AuthService::class,
@@ -679,6 +704,15 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/revisions/{type:[a-z]+}/{id:\d+}', [AdminRevisionController::class, 'index']);
     $group->get('/revisions/{type:[a-z]+}/{id:\d+}/{revisionId:\d+}', [AdminRevisionController::class, 'show']);
     $group->post('/revisions/{type:[a-z]+}/{id:\d+}/{revisionId:\d+}/restore', [AdminRevisionController::class, 'restore']);
+
+    $group->get('/redirects', [AdminRedirectController::class, 'index']);
+    $group->get('/redirects/create', [AdminRedirectController::class, 'create']);
+    $group->post('/redirects', [AdminRedirectController::class, 'store']);
+    $group->post('/redirects/not-found/clear', [AdminRedirectController::class, 'clearNotFound']);
+    $group->post('/redirects/not-found/{id:\d+}/delete', [AdminRedirectController::class, 'destroyNotFound']);
+    $group->get('/redirects/{id:\d+}/edit', [AdminRedirectController::class, 'edit']);
+    $group->post('/redirects/{id:\d+}', [AdminRedirectController::class, 'update']);
+    $group->post('/redirects/{id:\d+}/delete', [AdminRedirectController::class, 'destroy']);
 
     $group->get('/media', [AdminMediaController::class, 'index']);
     $group->get('/media/items', [AdminMediaController::class, 'items']);

@@ -1,0 +1,137 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — Редиректы и 404{% endblock %}
+{% block description %}Управление перенаправлениями и журнал ошибок 404 {{ site.name }}.{% endblock %}
+
+{% block content %}
+<nav aria-label="Разделы редиректов" class="mb-3">
+    <ul class="nav nav-tabs">
+        <li class="nav-item">
+            <a href="/admin/redirects" class="nav-link{% if tab == 'rules' %} active{% endif %}"{% if tab == 'rules' %} aria-current="page"{% endif %}>
+                <i class="bi bi-signpost-split" aria-hidden="true"></i> Правила
+            </a>
+        </li>
+        <li class="nav-item">
+            <a href="/admin/redirects?tab=404" class="nav-link{% if tab == '404' %} active{% endif %}"{% if tab == '404' %} aria-current="page"{% endif %}>
+                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Журнал 404
+            </a>
+        </li>
+    </ul>
+</nav>
+
+{% if tab == 'rules' %}
+    <div class="panel-card">
+        <div class="panel-header">
+            <span>Правила редиректов</span>
+            <a href="/admin/redirects/create" class="btn-custom"><i class="bi bi-plus-lg" aria-hidden="true"></i> Новый редирект</a>
+        </div>
+
+        {% if rules is empty %}
+            <div class="p-4 text-muted-custom">Правил пока нет.</div>
+        {% else %}
+            <div class="table-responsive">
+                <table class="table-custom">
+                    <thead>
+                    <tr>
+                        <th scope="col">Путь</th>
+                        <th scope="col">Целевой URL</th>
+                        <th scope="col">Код</th>
+                        <th scope="col">Статус</th>
+                        <th scope="col">Переходы</th>
+                        <th scope="col">Обновлён</th>
+                        <th scope="col" class="text-end">Действия</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for rule in rules %}
+                        <tr>
+                            <td><code class="text-break">{{ rule.source_path }}</code></td>
+                            <td><code class="text-break">{{ rule.target_url }}</code></td>
+                            <td><span class="badge-custom secondary">{{ rule.status_code }}</span></td>
+                            <td>
+                                <span class="badge-custom {{ rule.is_active ? 'success' : 'secondary' }}">
+                                    {{ rule.is_active ? 'Активно' : 'Отключено' }}
+                                </span>
+                            </td>
+                            <td>{{ rule.hits|number_format(0, ',', ' ') }}</td>
+                            <td>{{ rule.updated_at }}</td>
+                            <td class="text-end">
+                                <div class="row-actions">
+                                    <a href="{{ rule.edit_url }}" class="icon-btn" title="Редактировать" aria-label="Редактировать правило «{{ rule.source_path }}»">
+                                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                                    </a>
+                                    <form action="{{ rule.delete_url }}" method="post" class="d-inline m-0" data-confirm="Удалить правило для «{{ rule.source_path }}»?">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn danger" title="Удалить" aria-label="Удалить правило «{{ rule.source_path }}»">
+                                            <i class="bi bi-trash" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+{% else %}
+    <div class="panel-card">
+        <div class="panel-header">
+            <span>Журнал ошибок 404</span>
+            {% if logs is not empty %}
+                <form action="/admin/redirects/not-found/clear" method="post" class="m-0" data-confirm="Очистить весь журнал 404?">
+                    <input type="hidden" name="_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn-outline-custom"><i class="bi bi-trash" aria-hidden="true"></i> Очистить журнал</button>
+                </form>
+            {% endif %}
+        </div>
+        <div class="p-3 border-bottom">
+            <p class="small text-muted-custom mb-0">
+                Записываются только GET/HEAD-запросы, завершившиеся ошибкой 404. Query-строка и статика
+                (<code>/assets/</code>, <code>/uploads/</code>, <code>/images/</code>, файлы с расширениями)
+                в журнал не попадают. Найдено путей: {{ logs|length }}.
+            </p>
+        </div>
+
+        {% if logs is empty %}
+            <div class="p-4 text-muted-custom">Ошибок 404 в журнале нет.</div>
+        {% else %}
+            <div class="table-responsive">
+                <table class="table-custom">
+                    <thead>
+                    <tr>
+                        <th scope="col">Путь</th>
+                        <th scope="col">Запросов</th>
+                        <th scope="col">Последний раз</th>
+                        <th scope="col" class="text-end">Действия</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for log in logs %}
+                        <tr>
+                            <td><code class="text-break">{{ log.path }}</code></td>
+                            <td>{{ log.hits|number_format(0, ',', ' ') }}</td>
+                            <td>{{ log.last_seen_at }}</td>
+                            <td class="text-end">
+                                <div class="row-actions">
+                                    <a href="{{ log.create_url }}" class="icon-btn" title="Создать редирект" aria-label="Создать редирект для «{{ log.path }}»">
+                                        <i class="bi bi-signpost-split" aria-hidden="true"></i>
+                                    </a>
+                                    <form action="{{ log.delete_url }}" method="post" class="d-inline m-0" data-confirm="Удалить запись журнала 404 для «{{ log.path }}»?">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn danger" title="Удалить" aria-label="Удалить запись журнала для «{{ log.path }}»">
+                                            <i class="bi bi-trash" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+{% endif %}
+{% endblock %}
