@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+if [ "${SKIP_PRE_PUSH:-0}" = "1" ]; then
+    echo "pre-push: skipped (SKIP_PRE_PUSH=1)"
+    exit 0
+fi
+
+echo "pre-push: running composer check:quiet..."
+composer check:quiet
+composer validate --no-check-publish

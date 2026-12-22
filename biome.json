@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "public/assets/js/**/*.js",
+      "public/assets/css/**/*.css"
+    ]
+  },
+  "formatter": {
+    "enabled": false
+  },
+  "assist": {
+    "enabled": false
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        "preset": "none"
+      },
+      "complexity": {
+        "preset": "none"
+      },
+      "a11y": {
+        "useGenericFontNames": "off"
+      },
+      "correctness": {
+        "noInnerDeclarations": "off",
+        "noUnusedFunctionParameters": "off",
+        "noUnusedVariables": "off"
+      },
+      "suspicious": {
+        "noGlobalIsNan": "off",
+        "noPrototypeBuiltins": "off",
+        "noRedundantUseStrict": "off"
+      }
+    }
+  }
+}

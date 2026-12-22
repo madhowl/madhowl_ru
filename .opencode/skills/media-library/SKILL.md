@@ -25,5 +25,6 @@ description: Работа с медиатекой mvc-2026: загрузка, п
 ## Проверка
 
 - Точечно: `composer test:one -- tests/MediaHttpTest.php` и профильные `tests/Media*Test.php`.
+- JS/CSS: `composer frontend:check`; архитектурные инварианты: `composer test:one -- tests/ArchitectureTest.php`.
 - UI-сценарии — через skill `ui-verify` (загрузка, поиск, сортировка, корзина, ошибки).
 - `composer check:quiet`; обновить `docs/admin.md`/`docs/database.md` при изменении контрактов.

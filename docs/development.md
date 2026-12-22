@@ -5,6 +5,7 @@
 - PHP 8.3+ с расширениями `pdo`, `pdo_mysql` (и/или `pdo_sqlite`), `gd`, `fileinfo`, `dom`, `session`, `zip`.
 - Composer 2.
 - MySQL 8 (основная БД) или SQLite (локальная разработка и тесты).
+- Node.js + npm — для проверки JS/CSS через Biome и Playwright UX-смоука (необязательно для запуска приложения).
 
 ## Установка
 
@@ -14,6 +15,10 @@
 ```bash
 composer install
 cp .env.example .env
+
+# Инструменты фронтенда (Biome) и Playwright UX-смоук
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install
+npx playwright install chromium
 ```
 
 Минимальный `.env`:
@@ -90,6 +95,20 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 php -S localhost:8000 -t public public/router.php
 ```
 
+Для локальной разработки на временной SQLite-БД удобнее:
+
+```bash
+composer dev
+# или с опциями:
+bash bin/dev-server.sh --port=8000 --database=/tmp/mvc-2026-dev.sqlite --reset
+```
+
+`bin/dev-server.sh` при первом запуске или с `--reset` создаёт SQLite-БД, импортирует сид
+`sql/seed_blog_data_deepseek.sql` (отключается `--no-seed`) и создаёт администратора
+`admin@example.com` / `Vj7#mQ2pLx9a` (переопределяется `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `DEV_DB`, `DEV_PORT`,
+`DEV_SEED`). Затем запускает PHP-сервер на `127.0.0.1` с `DB_CONNECTION=sqlite` и `DB_DATABASE` из `/tmp`,
+не затрагивая `.env` и основную БД.
+
 `public/router.php` отдаёт существующие статические файлы и передаёт остальные запросы в `public/index.php`.
 
 Для Apache поддерживаются два варианта:
@@ -108,6 +127,7 @@ php -S localhost:8000 -t public public/router.php
 | Задача                       | Команда                                                                   |
 |------------------------------|---------------------------------------------------------------------------|
 | Установка зависимостей       | `composer install`                                                        |
+| Установка JS-инструментов    | `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install` + `npx playwright install chromium` |
 | Проверка `composer.json`     | `composer validate --no-check-publish`                                    |
 | Синтаксис PHP                | `find src public bin install config tests -name '*.php' -exec php -l {} \;` |
 | Стиль кода                   | `composer cs` или `vendor/bin/php-cs-fixer fix`                           |
@@ -115,12 +135,15 @@ php -S localhost:8000 -t public public/router.php
 | Тесты                        | `composer test` или `vendor/bin/phpunit`                                  |
 | Один тест                    | `composer test:one -- tests/AdminDashboardHttpTest.php`                    |
 | Синтаксис Twig               | `composer twig:lint`                                                      |
+| JS/CSS (Biome)               | `composer frontend:check`                                                 |
 | Статический анализ           | `composer stan` или `vendor/bin/phpstan analyse`                          |
+| Аудит зависимостей           | `composer audit` или `composer audit:check`                               |
 | Все проверки                 | `composer check`                                                          |
 | Все проверки кратко          | `composer check:quiet`                                                    |
-| Быстрая проверка изменённых PHP | `composer check:fast` или `bash bin/check-fast.sh <files...>`          |
+| Быстрая проверка изменённых PHP/JS/CSS | `composer check:fast` или `bash bin/check-fast.sh <files...>`     |
 | Включить git hooks           | `bash bin/install-git-hooks.sh`                                           |
-| Playwright UX-смоук          | `composer ui:smoke` (после `npm install` и `npx playwright install chromium`) |
+| Локальный дев-сервер         | `composer dev` или `bash bin/dev-server.sh [--port=8000] [--reset]`       |
+| Playwright UX-смоук          | `composer ui:smoke`                                                       |
 | Инициализация SQLite         | `php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --fresh` |
 | Демо-данные                  | `php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --seed=sql/seed_blog_data_deepseek.sql` |
 | Первый администратор         | `php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'` |
@@ -135,12 +158,25 @@ php -S localhost:8000 -t public public/router.php
 ## Инструменты и ускорение разработки
 
 - **Pre-commit hook**: `bash bin/install-git-hooks.sh` задаёт `core.hooksPath=.githooks`. Перед коммитом
-  `.githooks/pre-commit` запускает `bin/check-fast.sh` только для staged PHP-файлов: `php -l`,
-  `php-cs-fixer --path-mode=intersection` и PHPStan по изменённым файлам `src/`. Полный `composer check`
-  всё равно выполняется перед merge.
-- **Тихие проверки**: `composer check:quiet` запускает полный набор (`php -l`, Twig lint, CS Fixer, PHPUnit,
-  PHPStan), сохраняет вывод в временный лог и печатает одну итоговую строку. При ошибке показывает хвост лога
-  и путь к полному файлу.
+  `.githooks/pre-commit` запускает `bin/check-fast.sh` только для staged PHP/JS/CSS-файлов: `php -l`,
+  `php-cs-fixer --path-mode=intersection`, PHPStan по изменённым файлам `src/` и Biome по изменённым JS/CSS.
+  Перед push `.githooks/pre-push` запускает `composer check:quiet` и `composer validate --no-check-publish`
+  (пропуск для отладки: `SKIP_PRE_PUSH=1 git push`). Полный `composer check` всё равно выполняется перед merge.
+- **Тихие проверки**: `composer check:quiet` запускает полный набор (`php -l`, Twig lint, Biome, CS Fixer,
+  PHPUnit, PHPStan), сохраняет вывод в временный лог и печатает одну итоговую строку. При ошибке показывает хвост
+  лога и путь к полному файлу.
+- **Frontend**: `composer frontend:check` проверяет `public/assets/js/**/*.js` и `public/assets/css/**/*.css`
+  через Biome (`biome.json`, форматтер и шумные правила отключены, синтаксис и значимые lint-правила активны).
+  Если `node_modules` не установлен, скрипт делает fallback-проверку синтаксиса JS через `node --check` и
+  предупреждает об этом.
+- **Аудит зависимостей**: `composer audit` / `composer audit:check` — проверка известных уязвимостей;
+  выполнять перед релизом и при обновлении зависимостей (требует сети или кеша Composer).
+- **Архитектурные тесты**: `tests/ArchitectureTest.php` проверяет `declare(strict_types=1)`, `final` для
+  сервисов/репозиториев/контроллеров/DTO, отсутствие `final` у моделей, запрет `$guarded = []`, сырого SQL в
+  контроллерах/сервисах и `window.confirm()` вне `confirm-actions.js`, а также ARIA-контракт flash-сообщений.
+- **Дев-сервер**: `composer dev` создаёт временную SQLite в `/tmp` (сид + администратор) и запускает PHP-сервер,
+  не изменяя `.env`; `--reset` пересоздаёт БД, `--no-seed` пропускает сид. Тест CLI-опций —
+  `DevServerCommandTest`.
 - **Один тест**: `composer test:one -- tests/AdminDashboardHttpTest.php`.
 - **Twig**: `composer twig:lint` разбирает все `templates/**/*.twig` через `Twig\Environment::tokenize()/parse()`
   без поднятия HTTP-сервера. Можно указать каталог: `php bin/lint-twig.php path/to/templates`.
@@ -462,7 +498,10 @@ composer test
 - `SqliteSchemaTest` — создание и повторное применение схемы SQLite, включая `books`, `book_chapters`,
   `content_views`, `content_revisions`, `redirects` и `not_found_logs`;
 - `TwigLintCommandTest` — `bin/lint-twig.php`: валидные вложенные шаблоны, ошибка синтаксиса с файлом и
-  отсутствующий каталог.
+  отсутствующий каталог;
+- `ArchitectureTest` — `declare(strict_types=1)`, `final`-контракты, `$guarded`, сырой SQL, `window.confirm()`
+  и доступность flash-контейнера;
+- `DevServerCommandTest` — справка, ошибки порта/опции и отсутствующего сида в `bin/dev-server.sh`.
 
 ## Статический анализ
 
@@ -476,8 +515,9 @@ PHPStan уровня 5 анализирует `src/`. Для Eloquent-модел
 ## Чек-лист перед коммитом/merge
 
 - [ ] `composer validate --no-check-publish`
-- [ ] `composer check` или `composer check:quiet` (включает `php -l`, Twig lint, CS Fixer, PHPUnit, PHPStan)
-- [ ] Для staged PHP достаточно `composer check:fast` (pre-commit hook)
+- [ ] `composer check` или `composer check:quiet` (включает `php -l`, Twig lint, Biome, CS Fixer, PHPUnit, PHPStan)
+- [ ] `composer audit:check` перед релизом или обновлением зависимостей
+- [ ] Для staged PHP/JS/CSS достаточно `composer check:fast` (pre-commit hook)
 - [ ] Smoke на MySQL и SQLite (если затронуты БД/запросы)
 - [ ] Проверен рендер затронутых Twig-шаблонов
 - [ ] В `git status` нет `.env`, `vendor/`, `*.sqlite`, `.php-cs-fixer.cache`
