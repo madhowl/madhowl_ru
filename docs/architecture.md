@@ -558,9 +558,13 @@ $container->add(MediaReferenceService::class)
 ассеты не загружаются.
 
 В админке `templates/layouts/admin.html.twig` подключает общие скрипты `confirm-actions.js`, `admin-bulk.js`,
-`dashboard.js` и `admin-autosave.js`; формы материалов дополнительно загружают `article-editor.js` (TinyMCE)
-и `article-cover.js`, а формы статей, книг, глав и страниц — партиал `admin-autosave.html.twig` для локального
-черновика в `localStorage`.
+`dashboard.js` и `admin-autosave.js`. `confirm-actions.js` перехватывает `data-confirm` на формах и кнопках
+отправки и публикует `window.adminConfirm()` для `dashboard.js` и `media-manager.js`; `admin-bulk.js`
+синхронизирует чекбоксы массового выбора, счётчик и клавиатурные диапазоны (`Shift+Click`, `Shift+Space`,
+стрелки, `Home`/`End`). `templates/partials/flash.html.twig` нормализует типы flash (`error` → `danger`,
+неизвестные → `info`) и выводит их в `aria-live`-контейнере. Формы материалов дополнительно загружают
+`article-editor.js` (TinyMCE) и `article-cover.js`, а формы статей, книг, глав и страниц — партиал
+`admin-autosave.html.twig` для локального черновика в `localStorage`.
 
 Подробнее: [Подсветка кода](code-highlighting.md).
 
