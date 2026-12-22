@@ -1,0 +1,11 @@
+{
+  "name": "mvc-2026-tools",
+  "private": true,
+  "description": "Browser smoke checks for mvc-2026",
+  "scripts": {
+    "ui:smoke": "node tools/ui-smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

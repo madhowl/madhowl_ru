@@ -50,6 +50,7 @@
     "stan": "vendor/bin/phpstan analyse",
     "check:fast": "bash bin/check-fast.sh",
     "check:quiet": "bash bin/check-quiet.sh",
+    "ui:smoke": "bash bin/ui-smoke.sh",
     "check": [
       "@lint",
       "@twig:lint",
