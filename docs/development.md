@@ -190,7 +190,10 @@ bash bin/dev-server.sh --port=8000 --database=/tmp/mvc-2026-dev.sqlite --reset
 - **Playwright UX-смоук**: `composer ui:smoke` поднимает временную SQLite-БД в `/tmp`, PHP-сервер на порту
   `8766` (`UI_PORT`), выполняет сценарий `tools/ui-smoke.mjs` (вход в админку, быстрые действия,
   `focus-visible`, `per_page`/сортировка в URL и пагинации, клавиатурный bulk-выбор, `data-confirm`,
-  доступный flash, `window.adminConfirm` и порядок скриптов медиатеки) и печатает компактный JSON.
+  доступный flash, `window.adminConfirm` и порядок скриптов медиатеки, фильтр и пагинация журнала
+  действий, а также вход редактором: скрытие admin-only пунктов меню и ответ `403` на
+  `/admin/users`, `/admin/redirects`, `/admin/settings`, `/admin/system`, `/admin/audit`) и печатает
+  компактный JSON.
   Требуется Node.js и однократная подготовка:
   ```bash
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install

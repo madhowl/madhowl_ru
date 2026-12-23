@@ -30,6 +30,27 @@ php bin/db-init.php --driver=sqlite --database="$db_path" --fresh \
 php bin/create-user.php --driver=sqlite --database="$db_path" \
     --email="${ADMIN_EMAIL:-admin@example.com}" \
     --password="${ADMIN_PASSWORD:-Vj7#mQ2pLx9a}" >/dev/null
+php bin/create-user.php --driver=sqlite --database="$db_path" \
+    --email="${EDITOR_EMAIL:-editor@example.com}" \
+    --password="${EDITOR_PASSWORD:-Vj7#mQ2pLx9a}" \
+    --name="Редактор" --role=editor >/dev/null
+php -r '
+$pdo = new PDO("sqlite:" . $argv[1]);
+$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$adminId = (int) $pdo->query("SELECT id FROM users WHERE email = \"admin@example.com\"")->fetchColumn();
+$stmt = $pdo->prepare(
+    "INSERT INTO admin_actions (user_id, user_name, user_email, action, entity_type, entity_id, label, ip_address, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+);
+$now = time();
+for ($i = 1; $i <= 31; $i++) {
+    $at = date("Y-m-d H:i:s", $now - $i * 60);
+    $stmt->execute([$adminId, "Администратор", "admin@example.com", "article.update", "article", $i, "Статья-" . $i, "127.0.0.1", $at, $at]);
+}
+for ($i = 1; $i <= 4; $i++) {
+    $at = date("Y-m-d H:i:s", $now - (100 + $i) * 60);
+    $stmt->execute([$adminId, "Администратор", "admin@example.com", "user.create", "user", $i, "Пользователь-" . $i, "127.0.0.1", $at, $at]);
+}
+' "$db_path" >/dev/null
 
 php_bin="${PHP_BIN:-$(php -r 'echo PHP_BINARY;')}"
 env DB_CONNECTION=sqlite DB_DATABASE="$db_path" \
@@ -55,6 +76,8 @@ set +e
 BASE_URL="$base_url" \
     ADMIN_EMAIL="${ADMIN_EMAIL:-admin@example.com}" \
     ADMIN_PASSWORD="${ADMIN_PASSWORD:-Vj7#mQ2pLx9a}" \
+    EDITOR_EMAIL="${EDITOR_EMAIL:-editor@example.com}" \
+    EDITOR_PASSWORD="${EDITOR_PASSWORD:-Vj7#mQ2pLx9a}" \
     node tools/ui-smoke.mjs
 status=$?
 set -e

@@ -3,6 +3,8 @@ import { chromium } from 'playwright';
 const baseUrl = (process.env.BASE_URL ?? 'http://127.0.0.1:8766').replace(/\/$/, '');
 const email = process.env.ADMIN_EMAIL ?? 'admin@example.com';
 const password = process.env.ADMIN_PASSWORD ?? 'Vj7#mQ2pLx9a';
+const editorEmail = process.env.EDITOR_EMAIL ?? 'editor@example.com';
+const editorPassword = process.env.EDITOR_PASSWORD ?? 'Vj7#mQ2pLx9a';
 
 const checks = [];
 const pageErrors = [];
@@ -206,6 +208,70 @@ try {
         'media adminConfirm and script order',
         media.adminConfirm === 'function' && confirmIndex !== -1 && mediaIndex > confirmIndex,
         media,
+    );
+
+    await page.goto(`${baseUrl}/admin/audit?action=article.update&page=2`);
+    const audit = await page.evaluate(() => {
+        const rows = Array.from(document.querySelectorAll('table tbody tr'));
+        const selected = document.querySelector('select[name="action"] option:checked');
+        const paginationHrefs = Array.from(document.querySelectorAll('.pagination-custom a')).map((link) => link.getAttribute('href'));
+        const reset = Array.from(document.querySelectorAll('a')).find((link) => link.textContent.trim() === 'Сбросить');
+        return {
+            rows: rows.length,
+            selected: selected?.value ?? null,
+            totalText: document.querySelector('.panel-header-meta')?.textContent.trim() ?? '',
+            paginationHrefs,
+            resetHref: reset?.getAttribute('href') ?? null,
+        };
+    });
+
+    check(
+        'audit filter and pagination',
+        audit.rows === 1
+            && audit.selected === 'article.update'
+            && audit.totalText.includes('31 записей')
+            && audit.paginationHrefs.some((href) => href && href.includes('action=article.update') && href.includes('page=1'))
+            && audit.resetHref === '/admin/audit',
+        audit,
+    );
+
+    const editorContext = await browser.newContext();
+    const editorPage = await editorContext.newPage();
+    editorPage.on('pageerror', (error) => pageErrors.push(error.message));
+
+    await editorPage.goto(`${baseUrl}/login`);
+    await editorPage.fill('#email', editorEmail);
+    await editorPage.fill('#password', editorPassword);
+    await Promise.all([
+        editorPage.waitForURL(/\/admin(?:[/?#]|$)/),
+        editorPage.click('button[type="submit"]'),
+    ]);
+
+    const editorNav = await editorPage.evaluate(() => ({
+        userRole: document.querySelector('.admin-user-role')?.textContent.trim() ?? '',
+        hrefs: Array.from(document.querySelectorAll('.admin-nav a')).map((link) => link.getAttribute('href')),
+    }));
+    const editorHidden = ['/admin/users', '/admin/redirects', '/admin/settings', '/admin/system', '/admin/audit'];
+    const editorVisible = ['/admin', '/admin/articles', '/admin/books', '/admin/media', '/admin/pages'];
+
+    check(
+        'editor navigation hides admin-only sections',
+        editorNav.userRole === 'Редактор'
+            && editorVisible.every((href) => editorNav.hrefs.includes(href))
+            && editorHidden.every((href) => !editorNav.hrefs.includes(href)),
+        editorNav,
+    );
+
+    const editorStatuses = {};
+    for (const path of editorHidden) {
+        const response = await editorPage.goto(`${baseUrl}${path}`);
+        editorStatuses[path] = response?.status() ?? 0;
+    }
+
+    check(
+        'editor gets 403 on admin-only sections',
+        editorHidden.every((path) => editorStatuses[path] === 403),
+        editorStatuses,
     );
 
     check('no page errors', pageErrors.length === 0, pageErrors);
