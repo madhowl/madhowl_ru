@@ -7,9 +7,12 @@ namespace App\Services;
 use App\Core\Logger;
 use App\Core\Pagination\Page;
 use App\Core\RequestContext;
+use App\Filters\AuditLogFilter;
 use App\Models\AdminAction;
 use App\Models\User;
 use App\Repositories\AdminActionRepository;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
 use Throwable;
 
 final class AdminActionService
@@ -203,9 +206,31 @@ final class AdminActionService
         }
     }
 
-    public function paginate(int $page = 1, int $perPage = 30, ?string $actionFilter = null): Page
+    public function paginate(
+        int $page = 1,
+        int $perPage = 30,
+        ?string $actionFilter = null,
+        ?AuditLogFilter $filter = null,
+    ): Page {
+        return $this->repository->paginate($page, $perPage, $actionFilter, $filter);
+    }
+
+    /**
+     * @return Collection<int, AdminAction>
+     */
+    public function export(?AuditLogFilter $filter = null): Collection
     {
-        return $this->repository->paginate($page, $perPage, $actionFilter);
+        return $this->repository->findForExport($filter);
+    }
+
+    public function countOlderThan(Carbon $cutoff): int
+    {
+        return $this->repository->countOlderThan($cutoff);
+    }
+
+    public function deleteOlderThan(Carbon $cutoff): int
+    {
+        return $this->repository->deleteOlderThan($cutoff);
     }
 
     public static function describe(string $action): string
@@ -228,6 +253,14 @@ final class AdminActionService
     public static function actionKeys(): array
     {
         return array_keys(self::ACTION_LABELS);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function entityKeys(): array
+    {
+        return array_keys(self::ENTITY_LABELS);
     }
 
     private function normalizeLabel(?string $label): ?string

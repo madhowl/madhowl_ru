@@ -71,6 +71,7 @@ final class AdminSystemHttpTest extends TestCase
         $taskStatus = new TaskStatusService($this->projectDir);
         $taskStatus->success(TaskStatusService::TASK_BACKUP, 'Архив создан: таблиц 12, строк 345, файлов 6.');
         $taskStatus->failure(TaskStatusService::TASK_CLEANUP_MEDIA_TRASH, 'Ошибка очистки корзины медиатеки: нет прав.');
+        $taskStatus->success(TaskStatusService::TASK_CLEANUP_ADMIN_ACTIONS, 'Удалено записей журнала действий: 3 (старше 90 дн.).');
 
         $this->capsule = new Capsule();
         $this->capsule->addConnection([
@@ -130,6 +131,7 @@ final class AdminSystemHttpTest extends TestCase
         self::assertStringContainsString('Cron-задачи', $body);
         self::assertStringContainsString('Архив создан: таблиц 12, строк 345, файлов 6.', $body);
         self::assertStringContainsString('Ошибка очистки корзины медиатеки: нет прав.', $body);
+        self::assertStringContainsString('Удалено записей журнала действий: 3 (старше 90 дн.).', $body);
         self::assertStringContainsString('Успешно', $body);
         self::assertStringContainsString('Ошибка', $body);
         self::assertStringContainsString('Кэш Twig', $body);

@@ -329,6 +329,11 @@ final class SystemStatusService
                 'description' => 'Удаление файлов старше 7 дней из корзины медиатеки.',
                 'command' => 'php bin/cleanup-media-trash.php',
             ],
+            TaskStatusService::TASK_CLEANUP_ADMIN_ACTIONS => [
+                'label' => 'Очистка журнала действий',
+                'description' => 'Удаление записей журнала действий старше 90 дней.',
+                'command' => 'php bin/cleanup-admin-actions.php',
+            ],
         ];
 
         $tasks = [];

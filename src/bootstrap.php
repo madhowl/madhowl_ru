@@ -804,6 +804,7 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/settings', [AdminSettingsController::class, 'edit']);
     $group->post('/settings', [AdminSettingsController::class, 'update']);
 
+    $group->get('/audit/export', [AdminAuditController::class, 'export']);
     $group->get('/audit', [AdminAuditController::class, 'index']);
 })->middleware($container->get(AuthMiddleware::class))->middleware($container->get(AdminOnlyMiddleware::class));
 
