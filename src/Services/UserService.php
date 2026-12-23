@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\User;
+use App\Models\UserRole;
 use App\Repositories\ArticleRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\UserRepository;
@@ -30,6 +31,7 @@ final class UserService
      *     user: User,
      *     articles_count: int,
      *     books_count: int,
+     *     role_label: string,
      *     can_delete: bool,
      *     delete_reason: string|null
      * }>
@@ -37,6 +39,7 @@ final class UserService
     public function authorsForAdmin(int $currentUserId): array
     {
         $totalUsers = $this->userRepository->countAll();
+        $adminCount = $this->userRepository->countAdmins();
         $authors = [];
 
         foreach ($this->userRepository->findAllWithContentCounts() as $user) {
@@ -48,12 +51,14 @@ final class UserService
                 $articlesCount,
                 $booksCount,
                 $totalUsers,
+                $adminCount,
             );
 
             $authors[] = [
                 'user' => $user,
                 'articles_count' => $articlesCount,
                 'books_count' => $booksCount,
+                'role_label' => $user->roleLabel(),
                 'can_delete' => $deleteReason === null,
                 'delete_reason' => $deleteReason,
             ];
@@ -91,21 +96,47 @@ final class UserService
         return password_verify($password, $user->password_hash);
     }
 
-    public function create(string $name, string $email, string $password): User
-    {
+    public function create(
+        string $name,
+        string $email,
+        string $password,
+        UserRole $role = UserRole::Admin,
+    ): User {
         $user = new User();
         $user->name = trim($name);
         $user->email = $this->normalizeEmail($email);
         $user->password_hash = password_hash($password, PASSWORD_DEFAULT);
+        $user->role = $role;
         $this->userRepository->save($user);
 
         return $user;
     }
 
-    public function update(User $user, string $name, string $email, ?string $newPassword = null): void
-    {
+    /**
+     * @throws DomainException
+     */
+    public function update(
+        User $user,
+        string $name,
+        string $email,
+        ?string $newPassword = null,
+        ?UserRole $role = null,
+    ): void {
+        if (
+            $role !== null
+            && $role !== $user->role
+            && $user->isAdmin()
+            && $this->userRepository->countAdmins() <= 1
+        ) {
+            throw new DomainException('Нельзя понизить последнего администратора.');
+        }
+
         $user->name = trim($name);
         $user->email = $this->normalizeEmail($email);
+
+        if ($role !== null) {
+            $user->role = $role;
+        }
 
         if ($newPassword !== null && $newPassword !== '') {
             $user->password_hash = password_hash($newPassword, PASSWORD_DEFAULT);
@@ -153,6 +184,7 @@ final class UserService
             $this->articleRepository->countByAuthor((int) $user->id),
             $this->bookRepository->countByAuthor((int) $user->id),
             $this->userRepository->countAll(),
+            $this->userRepository->countAdmins(),
         );
 
         if ($reason !== null) {
@@ -173,6 +205,7 @@ final class UserService
         int $articlesCount,
         int $booksCount,
         int $totalUsers,
+        int $adminCount,
     ): ?string {
         if ((int) $user->id === $currentUserId) {
             return 'Нельзя удалить собственный аккаунт.';
@@ -180,6 +213,10 @@ final class UserService
 
         if ($totalUsers <= 1) {
             return 'Нельзя удалить последнего пользователя.';
+        }
+
+        if ($user->isAdmin() && $adminCount <= 1) {
+            return 'Нельзя удалить последнего администратора.';
         }
 
         if ($articlesCount > 0 || $booksCount > 0) {

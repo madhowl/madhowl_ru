@@ -8,6 +8,7 @@ use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Models\Tag;
 use App\Repositories\TagRepository;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Views\FrontView;
 use Illuminate\Support\Str;
@@ -22,8 +23,9 @@ final class TagController extends AbstractAdminController
         Flash $flash,
         FrontView $frontView,
         private readonly TagRepository $tagRepository,
+        ?AdminActionService $adminActions = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActions);
     }
 
     public function index(): ResponseInterface
@@ -54,6 +56,7 @@ final class TagController extends AbstractAdminController
         $this->fill($tag, $form);
         $this->tagRepository->save($tag);
 
+        $this->logAction(AdminActionService::ACTION_TAG_CREATE, 'tag', (int) $tag->id, (string) $tag->name);
         $this->flash->add('success', 'Тег создан.');
 
         return $this->redirect('/admin/tags');
@@ -79,6 +82,7 @@ final class TagController extends AbstractAdminController
         $this->fill($tag, $form);
         $this->tagRepository->save($tag);
 
+        $this->logAction(AdminActionService::ACTION_TAG_UPDATE, 'tag', (int) $tag->id, (string) $tag->name);
         $this->flash->add('success', 'Тег обновлён.');
 
         return $this->redirect('/admin/tags');
@@ -100,7 +104,10 @@ final class TagController extends AbstractAdminController
             return $this->redirect('/admin/tags');
         }
 
+        $tagId = (int) $tag->id;
+        $tagName = (string) $tag->name;
         $this->tagRepository->delete($tag);
+        $this->logAction(AdminActionService::ACTION_TAG_DELETE, 'tag', $tagId, $tagName);
         $this->flash->add(
             'success',
             $articleCount > 0

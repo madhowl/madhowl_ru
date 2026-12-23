@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Models\Category;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\CategoryService;
 use App\Views\FrontView;
@@ -23,8 +24,9 @@ final class CategoryController extends AbstractAdminController
         Flash $flash,
         FrontView $frontView,
         private readonly CategoryService $categoryService,
+        ?AdminActionService $adminActions = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActions);
     }
 
     public function index(): ResponseInterface
@@ -60,6 +62,12 @@ final class CategoryController extends AbstractAdminController
             return $this->formView(null, [$exception->getMessage()], $form);
         }
 
+        $this->logAction(
+            AdminActionService::ACTION_CATEGORY_CREATE,
+            'category',
+            (int) $category->id,
+            (string) $category->name,
+        );
         $this->flash->add('success', 'Категория создана.');
 
         return $this->redirect('/admin/categories');
@@ -90,6 +98,12 @@ final class CategoryController extends AbstractAdminController
             return $this->formView($category, [$exception->getMessage()], $form);
         }
 
+        $this->logAction(
+            AdminActionService::ACTION_CATEGORY_UPDATE,
+            'category',
+            (int) $category->id,
+            (string) $category->name,
+        );
         $this->flash->add('success', 'Категория обновлена.');
 
         return $this->redirect('/admin/categories');
@@ -111,7 +125,10 @@ final class CategoryController extends AbstractAdminController
             return $this->redirect('/admin/categories');
         }
 
+        $categoryId = (int) $category->id;
+        $categoryName = (string) $category->name;
         $this->categoryService->delete($category);
+        $this->logAction(AdminActionService::ACTION_CATEGORY_DELETE, 'category', $categoryId, $categoryName);
         $this->flash->add(
             'success',
             $articleCount > 0

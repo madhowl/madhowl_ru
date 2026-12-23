@@ -12,6 +12,7 @@ use App\Models\ArticleStatus;
 use App\Models\Category;
 use App\Models\Tag;
 use App\Models\User;
+use App\Models\UserRole;
 use Dotenv\Dotenv;
 use PHPUnit\Framework\TestCase;
 
@@ -56,6 +57,8 @@ final class InstallerTest extends TestCase
 
         self::assertInstanceOf(User::class, $user);
         self::assertSame('admin@example.com', $user->email);
+        self::assertSame(UserRole::Admin, $user->role);
+        self::assertTrue($user->isAdmin());
         self::assertTrue($installer->isInstalled());
         self::assertFileExists($this->basePath . '/storage/installed.lock');
         self::assertFileDoesNotExist($this->basePath . '/storage/install.key');

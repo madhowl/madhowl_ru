@@ -13,6 +13,7 @@ use App\Models\ViewTarget;
 use App\Repositories\BookChapterRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\TagRepository;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\BookService;
 use App\Services\CategoryService;
@@ -41,8 +42,9 @@ final class BookChapterController extends AbstractAdminController
         private readonly TagRepository $tagRepository,
         private readonly SeoService $seoService,
         private readonly ContentRevisionService $revisions,
+        ?AdminActionService $adminActions = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActions);
     }
 
     public function index(ServerRequestInterface $request, array $args): ResponseInterface
@@ -111,6 +113,12 @@ final class BookChapterController extends AbstractAdminController
         $this->fill($chapter, $form);
         $this->chapterRepository->save($chapter);
         $this->revisions->record(ContentRevisionService::TYPE_CHAPTER, $chapter);
+        $this->logAction(
+            AdminActionService::ACTION_CHAPTER_CREATE,
+            'chapter',
+            (int) $chapter->id,
+            sprintf('%s: %s', (string) $book->title, (string) $chapter->title),
+        );
 
         $this->flash->add('success', 'Глава создана.');
 
@@ -171,6 +179,12 @@ final class BookChapterController extends AbstractAdminController
         $this->fill($chapter, $form);
         $this->chapterRepository->save($chapter);
         $this->revisions->record(ContentRevisionService::TYPE_CHAPTER, $chapter);
+        $this->logAction(
+            AdminActionService::ACTION_CHAPTER_UPDATE,
+            'chapter',
+            (int) $chapter->id,
+            sprintf('%s: %s', (string) $book->title, (string) $chapter->title),
+        );
         $this->flash->add('success', 'Глава обновлена.');
 
         return $this->redirect('/admin/books/' . $book->id . '/chapters');
@@ -187,7 +201,15 @@ final class BookChapterController extends AbstractAdminController
             return $this->redirect('/admin/books/' . $book->id . '/chapters');
         }
 
+        $chapterId = (int) $chapter->id;
+        $chapterTitle = (string) $chapter->title;
         $this->chapterRepository->delete($chapter);
+        $this->logAction(
+            AdminActionService::ACTION_CHAPTER_TRASH,
+            'chapter',
+            $chapterId,
+            sprintf('%s: %s', (string) $book->title, $chapterTitle),
+        );
         $this->flash->add('success', 'Глава перемещена в корзину.');
 
         return $this->redirect('/admin/books/' . $book->id . '/chapters');
@@ -211,6 +233,12 @@ final class BookChapterController extends AbstractAdminController
         }
 
         $this->chapterRepository->restore($chapter);
+        $this->logAction(
+            AdminActionService::ACTION_CHAPTER_RESTORE,
+            'chapter',
+            (int) $chapter->id,
+            sprintf('%s: %s', (string) $book->title, (string) $chapter->title),
+        );
         $this->flash->add(
             'success',
             $slugChanged
@@ -230,9 +258,17 @@ final class BookChapterController extends AbstractAdminController
             throw new NotFoundException('Глава не найдена в корзине.');
         }
 
-        $this->revisions->deleteFor(ContentRevisionService::TYPE_CHAPTER, (int) $chapter->id);
+        $chapterId = (int) $chapter->id;
+        $chapterTitle = (string) $chapter->title;
+        $this->revisions->deleteFor(ContentRevisionService::TYPE_CHAPTER, $chapterId);
         $this->chapterRepository->forceDelete($chapter);
-        $this->viewService->forget(ViewTarget::Chapter, (int) $chapter->id);
+        $this->viewService->forget(ViewTarget::Chapter, $chapterId);
+        $this->logAction(
+            AdminActionService::ACTION_CHAPTER_FORCE_DELETE,
+            'chapter',
+            $chapterId,
+            sprintf('%s: %s', (string) $book->title, $chapterTitle),
+        );
         $this->flash->add('success', 'Глава удалена окончательно.');
 
         return $this->redirect('/admin/books/' . $book->id . '/chapters?trashed=1');

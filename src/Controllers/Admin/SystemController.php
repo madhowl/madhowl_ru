@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\SystemStatusService;
 use App\Views\FrontView;
@@ -18,8 +19,9 @@ final class SystemController extends AbstractAdminController
         Flash $flash,
         FrontView $frontView,
         private readonly SystemStatusService $systemStatusService,
+        ?AdminActionService $adminActions = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActions);
     }
 
     public function index(): ResponseInterface
@@ -35,6 +37,12 @@ final class SystemController extends AbstractAdminController
     public function clearTwigCache(): ResponseInterface
     {
         $deleted = $this->systemStatusService->clearTwigCache();
+        $this->logAction(
+            AdminActionService::ACTION_SYSTEM_CLEAR_CACHE,
+            'system',
+            null,
+            sprintf('Удалено файлов: %d', $deleted),
+        );
         $this->flash->add('success', sprintf('Кэш Twig очищен. Удалено файлов: %d.', $deleted));
 
         return $this->redirect('/admin/system');

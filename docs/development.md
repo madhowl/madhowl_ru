@@ -147,6 +147,7 @@ bash bin/dev-server.sh --port=8000 --database=/tmp/mvc-2026-dev.sqlite --reset
 | Инициализация SQLite         | `php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --fresh` |
 | Демо-данные                  | `php bin/db-init.php --driver=sqlite --database=/tmp/blog.sqlite --seed=sql/seed_blog_data_deepseek.sql` |
 | Первый администратор         | `php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'` |
+| Редактор                     | `php bin/create-user.php --email=editor@example.com --password='Vj7#mQ2pLx9a' --role=editor` |
 | Ключ установщика             | `php bin/install-key.php`                                                 |
 | Мастер установки             | `php install/install.php`                                                 |
 | Аудит HTML статей, страниц и глав | `php bin/sanitize-content.php --dry-run`                              |

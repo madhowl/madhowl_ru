@@ -1,0 +1,78 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — Журнал действий{% endblock %}
+{% block description %}Журнал действий администраторов и редакторов {{ site.name }}.{% endblock %}
+
+{% block content %}
+<div class="panel-card mb-3">
+    <form action="/admin/audit" method="get" class="p-3 d-flex flex-wrap gap-2 align-items-end">
+        <div class="flex-grow-1" style="min-width: 220px;">
+            <label for="auditAction" class="form-label-custom">Действие</label>
+            <select class="form-select form-control-custom" id="auditAction" name="action">
+                <option value="">Все действия</option>
+                {% for value, label in action_options %}
+                    <option value="{{ value }}"{% if action_filter == value %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn-custom"><i class="bi bi-funnel" aria-hidden="true"></i> Фильтр</button>
+        {% if action_filter is not empty %}
+            <a href="/admin/audit" class="btn-outline-custom">Сбросить</a>
+        {% endif %}
+    </form>
+</div>
+
+<div class="panel-card">
+    <div class="panel-header">
+        <span>Журнал действий</span>
+        <span class="panel-header-meta">{{ pagination.total }} записей</span>
+    </div>
+
+    {% if entries is empty %}
+        <div class="p-4 text-muted-custom">Действий пока не зафиксировано.</div>
+    {% else %}
+        <div class="table-responsive">
+            <table class="table-custom">
+                <thead>
+                <tr>
+                    <th scope="col">Дата</th>
+                    <th scope="col">Пользователь</th>
+                    <th scope="col">Действие</th>
+                    <th scope="col">Объект</th>
+                    <th scope="col">IP</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for entry in entries %}
+                    <tr>
+                        <td class="text-nowrap">{{ entry.created_at }}</td>
+                        <td>
+                            <div class="fw-bold">{{ entry.user_name }}</div>
+                            <div class="small text-muted-custom">{{ entry.user_email }}</div>
+                        </td>
+                        <td>
+                            <div>{{ entry.action_label }}</div>
+                            {% if entry.label is not empty %}
+                                <div class="small text-muted-custom">{{ entry.label }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if entry.entity_label is not empty %}
+                                <span class="badge-custom secondary">{{ entry.entity_label }}{% if entry.entity_id is not null %} #{{ entry.entity_id }}{% endif %}</span>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td><code>{{ entry.ip_address is not empty ? entry.ip_address : '—' }}</code></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</div>
+
+{% if pagination.last_page > 1 %}
+    {% include 'partials/pagination.html.twig' with {pagination: pagination} only %}
+{% endif %}
+{% endblock %}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Flash;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Views\FrontView;
 use Psr\Http\Message\ResponseInterface;
@@ -15,6 +16,7 @@ abstract class AbstractAdminController extends AbstractController
         protected readonly AuthService $authService,
         protected readonly Flash $flash,
         protected readonly FrontView $frontView,
+        protected readonly ?AdminActionService $adminActions = null,
     ) {}
 
     /**
@@ -28,10 +30,25 @@ abstract class AbstractAdminController extends AbstractController
         return $context + [
             'admin_user' => [
                 'name' => $user->name ?? 'Администратор',
-                'role' => 'Администратор',
+                'role' => $user?->roleLabel() ?? 'Администратор',
                 'avatar' => 'assets/images/avatar-admin.png',
             ],
         ];
+    }
+
+    protected function logAction(
+        string $action,
+        ?string $entityType = null,
+        ?int $entityId = null,
+        ?string $label = null,
+    ): void {
+        $user = $this->authService->user();
+
+        if ($user === null) {
+            return;
+        }
+
+        $this->adminActions?->record($user, $action, $entityType, $entityId, $label);
     }
 
     /**

@@ -16,6 +16,7 @@ use App\Repositories\BookRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Security\RedirectValidator;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\BookCoverService;
 use App\Services\BookService;
@@ -53,8 +54,9 @@ final class BookController extends AbstractAdminController
         private readonly SeoService $seoService,
         private readonly RedirectValidator $redirectValidator,
         private readonly ContentRevisionService $revisions,
+        ?AdminActionService $adminActions = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActions);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface
@@ -159,6 +161,7 @@ final class BookController extends AbstractAdminController
         }
 
         $this->revisions->record(ContentRevisionService::TYPE_BOOK, $book);
+        $this->logAction(AdminActionService::ACTION_BOOK_CREATE, 'book', (int) $book->id, (string) $book->title);
         $this->flash->add('success', 'Книга создана. Добавьте главы.');
 
         return $this->redirect('/admin/books/' . $book->id . '/chapters');
@@ -229,6 +232,7 @@ final class BookController extends AbstractAdminController
 
         $this->revisions->record(ContentRevisionService::TYPE_BOOK, $book);
         $this->deleteReplacedCover($oldCover, (string) ($book->cover_path ?? ''));
+        $this->logAction(AdminActionService::ACTION_BOOK_UPDATE, 'book', (int) $book->id, (string) $book->title);
         $this->flash->add('success', 'Книга обновлена.');
 
         return $this->redirect('/admin/books/' . $book->id . '/edit');
@@ -240,6 +244,7 @@ final class BookController extends AbstractAdminController
 
         try {
             $this->bookService->publish($book);
+            $this->logAction(AdminActionService::ACTION_BOOK_PUBLISH, 'book', (int) $book->id, (string) $book->title);
             $this->flash->add('success', 'Книга опубликована.');
         } catch (DomainException $exception) {
             $this->flash->add('error', $exception->getMessage());
@@ -252,6 +257,7 @@ final class BookController extends AbstractAdminController
     {
         $book = $this->findBook((int) ($args['id'] ?? 0));
         $this->bookService->unpublish($book);
+        $this->logAction(AdminActionService::ACTION_BOOK_UNPUBLISH, 'book', (int) $book->id, (string) $book->title);
         $this->flash->add('success', 'Книга снята с публикации.');
 
         return $this->redirect('/admin/books/' . $book->id . '/edit');
@@ -260,7 +266,10 @@ final class BookController extends AbstractAdminController
     public function destroy(ServerRequestInterface $request, array $args): ResponseInterface
     {
         $book = $this->findBook((int) ($args['id'] ?? 0));
+        $bookId = (int) $book->id;
+        $bookTitle = (string) $book->title;
         $this->bookRepository->delete($book);
+        $this->logAction(AdminActionService::ACTION_BOOK_TRASH, 'book', $bookId, $bookTitle);
         $this->flash->add('success', 'Книга перемещена в корзину.');
 
         return $this->redirect('/admin/books');
@@ -275,6 +284,7 @@ final class BookController extends AbstractAdminController
         }
 
         $slugChanged = $this->restoreFromTrash($book);
+        $this->logAction(AdminActionService::ACTION_BOOK_RESTORE, 'book', (int) $book->id, (string) $book->title);
 
         $this->flash->add(
             'success',
@@ -294,11 +304,14 @@ final class BookController extends AbstractAdminController
             throw new NotFoundException('Книга не найдена в корзине.');
         }
 
+        $bookId = (int) $book->id;
+        $bookTitle = (string) $book->title;
         $cover = (string) ($book->cover_path ?? '');
-        $this->viewService->forgetBook((int) $book->id);
+        $this->viewService->forgetBook($bookId);
         $this->revisions->deleteForBook($book);
         $this->bookRepository->forceDelete($book);
         $this->deleteReplacedCover($cover, '');
+        $this->logAction(AdminActionService::ACTION_BOOK_FORCE_DELETE, 'book', $bookId, $bookTitle);
         $this->flash->add('success', 'Книга удалена окончательно.');
 
         return $this->redirect('/admin/books?trashed=1');
@@ -424,6 +437,15 @@ final class BookController extends AbstractAdminController
         };
 
         $this->flashBulkResult($done, $errors, $label[0], $label[1], $label[2], $label[3]);
+
+        if ($done > 0) {
+            $this->logAction(
+                AdminActionService::ACTION_BOOK_BULK,
+                'book',
+                null,
+                sprintf('%s: %d', $action, $done),
+            );
+        }
 
         return $this->redirect($redirect);
     }

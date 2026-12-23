@@ -35,5 +35,6 @@ return [
         ['key' => 'redirects', 'label' => 'Редиректы', 'url' => '/admin/redirects', 'icon' => 'bi-signpost-split'],
         ['key' => 'settings', 'label' => 'Настройки', 'url' => '/admin/settings', 'icon' => 'bi-gear'],
         ['key' => 'system', 'label' => 'Система', 'url' => '/admin/system', 'icon' => 'bi-cpu'],
+        ['key' => 'audit', 'label' => 'Журнал действий', 'url' => '/admin/audit', 'icon' => 'bi-clock-history'],
     ],
 ];

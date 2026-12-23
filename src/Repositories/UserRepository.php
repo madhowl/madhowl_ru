@@ -55,6 +55,11 @@ final class UserRepository
         return User::query()->count();
     }
 
+    public function countAdmins(): int
+    {
+        return User::query()->where('role', 'admin')->count();
+    }
+
     public function emailExists(string $email, ?int $exceptId = null): bool
     {
         $query = User::query()->where('email', strtolower(trim($email)));

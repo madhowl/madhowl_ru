@@ -11,6 +11,7 @@ use Illuminate\Database\Schema\Builder;
 final class Schema
 {
     private const array TABLES = [
+        'admin_actions',
         'article_category',
         'article_tag',
         'articles',
@@ -55,7 +56,34 @@ final class Schema
                 $table->string('name');
                 $table->string('email')->unique();
                 $table->string('password_hash');
+                $table->string('role', 20)->default('admin');
                 $table->timestamps();
+            });
+        } else {
+            self::upgradeUsers($schema);
+        }
+
+        if (!$schema->hasTable('admin_actions')) {
+            $schema->create('admin_actions', static function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('user_id')->nullable();
+                $table->string('user_name');
+                $table->string('user_email');
+                $table->string('action', 100);
+                $table->string('entity_type', 50)->nullable();
+                $table->unsignedBigInteger('entity_id')->nullable();
+                $table->string('label', 255)->nullable();
+                $table->string('ip_address', 45)->nullable();
+                $table->timestamps();
+
+                $table->index(['created_at', 'id'], 'idx_admin_actions_created');
+                $table->index('action', 'idx_admin_actions_action');
+                $table->index(['entity_type', 'entity_id'], 'idx_admin_actions_entity');
+                $table->index('user_id', 'idx_admin_actions_user');
+                $table->foreign('user_id')
+                    ->references('id')
+                    ->on('users')
+                    ->nullOnDelete();
             });
         }
 
@@ -289,6 +317,17 @@ final class Schema
                 $table->index('last_seen_at', 'idx_not_found_logs_last_seen');
             });
         }
+    }
+
+    private static function upgradeUsers(Builder $schema): void
+    {
+        if ($schema->hasColumn('users', 'role')) {
+            return;
+        }
+
+        $schema->table('users', static function (Blueprint $table): void {
+            $table->string('role', 20)->default('admin');
+        });
     }
 
     private static function upgradeArticles(Builder $schema): void

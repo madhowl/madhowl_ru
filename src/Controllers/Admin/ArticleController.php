@@ -15,6 +15,7 @@ use App\Repositories\ArticleRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Security\RedirectValidator;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\CategoryService;
 use App\Services\ContentRevisionService;
@@ -50,8 +51,9 @@ final class ArticleController extends AbstractAdminController
         private readonly RedirectValidator $redirectValidator,
         private readonly ViewService $viewService,
         private readonly ContentRevisionService $revisions,
+        ?AdminActionService $adminActions = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActions);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface
@@ -157,6 +159,12 @@ final class ArticleController extends AbstractAdminController
         }
 
         $this->revisions->record(ContentRevisionService::TYPE_ARTICLE, $article);
+        $this->logAction(
+            AdminActionService::ACTION_ARTICLE_CREATE,
+            'article',
+            (int) $article->id,
+            (string) $article->title,
+        );
         $this->flash->add('success', 'Статья создана.');
 
         return $this->redirect('/admin/articles/' . $article->id . '/edit');
@@ -222,6 +230,12 @@ final class ArticleController extends AbstractAdminController
     {
         $article = $this->findArticle((int) ($args['id'] ?? 0));
         $this->articleRepository->publishNow($article);
+        $this->logAction(
+            AdminActionService::ACTION_ARTICLE_PUBLISH,
+            'article',
+            (int) $article->id,
+            (string) $article->title,
+        );
         $this->flash->add('success', 'Статья опубликована.');
         $body = $this->body($request);
 
@@ -235,6 +249,12 @@ final class ArticleController extends AbstractAdminController
     {
         $article = $this->findArticle((int) ($args['id'] ?? 0));
         $this->articleRepository->unpublish($article);
+        $this->logAction(
+            AdminActionService::ACTION_ARTICLE_UNPUBLISH,
+            'article',
+            (int) $article->id,
+            (string) $article->title,
+        );
         $this->flash->add('success', 'Статья снята с публикации.');
         $body = $this->body($request);
 
@@ -276,6 +296,12 @@ final class ArticleController extends AbstractAdminController
 
         $this->revisions->record(ContentRevisionService::TYPE_ARTICLE, $article);
         $this->deleteReplacedCover($oldCover, (string) ($article->cover_path ?? ''));
+        $this->logAction(
+            AdminActionService::ACTION_ARTICLE_UPDATE,
+            'article',
+            (int) $article->id,
+            (string) $article->title,
+        );
 
         $this->flash->add('success', 'Статья обновлена.');
 
@@ -285,7 +311,10 @@ final class ArticleController extends AbstractAdminController
     public function destroy(ServerRequestInterface $request, array $args): ResponseInterface
     {
         $article = $this->findArticle((int) ($args['id'] ?? 0));
+        $articleId = (int) $article->id;
+        $articleTitle = (string) $article->title;
         $this->articleRepository->delete($article);
+        $this->logAction(AdminActionService::ACTION_ARTICLE_TRASH, 'article', $articleId, $articleTitle);
 
         $this->flash->add('success', 'Статья перемещена в корзину.');
 
@@ -301,6 +330,12 @@ final class ArticleController extends AbstractAdminController
         }
 
         $this->articleRepository->restore($article);
+        $this->logAction(
+            AdminActionService::ACTION_ARTICLE_RESTORE,
+            'article',
+            (int) $article->id,
+            (string) $article->title,
+        );
         $this->flash->add('success', 'Статья восстановлена.');
 
         return $this->redirect('/admin/articles');
@@ -314,11 +349,14 @@ final class ArticleController extends AbstractAdminController
             throw new NotFoundException('Статья не найдена в корзине.');
         }
 
+        $articleId = (int) $article->id;
+        $articleTitle = (string) $article->title;
         $cover = (string) ($article->cover_path ?? '');
-        $this->revisions->deleteFor(ContentRevisionService::TYPE_ARTICLE, (int) $article->id);
+        $this->revisions->deleteFor(ContentRevisionService::TYPE_ARTICLE, $articleId);
         $this->articleRepository->forceDelete($article);
-        $this->viewService->forget(ViewTarget::Article, (int) $article->id);
+        $this->viewService->forget(ViewTarget::Article, $articleId);
         $this->deleteReplacedCover($cover, '');
+        $this->logAction(AdminActionService::ACTION_ARTICLE_FORCE_DELETE, 'article', $articleId, $articleTitle);
 
         $this->flash->add('success', 'Статья удалена окончательно.');
 
@@ -388,6 +426,15 @@ final class ArticleController extends AbstractAdminController
             }
 
             $this->flashBulkResult($done, $errors, 'Категории заменены у', 'статья', 'статьи', 'статей');
+
+            if ($done > 0) {
+                $this->logAction(
+                    AdminActionService::ACTION_ARTICLE_REPLACE_CATEGORIES,
+                    'article',
+                    null,
+                    sprintf('Изменено статей: %d', $done),
+                );
+            }
 
             return $this->redirect($redirect);
         }
@@ -493,6 +540,15 @@ final class ArticleController extends AbstractAdminController
         };
 
         $this->flashBulkResult($done, $errors, $label[0], $label[1], $label[2], $label[3]);
+
+        if ($done > 0) {
+            $this->logAction(
+                AdminActionService::ACTION_ARTICLE_BULK,
+                'article',
+                null,
+                sprintf('%s: %d', $action, $done),
+            );
+        }
 
         return $this->redirect($redirect);
     }

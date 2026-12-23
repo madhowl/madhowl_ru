@@ -29,12 +29,13 @@ final class SqliteSchemaTest extends TestCase
 
             $schema = $capsule->getConnection()->getSchemaBuilder();
 
-            foreach (['users', 'categories', 'articles', 'tags', 'article_category', 'article_tag', 'pages', 'settings', 'books', 'book_chapters', 'content_views', 'redirects', 'not_found_logs'] as $table) {
+            foreach (['users', 'categories', 'articles', 'tags', 'article_category', 'article_tag', 'pages', 'settings', 'books', 'book_chapters', 'content_revisions', 'content_views', 'redirects', 'not_found_logs', 'admin_actions'] as $table) {
                 self::assertTrue($schema->hasTable($table), "Таблица {$table} не создана.");
             }
 
             self::assertTrue($schema->hasColumn('articles', 'deleted_at'));
             self::assertTrue($schema->hasColumn('pages', 'deleted_at'));
+            self::assertTrue($schema->hasColumn('users', 'role'));
         } finally {
             @unlink($path);
             @unlink($path . '-wal');
@@ -74,5 +75,59 @@ final class SqliteSchemaTest extends TestCase
 
         self::assertTrue($schema->hasColumn('articles', 'deleted_at'));
         self::assertTrue($schema->hasColumn('pages', 'deleted_at'));
+    }
+
+    public function testSchemaAddsRoleToExistingUsersAndCreatesAdminActions(): void
+    {
+        $capsule = new Capsule();
+        $capsule->addConnection([
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'prefix' => '',
+            'foreign_key_constraints' => true,
+        ]);
+        $capsule->setAsGlobal();
+        $capsule->bootEloquent();
+
+        $schema = $capsule->getConnection()->getSchemaBuilder();
+        $schema->create('users', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->string('password_hash');
+            $table->timestamps();
+        });
+        $capsule->getConnection()->table('users')->insert([
+            'name' => 'Старый администратор',
+            'email' => 'old@example.com',
+            'password_hash' => 'hash',
+            'created_at' => '2026-01-01 00:00:00',
+            'updated_at' => '2026-01-01 00:00:00',
+        ]);
+
+        self::assertFalse($schema->hasColumn('users', 'role'));
+        self::assertFalse($schema->hasTable('admin_actions'));
+
+        Schema::create($capsule);
+        Schema::create($capsule);
+
+        self::assertTrue($schema->hasColumn('users', 'role'));
+        self::assertTrue($schema->hasTable('admin_actions'));
+        self::assertTrue($schema->hasColumns('admin_actions', [
+            'user_id',
+            'user_name',
+            'user_email',
+            'action',
+            'entity_type',
+            'entity_id',
+            'label',
+            'ip_address',
+            'created_at',
+            'updated_at',
+        ]));
+        self::assertSame(
+            'admin',
+            $capsule->getConnection()->table('users')->where('email', 'old@example.com')->value('role'),
+        );
     }
 }

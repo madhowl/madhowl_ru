@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $email
  * @property string $password_hash
+ * @property UserRole $role
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, Article> $articles
@@ -27,11 +28,32 @@ class User extends Model
         'name',
         'email',
         'password_hash',
+        'role',
+    ];
+
+    protected $attributes = [
+        'role' => 'admin',
+    ];
+
+    protected $casts = [
+        'role' => UserRole::class,
     ];
 
     protected $hidden = [
         'password_hash',
     ];
+
+    public function isAdmin(): bool
+    {
+        return $this->role === UserRole::Admin;
+    }
+
+    public function roleLabel(): string
+    {
+        $role = $this->role;
+
+        return $role instanceof UserRole ? $role->label() : UserRole::from((string) $role)->label();
+    }
 
     public function articles(): HasMany
     {
