@@ -15,8 +15,8 @@ Controller ──▶ Service ──▶ Repository ──▶ Eloquent Model ─�
 | Слой       | Каталог                  | Ответственность                                                                                                 |
 |------------|--------------------------|-----------------------------------------------------------------------------------------------------------------|
 | Controller | `src/Controllers`        | Приём PSR-7 запроса, извлечение параметров, координация сервисов/репозиториев, формирование `ResponseInterface` |
-| Middleware | `src/Http/Middleware`    | CSRF-проверка и защита `/admin` авторизацией                                                                    |
-| Service    | `src/Services`           | Бизнес-правила, авторизация, авторы и профиль, иерархия категорий, загрузка обложек, медиатека и учёт просмотров |
+| Middleware | `src/Http/Middleware`    | CSRF-проверка, защита `/admin` авторизацией и ограничение admin-only разделов ролью `admin`                     |
+| Service    | `src/Services`           | Бизнес-правила, авторизация, авторы/роли и профиль, журнал действий, иерархия категорий, загрузка обложек, медиатека и учёт просмотров |
 | Repository | `src/Repositories`       | Запросы к БД через Eloquent, сборка моделей, коллекций и `Page` DTO                                             |
 | Filter     | `src/Filters`            | Типизированные DTO фильтров списков админки: разбор query-параметров, белые списки сортировки и сборка URL     |
 | Model      | `src/Models`             | Eloquent-модели, отношения, casts, query scopes, вычисляемые аксессоры                                          |
@@ -104,7 +104,9 @@ graph TD
 4. Глобальный `CsrfMiddleware` проверяет `_token` у `POST`, `PUT`, `PATCH`, `DELETE`; для AJAX допускается заголовок
    `X-CSRF-Token`.
 5. Для группы `/admin` дополнительно работает `AuthMiddleware`; неавторизованный запрос перенаправляется на
-   `/login?redirect=...`.
+   `/login?redirect=...`. Для admin-only маршрутов (`/admin/users*`, `/admin/settings*`, `/admin/system*`,
+   `/admin/redirects*`, `/admin/audit*`) дополнительно подключён `AdminOnlyMiddleware`: при роли `editor` выбрасывается
+   `ForbiddenException` (`403`).
 6. Контроллер обращается к сервису/репозиторию; при отсутствии сущности выбрасывает
    `League\Route\Http\Exception\NotFoundException`.
 7. Контроллер передаёт данные во `FrontView`, получает строку и оборачивает её в
@@ -157,6 +159,7 @@ graph TD
 | `GET` | `/admin/search?q=`                | `Admin\GlobalSearchController::index` | Глобальный поиск по материалам админки, включая корзину         |
 | `GET` | `/admin/system`                   | `Admin\SystemController::index`        | Системный статус: PHP, БД, файлы, права, cron-маркеры, последние ошибки журнала и кэш Twig |
 | `POST`| `/admin/system/clear-cache`       | `Admin\SystemController::clearTwigCache` | Очистка `storage/cache/twig` с проверкой CSRF                  |
+| `GET` | `/admin/audit`                    | `Admin\AuditController::index`        | Журнал действий (только `admin`, фильтр `?action=`, пагинация)   |
 | `GET` | `/admin/redirects`                | `Admin\RedirectController::index`      | Правила редиректов и вкладка журнала 404 (`?tab=404`)           |
 | `GET` | `/admin/redirects/create`         | `Admin\RedirectController::create`     | Форма нового редиректа (с `?source_path=`)                      |
 | `POST`| `/admin/redirects`                | `Admin\RedirectController::store`      | Создание редиректа                                              |
@@ -248,6 +251,11 @@ graph TD
 > маршрутов с регулярными выражениями. Маршрут главы `/books/{bookSlug}/chapters/{chapterSlug}` объявлен выше
 > `/books/{slug}`, чтобы slug книги не перехватывал главы.
 
+Admin-only маршруты (`/admin/users*`, `/admin/settings*`, `/admin/system*`, `/admin/redirects*`, `/admin/audit*`)
+зарегистрированы отдельной группой с `AuthMiddleware` и `AdminOnlyMiddleware`, сформированной после основной группы
+`/admin`; порядок статичных маршрутов перед регулярными сохраняется. Пункты меню для редактора скрывает
+`App\Core\AdminNavigation::filter()` на основе `config/site.php`.
+
 Маршрута `/install` в таблице нет: `public/index.php` перехватывает его до сборки контейнера и подключает
 `install/install.php`. Прямой доступ к файлам `install/` закрыт отдельным `.htaccess`.
 
@@ -259,7 +267,7 @@ graph TD
 - `DatabaseConfig` — валидация параметров MySQL/SQLite и преобразование в overrides для `Database::boot()`.
 - `EnvWriter` — атомарная запись `.env`, резервная копия старого файла, права `600`.
 - `DemoContent` — 3 категории, 3 тега и демонстрационная статья через Eloquent и `ContentSanitizer`.
-- `Installer` — проверка БД, схема, администратор, lock-файл `storage/installed.lock`.
+- `Installer` — проверка БД, схема, администратор с ролью `admin` (`UserRole::Admin`), lock-файл `storage/installed.lock`.
 
 Подробнее: [Установка](installation.md).
 

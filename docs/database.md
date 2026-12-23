@@ -63,17 +63,20 @@ mysql -u admin -p blog-2026 < sql/seed_blog_data_deepseek.sql
 
 `bin/db-init.php` поддерживает `--fresh` (удалить таблицы), `--driver`, `--database`, `--seed`. Для SQLite сид
 импортируется с преобразованием MySQL-экранирования `\n` в реальные переводы строк. Без `--fresh` команда
-идемпотентно добавляет недостающие таблицы (включая `pages`, `settings`, `books` и `book_chapters`), а также
-недостающие колонки `deleted_at` в существующие таблицы `articles` и `pages`.
+идемпотентно добавляет недостающие таблицы (включая `pages`, `settings`, `books`, `book_chapters`,
+`content_revisions`, `redirects`, `not_found_logs` и `admin_actions`), а также недостающие колонки `deleted_at`
+в существующие таблицы `articles` и `pages` и колонку `users.role` (существующим пользователям проставляется
+`admin`).
 
 Первый администратор создаётся командой:
 
 ```bash
 php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
+# роль редактора: --role=editor (по умолчанию admin)
 # или задайте ADMIN_NAME / ADMIN_EMAIL, пароль передайте флагом --password
 ```
 
-Команда создаёт пользователя или обновляет существующего с тем же email. Пароль проверяется
+Команда создаёт пользователя или обновляет существующего с тем же email (включая имя, пароль и роль). Пароль проверяется
 `App\Security\PasswordPolicy` (12+ символов, буква и цифра); подробности — в [auth.md](auth.md). Те же правила
 действуют в веб-формах `/admin/users` и `/admin/profile`.
 
@@ -83,7 +86,7 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 
 | Таблица            | Назначение                                          |
 |--------------------|-----------------------------------------------------|
-| `users`            | Авторы                                              |
+| `users`            | Авторы и пользователи админки (`role` = `admin`/`editor`) |
 | `articles`         | Статьи (`status`, обложка, soft delete)              |
 | `categories`       | Категории (поддерживают иерархию через `parent_id`) |
 | `tags`             | Теги                                                |
@@ -95,6 +98,7 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 | `content_views`    | Дневные агрегаты просмотров статей, книг и глав (`viewable_type`, `viewable_id`, `viewed_on`, `view_count`) |
 | `redirects`        | Правила перенаправлений (`source_path` unique, `target_url`, код 301/302/308, активность, `hits`) |
 | `not_found_logs`   | Агрегированный журнал 404 (`path` unique, `hits`, `last_seen_at`) |
+| `admin_actions`    | Журнал ключевых действий администраторов и редакторов (`user_id` → `users.id` ON DELETE SET NULL) |
 | `article_category` | Pivot статья ↔ категория                            |
 | `article_tag`      | Pivot статья ↔ тег                                  |
 
@@ -136,6 +140,13 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 индексом `idx_not_found_logs_last_seen`; query-строка и статика не записываются. Обе таблицы создаются
 идемпотентно в `Schema::create()` и присутствуют в `sql/create.sql`; для существующей БД достаточно запустить
 `php bin/db-init.php` без `--fresh`.
+
+`admin_actions` хранит журнал действий: снимок пользователя (`user_id` с `ON DELETE SET NULL`, `user_name`,
+`user_email`), код `action` до 100 символов, `entity_type`/`entity_id`, подпись `label` до 255 символов, `ip_address`
+до 45 символов и timestamps. Индексы `idx_admin_actions_created (created_at, id)`, `idx_admin_actions_action`,
+`idx_admin_actions_entity (entity_type, entity_id)` и `idx_admin_actions_user` ускоряют ленту и фильтр журнала;
+подробности — в [security.md](security.md#журнал-действий-администраторов). Колонка `users.role` (`varchar(20)`,
+по умолчанию `admin`) добавлена в `sql/create.sql` и идемпотентно создаётся `Schema::upgradeUsers()`.
 
 Для SQLite схема создаётся через `Schema::create()`, поэтому `sql/create.sql` (MySQL-синтаксис) для неё не нужен.
 
@@ -369,17 +380,22 @@ class Setting extends Model
 ```php
 class User extends Model
 {
-    protected $fillable = ['name', 'email', 'password_hash'];
+    protected $fillable = ['name', 'email', 'password_hash', 'role'];
     protected $hidden = ['password_hash'];
+    protected $casts = ['role' => UserRole::class];
 
+    public function isAdmin(): bool;
+    public function roleLabel(): string; // Администратор / Редактор
     public function articles(): HasMany;
     public function books(): HasMany;
 }
 ```
 
-Связи `articles` и `books` используются для подсчёта материалов автора (`withCount()`), причём статьи и книги
-учитываются вместе с мягко удалёнными записями (без `SoftDeletingScope`). Удаление пользователя не каскадируется на контент:
-`UserService` запрещает удалять автора со статьями или книгами, а также себя и последнего пользователя.
+Роль задаётся backed enum `App\Models\UserRole` (`admin`/`editor`) и по умолчанию равна `admin`. Связи `articles` и
+`books` используются для подсчёта материалов автора (`withCount()`), причём статьи и книги учитываются вместе с мягко
+удалёнными записями (без `SoftDeletingScope`). Удаление пользователя не каскадируется на контент: `UserService`
+запрещает удалять автора со статьями или книгами, себя, последнего пользователя и последнего администратора, а также
+понижать единственного администратора.
 
 > **Важно:** колонка пароля называется `password_hash`, а не стандартная `password` Laravel. Встроенную auth-логику без
 > адаптации не подключать.
