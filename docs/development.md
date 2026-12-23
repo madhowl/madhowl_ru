@@ -153,6 +153,7 @@ bash bin/dev-server.sh --port=8000 --database=/tmp/mvc-2026-dev.sqlite --reset
 | Аудит HTML статей, страниц и глав | `php bin/sanitize-content.php --dry-run`                              |
 | Очистка HTML статей, страниц и глав | `php bin/sanitize-content.php --apply`                              |
 | Очистка корзины медиатеки    | `php bin/cleanup-media-trash.php --dry-run` / без флага — удалить просроченные |
+| Очистка журнала действий     | `php bin/cleanup-admin-actions.php --days=90 --dry-run` / без `--dry-run` — удалить старые |
 | Резервная копия               | `php bin/backup.php --output=storage/backups --keep=7`                    |
 | Пересборка автозагрузки      | `composer dump-autoload`                                                  |
 
@@ -461,6 +462,9 @@ composer test
   `--keep`, `--help`, ошибки опций, маркеры cron и запись сбоя в файловый лог;
 - `TaskStatusServiceTest` — маркеры статусов cron без секретов, повреждённые/отсутствующие файлы;
 - `MediaTrashCleanupTaskTest` — `--dry-run`, удаление просроченной корзины и маркеры задачи;
+- `AdminActionServiceTest` — запись/фильтрация/экспорт журнала действий, расширенные фильтры `/admin/audit`, CSV с защитой от формул и очистка по дате;
+- `AdminActionCleanupTaskTest` — `--dry-run` без маркера, удаление записей старше срока, граница cutoff и маркер ошибки;
+- `AdminActionCleanupCommandTest` — CLI `bin/cleanup-admin-actions.php`: `--dry-run`, `--days`, `--help`, маркер успеха и ошибки опций;
 - `SystemStatusServiceTest` — PHP/расширения, БД, диск, медиатека, бэкапы, права, cron, последние ошибки журнала и очистка кэша Twig;
 - `AdminSystemHttpTest` — `/admin/system`, пункт меню, журнал ошибок с экранированием, CSRF-защита очистки кэша, flash и отсутствие веб-запуска бэкапа;
 - `PathNormalizerTest` — нормализация путей и распознавание статических файлов;

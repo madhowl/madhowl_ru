@@ -145,7 +145,8 @@ php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
 `user_email`), код `action` до 100 символов, `entity_type`/`entity_id`, подпись `label` до 255 символов, `ip_address`
 до 45 символов и timestamps. Индексы `idx_admin_actions_created (created_at, id)`, `idx_admin_actions_action`,
 `idx_admin_actions_entity (entity_type, entity_id)` и `idx_admin_actions_user` ускоряют ленту и фильтр журнала;
-подробности — в [security.md](security.md#журнал-действий-администраторов). Колонка `users.role` (`varchar(20)`,
+старые записи удаляются командой `php bin/cleanup-admin-actions.php` по `created_at` (по умолчанию старше 90 дней).
+Подробности — в [security.md](security.md#журнал-действий-администраторов). Колонка `users.role` (`varchar(20)`,
 по умолчанию `admin`) добавлена в `sql/create.sql` и идемпотентно создаётся `Schema::upgradeUsers()`.
 
 Для SQLite схема создаётся через `Schema::create()`, поэтому `sql/create.sql` (MySQL-синтаксис) для неё не нужен.

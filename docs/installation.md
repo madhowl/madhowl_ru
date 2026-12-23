@@ -107,6 +107,8 @@ chmod 600 .env
 - `APP_DEBUG=false`, `APP_URL` с `https://`;
 - добавьте в cron очистку корзины медиатеки, например раз в сутки:
   `php /путь/к/сайту/bin/cleanup-media-trash.php`;
+- добавьте в cron очистку старого журнала действий (по умолчанию хранит 90 дней, порог задаётся `--days=N`):
+  `php /путь/к/сайту/bin/cleanup-admin-actions.php --days=90`;
 - настройте cron резервного копирования (архивы и восстановление — в [backup.md](backup.md)), например раз в
   сутки: `php /путь/к/сайту/bin/backup.php --quiet`. После запуска скрипты пишут маркеры в
   `storage/cache/task-status/`, а их статусы видны на `/admin/system`.
