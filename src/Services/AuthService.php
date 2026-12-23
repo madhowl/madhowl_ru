@@ -55,6 +55,11 @@ final class AuthService
         return $this->user() !== null;
     }
 
+    public function isAdmin(): bool
+    {
+        return $this->user()?->isAdmin() ?? false;
+    }
+
     public function attempt(string $email, string $password): bool
     {
         $email = strtolower(trim($email));

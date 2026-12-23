@@ -7,6 +7,7 @@ namespace App\Install;
 use App\Core\Database;
 use App\Core\Schema;
 use App\Models\User;
+use App\Models\UserRole;
 use App\Services\ContentSanitizer;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Throwable;
@@ -271,6 +272,7 @@ final class Installer
         $user->name = $this->oneline($options['admin_name']);
         $user->email = $email;
         $user->password_hash = $options['admin_password_hash'];
+        $user->role = UserRole::Admin;
         $user->save();
 
         $log('Администратор создан: ' . $email);

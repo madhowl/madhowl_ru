@@ -11,6 +11,7 @@ use App\Models\Book;
 use App\Models\BookStatus;
 use App\Models\BookType;
 use App\Models\User;
+use App\Models\UserRole;
 use App\Repositories\ArticleRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\UserRepository;
@@ -268,5 +269,53 @@ final class UserServiceTest extends TestCase
 
         self::assertSame(['articles' => 1, 'books' => 1], $this->users->contentCounts($author));
         self::assertNotSame([], $this->users->passwordErrors('short', 'author@example.com', 'Автор'));
+    }
+
+    public function testRoleCreateUpdateAndLastAdminProtection(): void
+    {
+        $editor = $this->users->create('Редактор', 'editor@example.com', 'St9#rTz2mQx7', UserRole::Editor);
+
+        self::assertFalse($editor->isAdmin());
+        self::assertSame(UserRole::Editor, $editor->role);
+        self::assertSame('Редактор', $editor->roleLabel());
+        self::assertSame(UserRole::Editor, $this->userRepository->findById((int) $editor->id)?->role);
+
+        try {
+            $this->users->update($this->admin, 'Администратор', 'admin@example.com', null, UserRole::Editor);
+            self::fail('Ожидалось DomainException при понижении последнего администратора.');
+        } catch (DomainException $exception) {
+            self::assertSame('Нельзя понизить последнего администратора.', $exception->getMessage());
+        }
+
+        self::assertTrue($this->userRepository->findById((int) $this->admin->id)?->isAdmin());
+
+        $secondAdmin = $this->users->create('Второй администратор', 'second@example.com', 'St9#rTz2mQx7', UserRole::Admin);
+        $this->users->update($this->admin, 'Первый редактор', 'first@example.com', null, UserRole::Editor);
+
+        self::assertFalse($this->userRepository->findById((int) $this->admin->id)?->isAdmin());
+
+        try {
+            $this->users->delete((int) $editor->id, $secondAdmin);
+            self::fail('Ожидалось DomainException при удалении последнего администратора.');
+        } catch (DomainException $exception) {
+            self::assertSame('Нельзя удалить последнего администратора.', $exception->getMessage());
+        }
+
+        self::assertNotNull($this->userRepository->findById((int) $secondAdmin->id));
+
+        $rows = $this->users->authorsForAdmin((int) $this->admin->id);
+        $labels = [];
+
+        foreach ($rows as $row) {
+            $labels[(int) $row['user']->id] = $row['role_label'];
+        }
+
+        self::assertSame('Редактор', $labels[(int) $this->admin->id]);
+        self::assertSame('Администратор', $labels[(int) $secondAdmin->id]);
+
+        $this->users->update($editor, 'Редактор', 'editor@example.com', null, UserRole::Admin);
+        $this->users->delete((int) $editor->id, $secondAdmin);
+
+        self::assertNull($this->userRepository->findById((int) $secondAdmin->id));
     }
 }
