@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\SettingsService;
 use App\Views\FrontView;
@@ -20,8 +21,9 @@ final class SettingsController extends AbstractAdminController
         Flash $flash,
         FrontView $frontView,
         private readonly SettingsService $settingsService,
+        ?AdminActionService $adminActions = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActions);
     }
 
     public function edit(): ResponseInterface
@@ -52,6 +54,7 @@ final class SettingsController extends AbstractAdminController
         }
 
         $this->settingsService->save($form);
+        $this->logAction(AdminActionService::ACTION_SETTINGS_UPDATE, 'settings');
         $this->flash->add('success', 'Настройки сайта сохранены.');
 
         return $this->redirect('/admin/settings');

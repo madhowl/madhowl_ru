@@ -11,6 +11,7 @@ use App\Models\Book;
 use App\Models\BookChapter;
 use App\Models\ContentRevision;
 use App\Models\Page;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\ContentRevisionService;
 use App\Views\FrontView;
@@ -25,8 +26,9 @@ final class RevisionController extends AbstractAdminController
         Flash $flash,
         FrontView $frontView,
         private readonly ContentRevisionService $revisionService,
+        ?AdminActionService $adminActions = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActions);
     }
 
     public function index(ServerRequestInterface $request, array $args): ResponseInterface
@@ -136,6 +138,12 @@ final class RevisionController extends AbstractAdminController
         }
 
         $newRevision = $result['revision'];
+        $this->logAction(
+            AdminActionService::ACTION_REVISION_RESTORE,
+            'revision',
+            $revisionId,
+            sprintf('%s #%d%s', $type, $id, $newRevision !== null ? ' → версия #' . $newRevision->revision_number : ''),
+        );
         $this->flash->add(
             'success',
             $newRevision !== null

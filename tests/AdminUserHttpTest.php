@@ -13,15 +13,19 @@ use App\Core\Schema;
 use App\Core\Session;
 use App\Http\Middleware\AuthMiddleware;
 use App\Http\Middleware\CsrfMiddleware;
+use App\Models\AdminAction;
 use App\Models\Article;
 use App\Models\ArticleStatus;
 use App\Models\Book;
 use App\Models\BookStatus;
 use App\Models\BookType;
+use App\Models\UserRole;
+use App\Repositories\AdminActionRepository;
 use App\Repositories\ArticleRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\UserRepository;
 use App\Security\PasswordPolicy;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\UserService;
 use App\Views\FrontView;
@@ -517,6 +521,142 @@ final class AdminUserHttpTest extends TestCase
         self::assertStringContainsString('action="/admin/users/' . $author->id . '"', $editBody);
         self::assertStringContainsString('value="Автор формы"', $editBody);
         self::assertStringContainsString('Оставьте поля пароля пустыми', $editBody);
+    }
+
+
+    public function testCreateFormAndUpdateSupportRolesAndProtectLastAdmin(): void
+    {
+        $adminActions = new AdminActionService(new AdminActionRepository());
+
+        $createForm = $this->request(
+            'GET',
+            '/admin/users/create',
+            fn(AuthService $auth, Flash $flash, FrontView $view): UserController => new UserController(
+                $auth,
+                $flash,
+                $view,
+                $this->userService,
+                $adminActions,
+            ),
+            static fn(UserController $controller, ServerRequestInterface $request): ResponseInterface => $controller->create(),
+        );
+        $formBody = (string) $createForm->getBody();
+        self::assertStringContainsString('name="role"', $formBody);
+        self::assertStringContainsString('value="admin"', $formBody);
+        self::assertStringContainsString('value="editor" selected', $formBody);
+
+        $created = $this->request(
+            'POST',
+            '/admin/users',
+            fn(AuthService $auth, Flash $flash, FrontView $view): UserController => new UserController(
+                $auth,
+                $flash,
+                $view,
+                $this->userService,
+                $adminActions,
+            ),
+            static fn(UserController $controller, ServerRequestInterface $request): ResponseInterface => $controller->store($request),
+            [
+                'name' => 'Редактор сайта',
+                'email' => 'editor@example.com',
+                'password' => 'St9#rTz2mQx7',
+                'password_confirmation' => 'St9#rTz2mQx7',
+                'role' => 'editor',
+            ],
+        );
+        self::assertSame(302, $created->getStatusCode());
+        $editor = $this->userRepository->findByEmail('editor@example.com');
+        self::assertSame(UserRole::Editor, $editor?->role);
+
+        $log = AdminAction::query()->where('action', AdminActionService::ACTION_USER_CREATE)->first();
+        self::assertNotNull($log);
+        self::assertStringContainsString('Редактор сайта', (string) $log->label);
+        self::assertStringContainsString('Редактор', (string) $log->label);
+        self::assertStringNotContainsString('St9#rTz2mQx7', $log->toJson());
+
+        $demoteLast = $this->request(
+            'POST',
+            '/admin/users/' . $this->adminId,
+            fn(AuthService $auth, Flash $flash, FrontView $view): UserController => new UserController(
+                $auth,
+                $flash,
+                $view,
+                $this->userService,
+                $adminActions,
+            ),
+            fn(UserController $controller, ServerRequestInterface $request): ResponseInterface => $controller->update($request, ['id' => (string) $this->adminId]),
+            [
+                'name' => 'Администратор',
+                'email' => 'admin@example.com',
+                'password' => '',
+                'password_confirmation' => '',
+                'role' => 'editor',
+            ],
+        );
+        self::assertSame(200, $demoteLast->getStatusCode());
+        self::assertStringContainsString('Нельзя понизить последнего администратора.', (string) $demoteLast->getBody());
+        self::assertTrue($this->userRepository->findById($this->adminId)?->isAdmin());
+
+        $promoteEditor = $this->request(
+            'POST',
+            '/admin/users/' . $editor?->id,
+            fn(AuthService $auth, Flash $flash, FrontView $view): UserController => new UserController(
+                $auth,
+                $flash,
+                $view,
+                $this->userService,
+                $adminActions,
+            ),
+            static fn(UserController $controller, ServerRequestInterface $request): ResponseInterface => $controller->update($request, ['id' => (string) $editor?->id]),
+            [
+                'name' => 'Редактор сайта',
+                'email' => 'editor@example.com',
+                'password' => '',
+                'password_confirmation' => '',
+                'role' => 'admin',
+            ],
+        );
+        self::assertSame(302, $promoteEditor->getStatusCode());
+        self::assertTrue($this->userRepository->findById((int) $editor?->id)?->isAdmin());
+        self::assertSame(2, $this->userRepository->countAdmins());
+
+        $demoteFirst = $this->request(
+            'POST',
+            '/admin/users/' . $this->adminId,
+            fn(AuthService $auth, Flash $flash, FrontView $view): UserController => new UserController(
+                $auth,
+                $flash,
+                $view,
+                $this->userService,
+                $adminActions,
+            ),
+            fn(UserController $controller, ServerRequestInterface $request): ResponseInterface => $controller->update($request, ['id' => (string) $this->adminId]),
+            [
+                'name' => 'Администратор',
+                'email' => 'admin@example.com',
+                'password' => '',
+                'password_confirmation' => '',
+                'role' => 'editor',
+            ],
+        );
+        self::assertSame(302, $demoteFirst->getStatusCode());
+        self::assertSame(UserRole::Editor, $this->userRepository->findById($this->adminId)?->role);
+
+        $deleteLastAdmin = $this->request(
+            'POST',
+            '/admin/users/' . $editor?->id . '/delete',
+            fn(AuthService $auth, Flash $flash, FrontView $view): UserController => new UserController(
+                $auth,
+                $flash,
+                $view,
+                $this->userService,
+                $adminActions,
+            ),
+            static fn(UserController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['id' => (string) $editor?->id]),
+        );
+        self::assertSame(302, $deleteLastAdmin->getStatusCode());
+        self::assertFlashContains('error', 'Нельзя удалить последнего администратора.');
+        self::assertNotNull($this->userRepository->findById((int) $editor?->id));
     }
 
     private function makeArticle(int $authorId, string $slug, string $title): Article

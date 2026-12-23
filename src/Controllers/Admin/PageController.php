@@ -8,6 +8,7 @@ use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Models\Page;
 use App\Repositories\PageRepository;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\ContentRevisionService;
 use App\Services\ContentSanitizer;
@@ -26,8 +27,9 @@ final class PageController extends AbstractAdminController
         private readonly PageRepository $pageRepository,
         private readonly ContentSanitizer $contentSanitizer,
         private readonly ContentRevisionService $revisions,
+        ?AdminActionService $adminActions = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActions);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface
@@ -63,6 +65,7 @@ final class PageController extends AbstractAdminController
         $this->pageRepository->save($page);
         $this->revisions->record(ContentRevisionService::TYPE_PAGE, $page);
 
+        $this->logAction(AdminActionService::ACTION_PAGE_CREATE, 'page', (int) $page->id, (string) $page->title);
         $this->flash->add('success', 'Страница создана.');
 
         return $this->redirect('/admin/pages');
@@ -89,6 +92,7 @@ final class PageController extends AbstractAdminController
         $this->pageRepository->save($page);
         $this->revisions->record(ContentRevisionService::TYPE_PAGE, $page);
 
+        $this->logAction(AdminActionService::ACTION_PAGE_UPDATE, 'page', (int) $page->id, (string) $page->title);
         $this->flash->add('success', 'Страница обновлена.');
 
         return $this->redirect('/admin/pages');
@@ -97,7 +101,10 @@ final class PageController extends AbstractAdminController
     public function destroy(ServerRequestInterface $request, array $args): ResponseInterface
     {
         $page = $this->findPage((int) ($args['id'] ?? 0));
+        $pageId = (int) $page->id;
+        $pageTitle = (string) $page->title;
         $this->pageRepository->delete($page);
+        $this->logAction(AdminActionService::ACTION_PAGE_TRASH, 'page', $pageId, $pageTitle);
         $this->flash->add('success', 'Страница перемещена в корзину.');
 
         return $this->redirect('/admin/pages');
@@ -112,6 +119,7 @@ final class PageController extends AbstractAdminController
         }
 
         $this->pageRepository->restore($page);
+        $this->logAction(AdminActionService::ACTION_PAGE_RESTORE, 'page', (int) $page->id, (string) $page->title);
         $this->flash->add('success', 'Страница восстановлена.');
 
         return $this->redirect('/admin/pages');
@@ -125,8 +133,11 @@ final class PageController extends AbstractAdminController
             throw new NotFoundException('Страница не найдена в корзине.');
         }
 
-        $this->revisions->deleteFor(ContentRevisionService::TYPE_PAGE, (int) $page->id);
+        $pageId = (int) $page->id;
+        $pageTitle = (string) $page->title;
+        $this->revisions->deleteFor(ContentRevisionService::TYPE_PAGE, $pageId);
         $this->pageRepository->forceDelete($page);
+        $this->logAction(AdminActionService::ACTION_PAGE_FORCE_DELETE, 'page', $pageId, $pageTitle);
         $this->flash->add('success', 'Страница удалена окончательно.');
 
         return $this->redirect('/admin/pages?trashed=1');

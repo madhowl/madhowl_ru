@@ -29,6 +29,16 @@
 
         <div class="col-lg-6">
             <div class="mb-3">
+                <label for="role" class="form-label-custom">Роль</label>
+                <select class="form-select form-control-custom" id="role" name="role" required>
+                    {% for value, label in role_options %}
+                        <option value="{{ value }}"{% if form.role == value %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <div class="form-text">Администратор управляет пользователями, редиректами, настройками, системой и журналом действий. Редактор работает с контентом и медиатекой.</div>
+            </div>
+
+            <div class="mb-3">
                 <label for="password" class="form-label-custom">{% if user %}Новый пароль{% else %}Пароль{% endif %}</label>
                 <input type="password" class="form-control form-control-custom" id="password" name="password" autocomplete="new-password"{% if user is null %} required{% endif %}>
             </div>

@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Models\RedirectRule;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\NotFoundLogService;
 use App\Services\RedirectService;
@@ -23,8 +24,9 @@ final class RedirectController extends AbstractAdminController
         FrontView $frontView,
         private readonly RedirectService $redirectService,
         private readonly NotFoundLogService $notFoundLogService,
+        ?AdminActionService $adminActions = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActions);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface
@@ -97,7 +99,13 @@ final class RedirectController extends AbstractAdminController
             return $this->formView(null, $validation['errors'], $validation['form']);
         }
 
-        $this->redirectService->create($validation['form']);
+        $rule = $this->redirectService->create($validation['form']);
+        $this->logAction(
+            AdminActionService::ACTION_REDIRECT_CREATE,
+            'redirect',
+            (int) $rule->id,
+            (string) $rule->source_path,
+        );
         $this->flash->add('success', 'Редирект создан.');
 
         return $this->redirect('/admin/redirects');
@@ -121,6 +129,12 @@ final class RedirectController extends AbstractAdminController
         }
 
         $this->redirectService->update($rule, $validation['form']);
+        $this->logAction(
+            AdminActionService::ACTION_REDIRECT_UPDATE,
+            'redirect',
+            (int) $rule->id,
+            (string) $rule->source_path,
+        );
         $this->flash->add('success', 'Редирект обновлён.');
 
         return $this->redirect('/admin/redirects');
@@ -129,7 +143,10 @@ final class RedirectController extends AbstractAdminController
     public function destroy(ServerRequestInterface $request, array $args): ResponseInterface
     {
         $rule = $this->findRule((int) ($args['id'] ?? 0));
+        $ruleId = (int) $rule->id;
+        $sourcePath = (string) $rule->source_path;
         $this->redirectService->delete($rule);
+        $this->logAction(AdminActionService::ACTION_REDIRECT_DELETE, 'redirect', $ruleId, $sourcePath);
         $this->flash->add('success', 'Редирект удалён.');
 
         return $this->redirect('/admin/redirects');
@@ -143,7 +160,10 @@ final class RedirectController extends AbstractAdminController
             throw new NotFoundException('Запись журнала 404 не найдена.');
         }
 
+        $logId = (int) $log->id;
+        $path = (string) $log->path;
         $this->notFoundLogService->delete($log);
+        $this->logAction(AdminActionService::ACTION_NOT_FOUND_DELETE, 'not_found', $logId, $path);
         $this->flash->add('success', 'Запись журнала 404 удалена.');
 
         return $this->redirect('/admin/redirects?tab=404');
@@ -152,6 +172,12 @@ final class RedirectController extends AbstractAdminController
     public function clearNotFound(ServerRequestInterface $request): ResponseInterface
     {
         $deleted = $this->notFoundLogService->clear();
+        $this->logAction(
+            AdminActionService::ACTION_NOT_FOUND_CLEAR,
+            'not_found',
+            null,
+            sprintf('Удалено записей: %d', $deleted),
+        );
         $this->flash->add('success', sprintf('Журнал 404 очищен. Удалено записей: %d.', $deleted));
 
         return $this->redirect('/admin/redirects?tab=404');

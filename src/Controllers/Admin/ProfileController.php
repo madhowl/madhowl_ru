@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Models\User;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\UserService;
 use App\Views\FrontView;
@@ -22,8 +23,9 @@ final class ProfileController extends AbstractAdminController
         Flash $flash,
         FrontView $frontView,
         private readonly UserService $userService,
+        ?AdminActionService $adminActions = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActions);
     }
 
     public function edit(): ResponseInterface
@@ -56,6 +58,13 @@ final class ProfileController extends AbstractAdminController
         } catch (DomainException $exception) {
             return $this->formView($user, [$exception->getMessage()], $form);
         }
+
+        $this->logAction(
+            AdminActionService::ACTION_PROFILE_UPDATE,
+            'user',
+            (int) $user->id,
+            (string) $user->name,
+        );
 
         $this->flash->add(
             'success',

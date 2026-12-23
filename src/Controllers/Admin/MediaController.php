@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\MediaManagerService;
 use App\Services\MediaReferenceService;
@@ -29,8 +30,9 @@ final class MediaController extends AbstractAdminController
         private readonly MediaManagerService $mediaManagerService,
         private readonly MediaReferenceService $mediaReferenceService,
         private readonly array $siteConfig,
+        ?AdminActionService $adminActions = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActions);
     }
 
     public function index(): ResponseInterface
@@ -133,6 +135,8 @@ final class MediaController extends AbstractAdminController
             return $this->json(['error' => $exception->getMessage()], 422);
         }
 
+        $this->logAction(AdminActionService::ACTION_MEDIA_UPLOAD, 'media', null, (string) ($item['path'] ?? ''));
+
         return $this->json(['item' => $this->present($item, $scope)], 201);
     }
 
@@ -149,6 +153,8 @@ final class MediaController extends AbstractAdminController
         } catch (DomainException $exception) {
             return $this->json(['error' => $exception->getMessage()], 422);
         }
+
+        $this->logAction(AdminActionService::ACTION_MEDIA_METADATA, 'media', null, (string) ($item['path'] ?? ''));
 
         $usage = $this->mediaReferenceService->usageMap($scope, [$item['path']]);
 
@@ -174,6 +180,8 @@ final class MediaController extends AbstractAdminController
         } catch (DomainException $exception) {
             return $this->json(['error' => $exception->getMessage()], 422);
         }
+
+        $this->logAction(AdminActionService::ACTION_MEDIA_TRASH, 'media', null, $path);
 
         return $this->json(['deleted' => true, 'trashed' => true]);
     }
@@ -224,6 +232,8 @@ final class MediaController extends AbstractAdminController
             return $this->json(['error' => $exception->getMessage()], 422);
         }
 
+        $this->logAction(AdminActionService::ACTION_MEDIA_RESTORE, 'media', null, (string) ($result['new_path'] ?? $id));
+
         $usage = $this->mediaReferenceService->usageMap($result['scope'], [$result['new_path']]);
 
         return $this->json([
@@ -243,12 +253,22 @@ final class MediaController extends AbstractAdminController
             return $this->json(['error' => $exception->getMessage()], 422);
         }
 
+        $this->logAction(AdminActionService::ACTION_MEDIA_TRASH_DELETE, 'media', null, $id);
+
         return $this->json(['deleted' => true]);
     }
 
     public function emptyTrash(): ResponseInterface
     {
-        return $this->json(['deleted' => $this->mediaManagerService->emptyTrash()]);
+        $deleted = $this->mediaManagerService->emptyTrash();
+        $this->logAction(
+            AdminActionService::ACTION_MEDIA_TRASH_EMPTY,
+            'media',
+            null,
+            sprintf('Удалено файлов: %d', $deleted),
+        );
+
+        return $this->json(['deleted' => $deleted]);
     }
 
     public function bulkDelete(ServerRequestInterface $request): ResponseInterface
@@ -280,6 +300,15 @@ final class MediaController extends AbstractAdminController
             } catch (DomainException) {
                 ++$failed;
             }
+        }
+
+        if ($deleted > 0) {
+            $this->logAction(
+                AdminActionService::ACTION_MEDIA_BULK_TRASH,
+                'media',
+                null,
+                sprintf('Перемещено в корзину: %d, пропущено: %d, ошибок: %d', $deleted, $skipped, $failed),
+            );
         }
 
         return $this->json([
@@ -321,6 +350,15 @@ final class MediaController extends AbstractAdminController
             } catch (Throwable) {
                 ++$failed;
             }
+        }
+
+        if ($moved > 0) {
+            $this->logAction(
+                AdminActionService::ACTION_MEDIA_BULK_MOVE,
+                'media',
+                null,
+                sprintf('Перемещено: %d, пропущено: %d, ошибок: %d', $moved, $skipped, $failed),
+            );
         }
 
         return $this->json([
@@ -384,6 +422,8 @@ final class MediaController extends AbstractAdminController
             return $this->json(['error' => $exception->getMessage()], 422);
         }
 
+        $this->logAction(AdminActionService::ACTION_FOLDER_CREATE, 'folder', null, (string) ($folder['path'] ?? $name));
+
         return $this->json(['folder' => $folder], 201);
     }
 
@@ -398,6 +438,8 @@ final class MediaController extends AbstractAdminController
         } catch (DomainException $exception) {
             return $this->json(['error' => $exception->getMessage()], 422);
         }
+
+        $this->logAction(AdminActionService::ACTION_FOLDER_DELETE, 'folder', null, $path);
 
         return $this->json(['deleted' => true]);
     }
@@ -415,6 +457,13 @@ final class MediaController extends AbstractAdminController
         } catch (DomainException $exception) {
             return $this->json(['error' => $exception->getMessage()], 422);
         }
+
+        $this->logAction(
+            AdminActionService::ACTION_FOLDER_RENAME,
+            'folder',
+            null,
+            sprintf('%s → %s', $path, (string) ($result['folder']['path'] ?? '')),
+        );
 
         return $this->json([
             'folder' => $result['folder'],
@@ -436,6 +485,13 @@ final class MediaController extends AbstractAdminController
             return $this->json(['error' => $exception->getMessage()], 422);
         }
 
+        $this->logAction(
+            AdminActionService::ACTION_FOLDER_MOVE,
+            'folder',
+            null,
+            sprintf('%s → %s', $path, (string) ($result['folder']['path'] ?? '')),
+        );
+
         return $this->json([
             'folder' => $result['folder'],
             'affected_articles' => $affected,
@@ -455,6 +511,20 @@ final class MediaController extends AbstractAdminController
         } catch (DomainException $exception) {
             return $this->json(['error' => $exception->getMessage()], 422);
         }
+
+        $this->logAction(
+            AdminActionService::ACTION_MEDIA_RENAME,
+            'media',
+            null,
+            sprintf('%s → %s', $path, (string) ($result['new_path'] ?? '')),
+        );
+
+        $this->logAction(
+            AdminActionService::ACTION_MEDIA_MOVE,
+            'media',
+            null,
+            sprintf('%s → %s', $path, (string) ($result['new_path'] ?? '')),
+        );
 
         $usage = $this->mediaReferenceService->usageMap($scope, [$result['new_path']]);
 

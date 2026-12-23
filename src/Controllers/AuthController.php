@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Core\Flash;
 use App\Security\RedirectValidator;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Views\FrontView;
 use Psr\Http\Message\ResponseInterface;
@@ -18,6 +19,7 @@ final class AuthController extends AbstractController
         private readonly Flash $flash,
         private readonly FrontView $frontView,
         private readonly RedirectValidator $redirectValidator,
+        private readonly ?AdminActionService $adminActions = null,
     ) {}
 
     public function showLogin(ServerRequestInterface $request): ResponseInterface
@@ -62,6 +64,18 @@ final class AuthController extends AbstractController
         } elseif (!$this->authService->attempt($email, $password)) {
             $errors[] = 'Неверный email или пароль.';
         } else {
+            $user = $this->authService->user();
+
+            if ($user !== null) {
+                $this->adminActions?->record(
+                    $user,
+                    AdminActionService::ACTION_AUTH_LOGIN,
+                    'auth',
+                    (int) $user->id,
+                    (string) $user->name,
+                );
+            }
+
             return $this->redirect($redirect);
         }
 
@@ -80,6 +94,18 @@ final class AuthController extends AbstractController
 
     public function logout(): ResponseInterface
     {
+        $user = $this->authService->user();
+
+        if ($user !== null) {
+            $this->adminActions?->record(
+                $user,
+                AdminActionService::ACTION_AUTH_LOGOUT,
+                'auth',
+                (int) $user->id,
+                (string) $user->name,
+            );
+        }
+
         $this->authService->logout();
         $this->flash->add('success', 'Вы вышли из аккаунта.');
 

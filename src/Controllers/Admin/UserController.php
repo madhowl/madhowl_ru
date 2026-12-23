@@ -7,6 +7,8 @@ namespace App\Controllers\Admin;
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Models\User;
+use App\Models\UserRole;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\UserService;
 use App\Views\FrontView;
@@ -22,8 +24,9 @@ final class UserController extends AbstractAdminController
         Flash $flash,
         FrontView $frontView,
         private readonly UserService $userService,
+        ?AdminActionService $adminActions = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActions);
     }
 
     public function index(): ResponseInterface
@@ -53,10 +56,17 @@ final class UserController extends AbstractAdminController
             return $this->formView(null, $errors, $form);
         }
 
-        $this->userService->create(
+        $created = $this->userService->create(
             (string) $form['name'],
             (string) $form['email'],
             (string) $form['password'],
+            UserRole::from((string) $form['role']),
+        );
+        $this->logAction(
+            AdminActionService::ACTION_USER_CREATE,
+            'user',
+            (int) $created->id,
+            sprintf('%s (%s)', (string) $created->name, $created->roleLabel()),
         );
 
         $this->flash->add('success', 'Автор создан.');
@@ -82,11 +92,25 @@ final class UserController extends AbstractAdminController
         }
 
         $password = (string) $form['password'];
-        $this->userService->update(
-            $user,
-            (string) $form['name'],
-            (string) $form['email'],
-            $password !== '' ? $password : null,
+        $role = UserRole::from((string) $form['role']);
+
+        try {
+            $this->userService->update(
+                $user,
+                (string) $form['name'],
+                (string) $form['email'],
+                $password !== '' ? $password : null,
+                $role,
+            );
+        } catch (DomainException $exception) {
+            return $this->formView($user, [$exception->getMessage()], $form);
+        }
+
+        $this->logAction(
+            AdminActionService::ACTION_USER_UPDATE,
+            'user',
+            (int) $user->id,
+            sprintf('%s (%s)', (string) $user->name, $user->roleLabel()),
         );
 
         $this->flash->add('success', 'Автор обновлён.');
@@ -100,7 +124,10 @@ final class UserController extends AbstractAdminController
         $user = $this->findUser((int) ($args['id'] ?? 0));
 
         try {
+            $userId = (int) $user->id;
+            $userName = (string) $user->name;
             $this->userService->delete((int) $currentUser->id, $user);
+            $this->logAction(AdminActionService::ACTION_USER_DELETE, 'user', $userId, $userName);
             $this->flash->add('success', 'Автор удалён.');
         } catch (DomainException $exception) {
             $this->flash->add('error', $exception->getMessage());
@@ -145,6 +172,7 @@ final class UserController extends AbstractAdminController
             'email' => $field('email'),
             'password' => $secret('password'),
             'password_confirmation' => $secret('password_confirmation'),
+            'role' => $field('role'),
         ];
     }
 
@@ -174,6 +202,15 @@ final class UserController extends AbstractAdminController
             $errors[] = 'Укажите корректный email.';
         } elseif ($this->userService->emailExists($email, $user !== null ? (int) $user->id : null)) {
             $errors[] = 'Пользователь с таким email уже существует.';
+        }
+
+        $roleValue = $form['role'];
+
+        if ($roleValue === '') {
+            $defaultRole = $user !== null && $user->role instanceof UserRole ? $user->role : UserRole::Editor;
+            $form['role'] = $defaultRole->value;
+        } elseif (UserRole::tryFrom($roleValue) === null) {
+            $errors[] = 'Выберите корректную роль пользователя.';
         }
 
         $password = $form['password'];
@@ -210,6 +247,7 @@ final class UserController extends AbstractAdminController
             'email' => '',
             'password' => '',
             'password_confirmation' => '',
+            'role' => UserRole::Editor->value,
         ];
     }
 
@@ -223,6 +261,7 @@ final class UserController extends AbstractAdminController
             'email' => (string) $user->email,
             'password' => '',
             'password_confirmation' => '',
+            'role' => ($user->role instanceof UserRole ? $user->role : UserRole::from((string) $user->role))->value,
         ];
     }
 
@@ -239,6 +278,7 @@ final class UserController extends AbstractAdminController
             'user' => $user,
             'form' => $form,
             'errors' => $errors,
+            'role_options' => UserRole::options(),
         ]);
     }
 }

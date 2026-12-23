@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Controllers\Admin\ArticleController as AdminArticleController;
+use App\Controllers\Admin\AuditController as AdminAuditController;
 use App\Controllers\Admin\BookChapterController as AdminBookChapterController;
 use App\Controllers\Admin\BookController as AdminBookController;
 use App\Controllers\Admin\CategoryController as AdminCategoryController;
@@ -28,6 +29,7 @@ use App\Controllers\RssController;
 use App\Controllers\SearchController;
 use App\Controllers\SitemapController;
 use App\Controllers\TagController;
+use App\Core\AdminNavigation;
 use App\Core\Csrf;
 use App\Core\Database;
 use App\Core\Flash;
@@ -36,8 +38,10 @@ use App\Core\LoginThrottle;
 use App\Core\Pagination\PaginationPresenter;
 use App\Core\SecurityHeaders;
 use App\Core\Session;
+use App\Http\Middleware\AdminOnlyMiddleware;
 use App\Http\Middleware\AuthMiddleware;
 use App\Http\Middleware\CsrfMiddleware;
+use App\Repositories\AdminActionRepository;
 use App\Repositories\AdminSearchRepository;
 use App\Repositories\ArticleRepository;
 use App\Repositories\BookChapterRepository;
@@ -55,6 +59,7 @@ use App\Repositories\UserRepository;
 use App\Repositories\ViewRepository;
 use App\Security\PasswordPolicy;
 use App\Security\RedirectValidator;
+use App\Services\AdminActionService;
 use App\Services\AdminSearchService;
 use App\Services\AuthService;
 use App\Services\BookCoverService;
@@ -132,6 +137,7 @@ $container->addShared(Csrf::class, new Csrf($session));
 $container->addShared(Flash::class, new Flash($session));
 $container->addShared(Logger::class, new Logger($basePath));
 
+$container->add(AdminActionRepository::class);
 $container->add(AdminSearchRepository::class);
 $container->add(ArticleRepository::class);
 $container->add(BookRepository::class);
@@ -193,6 +199,12 @@ $container->add(RedirectService::class)
 $container->add(NotFoundLogService::class)
     ->addArguments([
         NotFoundLogRepository::class,
+        Logger::class,
+    ]);
+
+$container->add(AdminActionService::class)
+    ->addArguments([
+        AdminActionRepository::class,
         Logger::class,
     ]);
 
@@ -290,6 +302,9 @@ $container->addShared(CsrfMiddleware::class)
 $container->addShared(AuthMiddleware::class)
     ->addArgument(AuthService::class);
 
+$container->addShared(AdminOnlyMiddleware::class)
+    ->addArgument(AuthService::class);
+
 $container->addShared(Environment::class, function () use ($container, $basePath, $siteConfig): Environment {
     $templatesPath = $_ENV['TEMPLATES_PATH'] ?? 'templates';
     $absolutePath = str_starts_with($templatesPath, '/')
@@ -334,14 +349,14 @@ $container->addShared(Environment::class, function () use ($container, $basePath
     $twig->addGlobal('contacts', $settings->contacts());
     $twig->addGlobal('footer_pages', $settings->footerPages());
     $twig->addGlobal('footer_links', $siteConfig['footer_links']);
-    $twig->addGlobal('admin_nav', $siteConfig['admin_nav']);
+    $twig->addGlobal('admin_nav', AdminNavigation::filter($siteConfig['admin_nav'], $user));
     $twig->addGlobal('rss_url', $siteConfig['rss_path']);
     $twig->addGlobal('csrf_token', $csrf->token());
     $twig->addGlobal('csp_nonce', $container->get(SecurityHeaders::class)->nonce());
     $twig->addGlobal('flash', $container->get(Flash::class));
     $twig->addGlobal('current_user', $user === null ? null : [
         'name' => $user->name,
-        'role' => 'Автор',
+        'role' => $user->roleLabel(),
         'avatar' => 'assets/images/avatar-admin.png',
     ]);
 
@@ -438,6 +453,7 @@ $container->add(AuthController::class)
         Flash::class,
         FrontView::class,
         RedirectValidator::class,
+        AdminActionService::class,
     ]);
 
 $container->add(RssController::class)
@@ -477,6 +493,7 @@ $container->add(AdminSystemController::class)
         Flash::class,
         FrontView::class,
         SystemStatusService::class,
+        AdminActionService::class,
     ]);
 
 $container->add(AdminArticleController::class)
@@ -496,6 +513,7 @@ $container->add(AdminArticleController::class)
         RedirectValidator::class,
         ViewService::class,
         ContentRevisionService::class,
+        AdminActionService::class,
     ]);
 
 $container->add(BookController::class)
@@ -528,6 +546,7 @@ $container->add(AdminBookController::class)
         SeoService::class,
         RedirectValidator::class,
         ContentRevisionService::class,
+        AdminActionService::class,
     ]);
 
 $container->add(AdminBookChapterController::class)
@@ -544,6 +563,7 @@ $container->add(AdminBookChapterController::class)
         TagRepository::class,
         SeoService::class,
         ContentRevisionService::class,
+        AdminActionService::class,
     ]);
 
 $container->add(AdminMediaController::class)
@@ -554,6 +574,7 @@ $container->add(AdminMediaController::class)
         MediaManagerService::class,
         MediaReferenceService::class,
         $siteConfig,
+        AdminActionService::class,
     ]);
 
 $container->add(AdminCategoryController::class)
@@ -562,6 +583,7 @@ $container->add(AdminCategoryController::class)
         Flash::class,
         FrontView::class,
         CategoryService::class,
+        AdminActionService::class,
     ]);
 
 $container->add(AdminTagController::class)
@@ -570,6 +592,7 @@ $container->add(AdminTagController::class)
         Flash::class,
         FrontView::class,
         TagRepository::class,
+        AdminActionService::class,
     ]);
 
 $container->add(AdminPageController::class)
@@ -580,6 +603,7 @@ $container->add(AdminPageController::class)
         PageRepository::class,
         ContentSanitizer::class,
         ContentRevisionService::class,
+        AdminActionService::class,
     ]);
 
 $container->add(AdminRevisionController::class)
@@ -588,6 +612,7 @@ $container->add(AdminRevisionController::class)
         Flash::class,
         FrontView::class,
         ContentRevisionService::class,
+        AdminActionService::class,
     ]);
 
 $container->add(AdminRedirectController::class)
@@ -597,6 +622,7 @@ $container->add(AdminRedirectController::class)
         FrontView::class,
         RedirectService::class,
         NotFoundLogService::class,
+        AdminActionService::class,
     ]);
 
 $container->add(AdminSettingsController::class)
@@ -605,6 +631,7 @@ $container->add(AdminSettingsController::class)
         Flash::class,
         FrontView::class,
         SettingsService::class,
+        AdminActionService::class,
     ]);
 
 $container->add(AdminProfileController::class)
@@ -613,6 +640,7 @@ $container->add(AdminProfileController::class)
         Flash::class,
         FrontView::class,
         UserService::class,
+        AdminActionService::class,
     ]);
 
 $container->add(AdminUserController::class)
@@ -621,6 +649,16 @@ $container->add(AdminUserController::class)
         Flash::class,
         FrontView::class,
         UserService::class,
+        AdminActionService::class,
+    ]);
+
+$container->add(AdminAuditController::class)
+    ->addArguments([
+        AuthService::class,
+        Flash::class,
+        FrontView::class,
+        AdminActionService::class,
+        PaginationPresenter::class,
     ]);
 
 $strategy = new ApplicationStrategy();
@@ -652,19 +690,11 @@ $router->post('/login', [AuthController::class, 'login']);
 $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/', [AdminDashboardController::class, 'index']);
     $group->get('/search', [AdminGlobalSearchController::class, 'index']);
-    $group->get('/system', [AdminSystemController::class, 'index']);
-    $group->post('/system/clear-cache', [AdminSystemController::class, 'clearTwigCache']);
     $group->post('/logout', [AuthController::class, 'logout']);
 
     $group->get('/profile', [AdminProfileController::class, 'edit']);
     $group->post('/profile', [AdminProfileController::class, 'update']);
 
-    $group->get('/users', [AdminUserController::class, 'index']);
-    $group->get('/users/create', [AdminUserController::class, 'create']);
-    $group->post('/users', [AdminUserController::class, 'store']);
-    $group->get('/users/{id:\d+}/edit', [AdminUserController::class, 'edit']);
-    $group->post('/users/{id:\d+}', [AdminUserController::class, 'update']);
-    $group->post('/users/{id:\d+}/delete', [AdminUserController::class, 'destroy']);
 
     $group->get('/articles', [AdminArticleController::class, 'index']);
     $group->get('/articles/create', [AdminArticleController::class, 'create']);
@@ -705,14 +735,6 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/revisions/{type:[a-z]+}/{id:\d+}/{revisionId:\d+}', [AdminRevisionController::class, 'show']);
     $group->post('/revisions/{type:[a-z]+}/{id:\d+}/{revisionId:\d+}/restore', [AdminRevisionController::class, 'restore']);
 
-    $group->get('/redirects', [AdminRedirectController::class, 'index']);
-    $group->get('/redirects/create', [AdminRedirectController::class, 'create']);
-    $group->post('/redirects', [AdminRedirectController::class, 'store']);
-    $group->post('/redirects/not-found/clear', [AdminRedirectController::class, 'clearNotFound']);
-    $group->post('/redirects/not-found/{id:\d+}/delete', [AdminRedirectController::class, 'destroyNotFound']);
-    $group->get('/redirects/{id:\d+}/edit', [AdminRedirectController::class, 'edit']);
-    $group->post('/redirects/{id:\d+}', [AdminRedirectController::class, 'update']);
-    $group->post('/redirects/{id:\d+}/delete', [AdminRedirectController::class, 'destroy']);
 
     $group->get('/media', [AdminMediaController::class, 'index']);
     $group->get('/media/items', [AdminMediaController::class, 'items']);
@@ -757,9 +779,33 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->post('/pages/{id:\d+}/restore', [AdminPageController::class, 'restore']);
     $group->post('/pages/{id:\d+}/force-delete', [AdminPageController::class, 'forceDelete']);
 
+})->middleware($container->get(AuthMiddleware::class));
+
+$router->group('/admin', static function (RouteGroup $group): void {
+    $group->get('/system', [AdminSystemController::class, 'index']);
+    $group->post('/system/clear-cache', [AdminSystemController::class, 'clearTwigCache']);
+
+    $group->get('/users', [AdminUserController::class, 'index']);
+    $group->get('/users/create', [AdminUserController::class, 'create']);
+    $group->post('/users', [AdminUserController::class, 'store']);
+    $group->get('/users/{id:\d+}/edit', [AdminUserController::class, 'edit']);
+    $group->post('/users/{id:\d+}', [AdminUserController::class, 'update']);
+    $group->post('/users/{id:\d+}/delete', [AdminUserController::class, 'destroy']);
+
+    $group->get('/redirects', [AdminRedirectController::class, 'index']);
+    $group->get('/redirects/create', [AdminRedirectController::class, 'create']);
+    $group->post('/redirects', [AdminRedirectController::class, 'store']);
+    $group->post('/redirects/not-found/clear', [AdminRedirectController::class, 'clearNotFound']);
+    $group->post('/redirects/not-found/{id:\d+}/delete', [AdminRedirectController::class, 'destroyNotFound']);
+    $group->get('/redirects/{id:\d+}/edit', [AdminRedirectController::class, 'edit']);
+    $group->post('/redirects/{id:\d+}', [AdminRedirectController::class, 'update']);
+    $group->post('/redirects/{id:\d+}/delete', [AdminRedirectController::class, 'destroy']);
+
     $group->get('/settings', [AdminSettingsController::class, 'edit']);
     $group->post('/settings', [AdminSettingsController::class, 'update']);
-})->middleware($container->get(AuthMiddleware::class));
+
+    $group->get('/audit', [AdminAuditController::class, 'index']);
+})->middleware($container->get(AuthMiddleware::class))->middleware($container->get(AdminOnlyMiddleware::class));
 
 $router->middleware($container->get(CsrfMiddleware::class));
 
