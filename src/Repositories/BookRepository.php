@@ -132,13 +132,19 @@ final class BookRepository
      *
      * @return Collection<int, Book>
      */
-    public function findScheduledForAdmin(int $limit = 5): Collection
+    public function findScheduledForAdmin(int $limit = 5, ?int $authorId = null): Collection
     {
-        return Book::query()
+        $query = Book::query()
             ->where('status', BookStatus::Published->value)
             ->where('published_at', '>', Carbon::now())
             ->orderBy('published_at')
-            ->orderBy('id')
+            ->orderBy('id');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query
             ->limit(max(1, $limit))
             ->get();
     }
@@ -193,28 +199,97 @@ final class BookRepository
             ->count();
     }
 
-    public function countAll(): int
+    public function countAll(?int $authorId = null): int
     {
-        return Book::query()->count();
+        $query = Book::query();
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
     }
 
-    public function countPublished(): int
+    public function countPublished(?int $authorId = null): int
     {
-        return Book::published()->count();
+        $query = Book::published();
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
     }
 
-    public function countByStatus(BookStatus $status): int
+    public function countByStatus(BookStatus $status, ?int $authorId = null): int
     {
-        return Book::query()
-            ->where('status', $status->value)
-            ->count();
+        $query = Book::query()
+            ->where('status', $status->value);
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
     }
 
-    public function countChapters(): int
+    public function countChapters(?int $authorId = null): int
     {
-        return BookChapter::query()
-            ->whereIn('book_id', Book::query()->select('id'))
-            ->count();
+        $query = BookChapter::query();
+
+        if ($authorId !== null) {
+            $query->whereIn(
+                'book_id',
+                Book::query()->where('author_id', $authorId)->select('id')
+            );
+        } else {
+            $query->whereIn('book_id', Book::query()->select('id'));
+        }
+
+        return $query->count();
+    }
+
+    public function countStaleDrafts(int $days = 14, ?int $authorId = null): int
+    {
+        $query = Book::query()
+            ->where('status', BookStatus::Draft->value)
+            ->where('updated_at', '<', Carbon::now()->subDays(max(1, $days)));
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
+    }
+
+    /**
+     * Черновики и архивные книги с уже прошедшей датой публикации.
+     */
+    public function countOverdueScheduled(?int $authorId = null): int
+    {
+        $query = Book::query()
+            ->whereIn('status', [BookStatus::Draft->value, BookStatus::Archived->value])
+            ->whereNotNull('published_at')
+            ->where('published_at', '<=', Carbon::now());
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
+    }
+
+    public function countPublishedWithoutChapters(?int $authorId = null): int
+    {
+        $query = Book::query()
+            ->where('status', BookStatus::Published->value)
+            ->whereDoesntHave('chapters');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
     }
 
     public function countByCoverPath(string $coverPath): int

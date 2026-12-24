@@ -50,6 +50,24 @@ final class AdminActionRepository
             ->get();
     }
 
+    /**
+     * @return Collection<int, AdminAction>
+     */
+    public function findRecent(int $limit = 8, ?int $userId = null): Collection
+    {
+        $query = AdminAction::query()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        if ($userId !== null) {
+            $query->where('user_id', $userId);
+        }
+
+        return $query
+            ->limit(max(1, min(50, $limit)))
+            ->get();
+    }
+
     public function countOlderThan(Carbon $cutoff): int
     {
         return AdminAction::query()

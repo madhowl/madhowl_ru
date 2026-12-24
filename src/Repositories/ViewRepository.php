@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Models\Article;
+use App\Models\Book;
 use App\Models\BookChapter;
 use App\Models\ContentView;
 use App\Models\ViewTarget;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
 final class ViewRepository
@@ -32,9 +35,9 @@ final class ViewRepository
             ->increment('view_count');
     }
 
-    public function total(?Carbon $from = null, ?Carbon $to = null): int
+    public function total(?Carbon $from = null, ?Carbon $to = null, ?int $authorId = null): int
     {
-        $query = ContentView::query();
+        $query = $this->scopedQuery($authorId);
 
         if ($from !== null) {
             $query->where('viewed_on', '>=', $from->toDateString());
@@ -50,9 +53,9 @@ final class ViewRepository
     /**
      * @return array<string, int>
      */
-    public function totalsByTarget(?Carbon $from = null, ?Carbon $to = null): array
+    public function totalsByTarget(?Carbon $from = null, ?Carbon $to = null, ?int $authorId = null): array
     {
-        $query = ContentView::query();
+        $query = $this->scopedQuery($authorId);
 
         if ($from !== null) {
             $query->where('viewed_on', '>=', $from->toDateString());
@@ -90,9 +93,9 @@ final class ViewRepository
     /**
      * @return array<string, int>
      */
-    public function dailyTotals(Carbon $from, Carbon $to): array
+    public function dailyTotals(Carbon $from, Carbon $to, ?int $authorId = null): array
     {
-        $rows = ContentView::query()
+        $rows = $this->scopedQuery($authorId)
             ->whereBetween('viewed_on', [$from->toDateString(), $to->toDateString()])
             ->select('viewed_on')
             ->selectRaw('SUM(view_count) as total')
@@ -113,9 +116,9 @@ final class ViewRepository
     /**
      * @return list<array{target: ViewTarget, id: int, views: int}>
      */
-    public function topTargets(Carbon $from, Carbon $to, int $limit = 10): array
+    public function topTargets(Carbon $from, Carbon $to, int $limit = 10, ?int $authorId = null): array
     {
-        $rows = ContentView::query()
+        $rows = $this->scopedQuery($authorId)
             ->whereBetween('viewed_on', [$from->toDateString(), $to->toDateString()])
             ->select('viewable_type', 'viewable_id')
             ->selectRaw('SUM(view_count) as total')
@@ -199,5 +202,41 @@ final class ViewRepository
             ->where('viewable_type', ViewTarget::Chapter->value)
             ->whereIn('viewable_id', $chapterIds)
             ->delete();
+    }
+
+    /**
+     * Ограничивает выборку просмотров материалами указанного автора
+     * (статьи, книги и главы книг этого автора).
+     */
+    private function scopedQuery(?int $authorId): Builder
+    {
+        $query = ContentView::query();
+
+        if ($authorId === null) {
+            return $query;
+        }
+
+        $articleIds = Article::withTrashed()
+            ->where('author_id', $authorId)
+            ->select('id');
+        $bookIds = Book::withTrashed()
+            ->where('author_id', $authorId)
+            ->select('id');
+        $chapterIds = BookChapter::withTrashed()
+            ->whereIn('book_id', Book::withTrashed()->where('author_id', $authorId)->select('id'))
+            ->select('id');
+
+        return $query->where(static function (Builder $nested) use ($articleIds, $bookIds, $chapterIds): void {
+            $nested->where(static function (Builder $articleQuery) use ($articleIds): void {
+                $articleQuery->where('viewable_type', ViewTarget::Article->value)
+                    ->whereIn('viewable_id', $articleIds);
+            })->orWhere(static function (Builder $bookQuery) use ($bookIds): void {
+                $bookQuery->where('viewable_type', ViewTarget::Book->value)
+                    ->whereIn('viewable_id', $bookIds);
+            })->orWhere(static function (Builder $chapterQuery) use ($chapterIds): void {
+                $chapterQuery->where('viewable_type', ViewTarget::Chapter->value)
+                    ->whereIn('viewable_id', $chapterIds);
+            });
+        });
     }
 }

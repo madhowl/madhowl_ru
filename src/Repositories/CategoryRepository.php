@@ -85,6 +85,18 @@ final class CategoryRepository
             ->get();
     }
 
+    public function count(): int
+    {
+        return Category::query()->count();
+    }
+
+    public function countEmpty(): int
+    {
+        return Category::query()
+            ->whereDoesntHave('articles')
+            ->count();
+    }
+
     public function countLinkedArticles(Category $category): int
     {
         return Article::withTrashed()

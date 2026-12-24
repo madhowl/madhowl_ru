@@ -39,6 +39,18 @@ final class TagRepository
             ->get();
     }
 
+    public function count(): int
+    {
+        return Tag::query()->count();
+    }
+
+    public function countEmpty(): int
+    {
+        return Tag::query()
+            ->whereDoesntHave('articles')
+            ->count();
+    }
+
     public function countLinkedArticles(Tag $tag): int
     {
         return Article::withTrashed()

@@ -35,22 +35,113 @@ final class ArticleRepository
             ->first();
     }
 
-    public function countPublished(): int
+    public function countPublished(?int $authorId = null): int
     {
-        return Article::published()
-            ->count();
+        $query = Article::published();
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
     }
 
-    public function countAll(): int
+    public function countAll(?int $authorId = null): int
     {
-        return Article::query()->count();
+        $query = Article::query();
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
     }
 
-    public function countByStatus(ArticleStatus $status): int
+    public function countByStatus(ArticleStatus $status, ?int $authorId = null): int
     {
-        return Article::query()
-            ->where('status', $status->value)
-            ->count();
+        $query = Article::query()
+            ->where('status', $status->value);
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
+    }
+
+    public function countStaleDrafts(int $days = 14, ?int $authorId = null): int
+    {
+        $query = Article::query()
+            ->where('status', ArticleStatus::Draft->value)
+            ->where('updated_at', '<', Carbon::now()->subDays(max(1, $days)));
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
+    }
+
+    /**
+     * Черновики и архивные статьи с уже прошедшей датой публикации.
+     */
+    public function countOverdueScheduled(?int $authorId = null): int
+    {
+        $query = Article::query()
+            ->whereIn('status', [ArticleStatus::Draft->value, ArticleStatus::Archived->value])
+            ->whereNotNull('published_at')
+            ->where('published_at', '<=', Carbon::now());
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
+    }
+
+    public function countPublishedWithoutCategory(?int $authorId = null): int
+    {
+        $query = Article::query()
+            ->where('status', ArticleStatus::Published->value)
+            ->whereDoesntHave('categories');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
+    }
+
+    public function countPublishedWithoutCover(?int $authorId = null): int
+    {
+        $query = Article::query()
+            ->where('status', ArticleStatus::Published->value)
+            ->where(static function ($query): void {
+                $query->whereNull('cover_path')
+                    ->orWhere('cover_path', '');
+            });
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
+    }
+
+    public function countPublishedWithoutExcerpt(?int $authorId = null): int
+    {
+        $query = Article::query()
+            ->where('status', ArticleStatus::Published->value)
+            ->where(static function ($query): void {
+                $query->whereNull('excerpt')
+                    ->orWhere('excerpt', '');
+            });
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
     }
 
     public function countByAuthor(int $authorId): int
@@ -358,12 +449,18 @@ final class ArticleRepository
     /**
      * @return Collection<int, Article>
      */
-    public function findLatestForAdmin(int $limit = 5): Collection
+    public function findLatestForAdmin(int $limit = 5, ?int $authorId = null): Collection
     {
-        return Article::query()
+        $query = Article::query()
             ->with('categories')
             ->orderByDesc('created_at')
-            ->orderByDesc('id')
+            ->orderByDesc('id');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query
             ->limit(max(1, $limit))
             ->get();
     }
@@ -371,11 +468,17 @@ final class ArticleRepository
     /**
      * @return Collection<int, Article>
      */
-    public function findLatestDrafts(int $limit = 3): Collection
+    public function findLatestDrafts(int $limit = 3, ?int $authorId = null): Collection
     {
-        return Article::query()
+        $query = Article::query()
             ->where('status', ArticleStatus::Draft->value)
-            ->orderByDesc('updated_at')
+            ->orderByDesc('updated_at');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query
             ->limit(max(1, $limit))
             ->get();
     }
@@ -446,14 +549,20 @@ final class ArticleRepository
      *
      * @return Collection<int, Article>
      */
-    public function findScheduledForAdmin(int $limit = 5): Collection
+    public function findScheduledForAdmin(int $limit = 5, ?int $authorId = null): Collection
     {
-        return Article::query()
+        $query = Article::query()
             ->where('status', ArticleStatus::Published->value)
             ->where('published_at', '>', Carbon::now())
             ->with('categories')
             ->orderBy('published_at')
-            ->orderBy('id')
+            ->orderBy('id');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query
             ->limit(max(1, $limit))
             ->get();
     }
@@ -461,7 +570,7 @@ final class ArticleRepository
     /**
      * @return array<int, array{label: string, count: int}>
      */
-    public function publicationCountsByDay(int $days = 14): array
+    public function publicationCountsByDay(int $days = 14, ?int $authorId = null): array
     {
         $start = Carbon::now()->subDays(max(1, $days) - 1)->startOfDay();
         $counts = [];
@@ -474,9 +583,14 @@ final class ArticleRepository
             ];
         }
 
-        $dates = Article::query()
-            ->where('created_at', '>=', $start)
-            ->pluck('created_at');
+        $query = Article::query()
+            ->where('created_at', '>=', $start);
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        $dates = $query->pluck('created_at');
 
         foreach ($dates as $date) {
             $key = Carbon::parse((string) $date)->format('Y-m-d');
