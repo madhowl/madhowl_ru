@@ -189,12 +189,13 @@ bash bin/dev-server.sh --port=8000 --database=/tmp/mvc-2026-dev.sqlite --reset
 - **Поиск**: `.ignore` исключает из `rg` тяжёлые SQL-сиды, `public/assets/vendors/`, кеши и lock-файлы;
   `sql/create.sql` остаётся доступным для поиска.
 - **Playwright UX-смоук**: `composer ui:smoke` поднимает временную SQLite-БД в `/tmp`, PHP-сервер на порту
-  `8766` (`UI_PORT`), выполняет сценарий `tools/ui-smoke.mjs` (вход в админку, быстрые действия,
-  `focus-visible`, `per_page`/сортировка в URL и пагинации, клавиатурный bulk-выбор, `data-confirm`,
-  доступный flash, `window.adminConfirm` и порядок скриптов медиатеки, фильтр и пагинация журнала
-  действий, а также вход редактором: скрытие admin-only пунктов меню, ответ `403` на
-  `/admin/users`, `/admin/redirects`, `/admin/settings`, `/admin/system`, `/admin/audit` и список статей с бейджем
-  «Чужой материал» без чекбоксов массовых действий) и печатает компактный JSON.
+  `8766` (`UI_PORT`), выполняет сценарий `tools/ui-smoke.mjs` (вход в админку, быстрые действия, сгруппированные
+  карточки и виджеты дашборда, `focus-visible`, `per_page`/сортировка в URL и пагинации, клавиатурный bulk-выбор,
+  `data-confirm`, доступный flash, `window.adminConfirm` и порядок скриптов медиатеки, якорь загрузки и открытие
+  медиатеки по URL `scope=covers&unused=1` и `tab=trash`, фильтр и пагинация журнала действий, а также вход
+  редактором: скрытие admin-only пунктов меню и админских виджетов дашборда, ответ `403` на `/admin/users`,
+  `/admin/redirects`, `/admin/settings`, `/admin/system`, `/admin/audit` и список статей с бейджем «Чужой материал»
+  без чекбоксов массовых действий) и печатает компактный JSON.
   Требуется Node.js и однократная подготовка:
   ```bash
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install
@@ -349,7 +350,8 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/blog.sqlite php -S localhost:8000 -t publi
 - Неавторизованный `GET /admin` → 302 на `/login?redirect=%2Fadmin`.
 - `POST` без `_token` → 403.
 - Вход, выход, CRUD статей/книг/глав/категорий/тегов и загрузка обложки проверяются с включёнными cookies.
-- `GET /admin/media` — страница медиатеки; `GET /admin/media/items?scope=covers|editor&path=&q=&sort=date|name|size&dir=asc|desc&page=&per_page=` — JSON-список с `page`, `total`, `has_more`, `thumb_url` и `usages`; `POST /admin/media/upload`
+- `GET /admin/media` — страница медиатеки (query-параметры `scope=covers|editor`, `unused=1`, `tab=trash` и якорь
+  `#upload` читает `media-manager.js`); `GET /admin/media/items?scope=covers|editor&path=&q=&sort=date|name|size&dir=asc|desc&page=&per_page=` — JSON-список с `page`, `total`, `has_more`, `thumb_url` и `usages`; `POST /admin/media/upload`
   с заголовком `X-CSRF-Token` — загрузка файла в текущую папку. Управление папками и удаление файлов используют
   `POST /admin/media/delete` и `/admin/media/folders*`, переименование и перемещение файлов — `/admin/media/rename`
   и `/admin/media/move`. Каталоги `public/images/posts/`, `public/uploads/editor/` и `public/uploads/thumbs/`
@@ -436,7 +438,8 @@ composer test
 - `LoggerTest` — дневные файлы, ротация по сроку хранения, маскирование паролей/токенов/URL и JWT, чтение
   последних ошибок и безопасное поведение при недоступном каталоге;
 - `PublicViewsHttpTest` — учёт просмотров статьи, книги и главы через публичные контроллеры;
-- `AdminDashboardHttpTest` — карточки статей, книг и просмотров по типам, блок «Запланировано», графики и топ с периодом и фильтром типа, скоуп роли/владельца, блок «Требует внимания», последние действия, быстрые действия, доступный flash (`error` → `alert-danger`, `aria-live`) и порядок подключения общих скриптов;
+- `AdminDashboardHttpTest` — карточки статей, книг и просмотров по типам в группах, блок «Запланировано», графики и топ с периодом и фильтром типа, скоуп роли/владельца, блок «Требует внимания», последние действия, виджет медиатеки и админские сводки системы/404/редиректов (скрытые от редактора), быстрые действия, доступный flash (`error` → `alert-danger`, `aria-live`) и порядок подключения общих скриптов;
+- `MediaLibrarySummaryServiceTest` — рекурсивная сводка файлов и объёма по разделам, неиспользуемые файлы, корзина, ссылки и пустые состояния;
 - `DashboardFilterTest` — нормализация параметров дашборда и ссылки с сохранением `range`/`scope`/`type`;
 - `AdminGlobalSearchHttpTest` — глобальный поиск по группам, статусы и корзина, ссылки редактирования/просмотра,
   экранирование LIKE и запроса, пустой запрос и отсутствие N+1 при загрузке глав;
