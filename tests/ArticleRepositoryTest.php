@@ -489,6 +489,66 @@ final class ArticleRepositoryTest extends TestCase
         self::assertSame([], $sanitized->toQuery());
     }
 
+    public function testDashboardQueriesFilterByAuthorAndCountAttention(): void
+    {
+        $otherUser = User::query()->create([
+            'name' => 'Другой автор',
+            'email' => 'other@example.com',
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+        ]);
+
+        $ownPublished = $this->article('own-published', ArticleStatus::Published, Carbon::now()->subDay());
+        $otherPublished = $this->article('other-published', ArticleStatus::Published, Carbon::now()->subDay());
+        $otherPublished->author_id = $otherUser->id;
+        $otherPublished->save();
+        $ownScheduled = $this->article('own-scheduled', ArticleStatus::Published, Carbon::now()->addDay());
+        $ownScheduled->author_id = $this->user->id;
+        $ownScheduled->save();
+        $otherScheduled = $this->article('other-scheduled', ArticleStatus::Published, Carbon::now()->addDay());
+        $otherScheduled->author_id = $otherUser->id;
+        $otherScheduled->save();
+        $ownDraft = $this->article('own-draft', ArticleStatus::Draft, null);
+        $ownDraft->author_id = $this->user->id;
+        $ownDraft->save();
+        Article::query()->whereKey($ownDraft->id)->update([
+            'updated_at' => Carbon::now()->subDays(20),
+        ]);
+        $otherDraft = $this->article('other-draft', ArticleStatus::Draft, null);
+        $otherDraft->author_id = $otherUser->id;
+        $otherDraft->save();
+
+        Article::query()->whereKey($ownPublished->id)->update([
+            'excerpt' => 'Описание',
+            'cover_path' => 'images/posts/cover.jpg',
+        ]);
+        $ownPublished->tags()->attach($this->tag->id);
+        $ownPublished->categories()->attach($this->category->id);
+
+        self::assertSame(6, $this->repository->countAll());
+        self::assertSame(3, $this->repository->countAll((int) $this->user->id));
+        self::assertSame(2, $this->repository->countPublished());
+        self::assertSame(1, $this->repository->countPublished((int) $this->user->id));
+        self::assertSame(1, $this->repository->countByStatus(ArticleStatus::Draft, (int) $this->user->id));
+        self::assertSame([$ownScheduled->id], $this->repository->findScheduledForAdmin(5, (int) $this->user->id)->pluck('id')->all());
+        self::assertSame([$ownDraft->id], $this->repository->findLatestDrafts(5, (int) $this->user->id)->pluck('id')->all());
+        self::assertSame(3, $this->repository->findLatestForAdmin(5, (int) $this->user->id)->count());
+
+        $dayCounts = array_column($this->repository->publicationCountsByDay(3, (int) $this->user->id), 'count');
+        self::assertSame(3, array_sum($dayCounts));
+
+        self::assertSame(1, $this->repository->countStaleDrafts(14, (int) $this->user->id));
+        self::assertSame(1, $this->repository->countPublishedWithoutCategory((int) $this->user->id));
+        self::assertSame(1, $this->repository->countPublishedWithoutCover((int) $this->user->id));
+        self::assertSame(3, $this->repository->countPublishedWithoutCover());
+        self::assertSame(1, $this->repository->countPublishedWithoutExcerpt((int) $this->user->id));
+
+        $overdue = $this->article('own-overdue', ArticleStatus::Draft, Carbon::now()->subDay());
+        $overdue->author_id = $this->user->id;
+        $overdue->save();
+        self::assertSame(1, $this->repository->countOverdueScheduled((int) $this->user->id));
+        self::assertSame(0, $this->repository->countOverdueScheduled((int) $otherUser->id));
+    }
+
     private function article(string $slug, ArticleStatus $status, ?Carbon $publishedAt): Article
     {
         return Article::query()->create([

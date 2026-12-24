@@ -482,6 +482,26 @@ final class AdminActionServiceTest extends TestCase
         ));
     }
 
+    public function testRecentReturnsLatestActionsAndFiltersByActor(): void
+    {
+        $first = $this->service->record($this->admin, AdminActionService::ACTION_ARTICLE_PUBLISH, 'article', 1, 'Первое');
+        $second = $this->service->record($this->editor, AdminActionService::ACTION_ARTICLE_CREATE, 'article', 2, 'Второе');
+        $third = $this->service->record($this->admin, AdminActionService::ACTION_BOOK_UPDATE, 'book', 3, 'Третье');
+
+        self::assertNotNull($first);
+        self::assertNotNull($second);
+        self::assertNotNull($third);
+
+        $all = $this->service->recent(2);
+        self::assertSame([$third->id, $second->id], $all->pluck('id')->all());
+
+        $editorOnly = $this->service->recent(10, (int) $this->editor->id);
+        self::assertSame([$second->id], $editorOnly->pluck('id')->all());
+
+        $adminOnly = $this->service->recent(10, (int) $this->admin->id);
+        self::assertSame([$third->id, $first->id], $adminOnly->pluck('id')->all());
+    }
+
     private function makeUser(string $name, string $email, UserRole $role): User
     {
         $user = new User();

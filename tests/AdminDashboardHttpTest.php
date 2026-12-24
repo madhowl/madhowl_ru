@@ -9,26 +9,33 @@ use App\Core\Flash;
 use App\Core\LoginThrottle;
 use App\Core\Schema;
 use App\Core\Session;
+use App\Models\AdminAction;
 use App\Models\Article;
 use App\Models\ArticleStatus;
 use App\Models\Book;
 use App\Models\BookChapter;
 use App\Models\BookStatus;
 use App\Models\BookType;
+use App\Models\Category;
 use App\Models\ContentView;
+use App\Models\Tag;
 use App\Models\User;
+use App\Models\UserRole;
 use App\Models\ViewTarget;
+use App\Repositories\AdminActionRepository;
 use App\Repositories\ArticleRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Repositories\ViewRepository;
+use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\ViewService;
 use App\Views\FrontView;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Support\Carbon;
+use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\TestCase;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
@@ -193,18 +200,8 @@ final class AdminDashboardHttpTest extends TestCase
             'view_count' => 2,
         ]);
 
-        $controller = new DashboardController(
-            new AuthService($this->session, $this->users, new LoginThrottle($this->throttleDir)),
-            new Flash($this->session),
-            $this->frontView(),
-            new ArticleRepository(),
-            new BookRepository(),
-            new CategoryRepository(),
-            new TagRepository(),
-            new ViewService(new ViewRepository()),
-        );
-
-        $response = $controller->index();
+        $controller = $this->controller();
+        $response = $controller->index(new ServerRequest(method: 'GET', uri: '/admin'));
         $body = (string) $response->getBody();
 
         self::assertSame(200, $response->getStatusCode());
@@ -261,18 +258,8 @@ final class AdminDashboardHttpTest extends TestCase
         $flash->add('error', 'Опасное действие не выполнено.');
         $flash->add('success', 'Материал сохранён.');
 
-        $controller = new DashboardController(
-            new AuthService($this->session, $this->users, new LoginThrottle($this->throttleDir)),
-            $flash,
-            $this->frontView(),
-            new ArticleRepository(),
-            new BookRepository(),
-            new CategoryRepository(),
-            new TagRepository(),
-            new ViewService(new ViewRepository()),
-        );
-
-        $response = $controller->index();
+        $controller = $this->controller($flash);
+        $response = $controller->index(new ServerRequest(method: 'GET', uri: '/admin'));
         $body = (string) $response->getBody();
 
         self::assertSame(200, $response->getStatusCode());
@@ -292,6 +279,344 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertNotFalse($dashboardPos);
         self::assertLessThan($dashboardPos, $confirmPos);
         self::assertLessThan($dashboardPos, $bulkPos);
+    }
+
+    public function testEditorDashboardShowsOnlyOwnContentViewsAndActions(): void
+    {
+        $editorId = $this->createUser('Редактор', 'editor@example.com', UserRole::Editor);
+        $_SESSION['auth_user_id'] = $editorId;
+
+        $ownArticle = Article::query()->create([
+            'author_id' => $editorId,
+            'title' => 'Статья редактора',
+            'slug' => 'editor-article',
+            'content' => '<p>Текст</p>',
+            'status' => ArticleStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+        Article::query()->create([
+            'author_id' => $editorId,
+            'title' => 'Черновик редактора',
+            'slug' => 'editor-draft',
+            'content' => '<p>Черновик</p>',
+            'status' => ArticleStatus::Draft,
+        ]);
+        $foreignArticle = Article::query()->create([
+            'author_id' => $this->userId,
+            'title' => 'Статья администратора',
+            'slug' => 'admin-article',
+            'content' => '<p>Текст</p>',
+            'status' => ArticleStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+
+        $ownBook = Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $editorId,
+            'title' => 'Книга редактора',
+            'slug' => 'editor-book',
+            'status' => BookStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+        $ownChapter = BookChapter::query()->create([
+            'book_id' => $ownBook->id,
+            'title' => 'Глава редактора',
+            'slug' => 'editor-chapter',
+            'content' => '<p>Глава</p>',
+            'sort_order' => 1,
+        ]);
+        $foreignBook = Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $this->userId,
+            'title' => 'Книга администратора',
+            'slug' => 'admin-book',
+            'status' => BookStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+        $foreignChapter = BookChapter::query()->create([
+            'book_id' => $foreignBook->id,
+            'title' => 'Глава администратора',
+            'slug' => 'admin-chapter',
+            'content' => '<p>Глава</p>',
+            'sort_order' => 1,
+        ]);
+
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $ownArticle->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 5,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $foreignArticle->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 9,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Book,
+            'viewable_id' => (int) $ownBook->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 3,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Book,
+            'viewable_id' => (int) $foreignBook->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 7,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Chapter,
+            'viewable_id' => (int) $ownChapter->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 2,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Chapter,
+            'viewable_id' => (int) $foreignChapter->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 4,
+        ]);
+
+        $this->createAction($editorId, 'Редактор', 'editor@example.com', 'article.create', 'editor-action');
+        $this->createAction($this->userId, 'Администратор', 'admin@example.com', 'article.create', 'admin-action');
+
+        $response = $this->controller()->index(new ServerRequest(method: 'GET', uri: '/admin', queryParams: [
+            'scope' => 'all',
+        ]));
+        $body = (string) $response->getBody();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('Статья редактора', $body);
+        self::assertStringContainsString('Черновик редактора', $body);
+        self::assertStringContainsString('Книга редактора', $body);
+        self::assertStringContainsString('Глава редактора', $body);
+        self::assertStringContainsString('/admin/articles/' . $ownArticle->id . '/edit', $body);
+        self::assertStringContainsString('/admin/books/' . $ownBook->id . '/edit', $body);
+        self::assertStringContainsString('/admin/books/' . $ownBook->id . '/chapters/' . $ownChapter->id . '/edit', $body);
+        self::assertMatchesRegularExpression('/Всего статей<\/div>\s*<p class="stat-value">2<\/p>/', $body);
+        self::assertMatchesRegularExpression('/Статей опубликовано<\/div>\s*<p class="stat-value">1<\/p>/', $body);
+        self::assertMatchesRegularExpression('/Всего книг<\/div>\s*<p class="stat-value">1<\/p>/', $body);
+        self::assertMatchesRegularExpression('/Глав в книгах<\/div>\s*<p class="stat-value">1<\/p>/', $body);
+        self::assertMatchesRegularExpression('/Всего просмотров<\/div>\s*<p class="stat-value">10<\/p>/', $body);
+        self::assertMatchesRegularExpression('/Просмотры книг<\/div>\s*<p class="stat-value">3<\/p>/', $body);
+        self::assertMatchesRegularExpression('/Просмотры глав<\/div>\s*<p class="stat-value">2<\/p>/', $body);
+
+        self::assertStringNotContainsString('Статья администратора', $body);
+        self::assertStringNotContainsString('Книга администратора', $body);
+        self::assertStringNotContainsString('Глава администратора', $body);
+        self::assertStringNotContainsString('admin-article', $body);
+        self::assertStringNotContainsString('/admin/articles/' . $foreignArticle->id . '/edit', $body);
+        self::assertStringNotContainsString('/admin/books/' . $foreignBook->id . '/edit', $body);
+        self::assertStringNotContainsString('/admin/audit', $body);
+        self::assertStringNotContainsString('Область дашборда', $body);
+    }
+
+    public function testAdminDashboardScopeSwitchesBetweenAllAndMine(): void
+    {
+        $otherId = $this->createUser('Второй автор', 'other@example.com', UserRole::Editor);
+        $ownArticle = Article::query()->create([
+            'author_id' => $this->userId,
+            'title' => 'Моя статья',
+            'slug' => 'my-article',
+            'content' => '<p>Моя</p>',
+            'status' => ArticleStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+        $foreignArticle = Article::query()->create([
+            'author_id' => $otherId,
+            'title' => 'Чужая статья',
+            'slug' => 'foreign-article',
+            'content' => '<p>Чужая</p>',
+            'status' => ArticleStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $ownArticle->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 4,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $foreignArticle->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 6,
+        ]);
+
+        $this->createAction($this->userId, 'Администратор', 'admin@example.com', 'article.publish', 'admin-action');
+        $this->createAction($otherId, 'Второй автор', 'other@example.com', 'article.create', 'other-action');
+
+        $allBody = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin'))
+            ->getBody();
+
+        self::assertStringContainsString('Моя статья', $allBody);
+        self::assertStringContainsString('Чужая статья', $allBody);
+        self::assertMatchesRegularExpression('/Всего статей<\/div>\s*<p class="stat-value">2<\/p>/', $allBody);
+        self::assertMatchesRegularExpression('/Всего просмотров<\/div>\s*<p class="stat-value">10<\/p>/', $allBody);
+        self::assertStringContainsString('admin-action', $allBody);
+        self::assertStringContainsString('other-action', $allBody);
+        self::assertStringContainsString('href="/admin?scope=all"', $allBody);
+        self::assertStringContainsString('href="/admin?scope=mine"', $allBody);
+        self::assertStringContainsString('href="/admin/audit"', $allBody);
+
+        $mineBody = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin', queryParams: ['scope' => 'mine']))
+            ->getBody();
+
+        self::assertStringContainsString('Моя статья', $mineBody);
+        self::assertStringNotContainsString('Чужая статья', $mineBody);
+        self::assertMatchesRegularExpression('/Всего статей<\/div>\s*<p class="stat-value">1<\/p>/', $mineBody);
+        self::assertMatchesRegularExpression('/Всего просмотров<\/div>\s*<p class="stat-value">4<\/p>/', $mineBody);
+        self::assertStringContainsString('admin-action', $mineBody);
+        self::assertStringNotContainsString('other-action', $mineBody);
+        self::assertMatchesRegularExpression('/href="\/admin\?scope=mine" class="filter-btn active" aria-current="page"/', $mineBody);
+    }
+
+    public function testDashboardAttentionBlockListsIssuesAndRespectsScope(): void
+    {
+        $category = Category::query()->create([
+            'name' => 'Пустая категория',
+            'slug' => 'empty-category',
+        ]);
+        Tag::query()->create([
+            'name' => 'Пустой тег',
+            'slug' => 'empty-tag',
+        ]);
+
+        $staleDraft = Article::query()->create([
+            'author_id' => $this->userId,
+            'title' => 'Залежавшийся черновик',
+            'slug' => 'stale-draft',
+            'content' => '<p>Черновик</p>',
+            'status' => ArticleStatus::Draft,
+        ]);
+        Article::query()->whereKey($staleDraft->id)->update([
+            'updated_at' => Carbon::now()->subDays(20),
+        ]);
+
+        Article::query()->create([
+            'author_id' => $this->userId,
+            'title' => 'Просроченная статья',
+            'slug' => 'overdue-article',
+            'content' => '<p>Черновик</p>',
+            'status' => ArticleStatus::Draft,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+
+        Article::query()->create([
+            'author_id' => $this->userId,
+            'title' => 'Неполная статья',
+            'slug' => 'incomplete-article',
+            'content' => '<p>Текст</p>',
+            'status' => ArticleStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+
+        Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $this->userId,
+            'title' => 'Книга без глав',
+            'slug' => 'book-without-chapters',
+            'status' => BookStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+
+        $body = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin'))
+            ->getBody();
+
+        self::assertStringContainsString('Требует внимания', $body);
+        self::assertStringContainsString('Старые черновики статей', $body);
+        self::assertStringContainsString('Просроченные статьи', $body);
+        self::assertStringContainsString('Статьи без категории', $body);
+        self::assertStringContainsString('Статьи без обложки', $body);
+        self::assertStringContainsString('Статьи без описания', $body);
+        self::assertStringContainsString('Книги без активных глав', $body);
+        self::assertStringContainsString('Пустые категории', $body);
+        self::assertStringContainsString('Пустые теги', $body);
+        self::assertStringContainsString('/admin/categories', $body);
+        self::assertStringContainsString('/admin/tags', $body);
+        self::assertStringContainsString('href="/admin/articles?status=draft"', $body);
+        self::assertMatchesRegularExpression(
+            '/data-attention="stale_article_drafts".*?<span class="badge-custom warning">1<\/span>/s',
+            $body
+        );
+        self::assertMatchesRegularExpression(
+            '/data-attention="articles_without_category".*?<span class="badge-custom warning">1<\/span>/s',
+            $body
+        );
+        self::assertMatchesRegularExpression(
+            '/data-attention="books_without_chapters".*?<span class="badge-custom danger">1<\/span>/s',
+            $body
+        );
+        self::assertMatchesRegularExpression(
+            '/data-attention="empty_categories".*?<span class="badge-custom warning">1<\/span>/s',
+            $body
+        );
+        self::assertStringNotContainsString('Всё в порядке: срочных задач нет.', $body);
+
+        $editorId = $this->createUser('Редактор', 'editor@example.com', UserRole::Editor);
+        $_SESSION['auth_user_id'] = $editorId;
+
+        $editorBody = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin'))
+            ->getBody();
+
+        self::assertStringContainsString('Всё в порядке: срочных задач нет.', $editorBody);
+        self::assertStringNotContainsString('Пустые категории', $editorBody);
+        self::assertStringNotContainsString('Пустые теги', $editorBody);
+        self::assertStringNotContainsString('Залежавшийся черновик', $editorBody);
+        self::assertNotNull($category->id);
+    }
+
+    private function createUser(string $name, string $email, UserRole $role): int
+    {
+        $user = new User([
+            'name' => $name,
+            'email' => $email,
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+            'role' => $role,
+        ]);
+        $this->users->save($user);
+
+        return (int) $user->id;
+    }
+
+    private function createAction(
+        int $userId,
+        string $userName,
+        string $userEmail,
+        string $action,
+        string $label,
+    ): void {
+        AdminAction::query()->create([
+            'user_id' => $userId,
+            'user_name' => $userName,
+            'user_email' => $userEmail,
+            'action' => $action,
+            'entity_type' => 'article',
+            'entity_id' => null,
+            'label' => $label,
+            'ip_address' => '127.0.0.1',
+        ]);
+    }
+
+    private function controller(?Flash $flash = null): DashboardController
+    {
+        return new DashboardController(
+            new AuthService($this->session, $this->users, new LoginThrottle($this->throttleDir)),
+            $flash ?? new Flash($this->session),
+            $this->frontView(),
+            new ArticleRepository(),
+            new BookRepository(),
+            new CategoryRepository(),
+            new TagRepository(),
+            new ViewService(new ViewRepository()),
+            new AdminActionService(new AdminActionRepository()),
+        );
     }
 
     private function frontView(): FrontView
