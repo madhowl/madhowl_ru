@@ -4,21 +4,32 @@
 {% block description %}Панель управления {{ site.name }}.{% endblock %}
 
 {% block content %}
-{% if is_admin %}
-<div class="panel-card mb-4">
+<div class="panel-card mb-4" id="dashboard-filters">
     <div class="panel-header">
-        <span>Область дашборда</span>
-        <span class="panel-header-meta">{{ scope == 'mine' ? 'Только мои материалы' : 'Все материалы' }}</span>
+        <span>Период и фильтр</span>
+        <span class="panel-header-meta">Последние {{ range }} дней</span>
     </div>
-    <div class="panel-body d-flex flex-wrap align-items-center justify-content-between gap-3">
-        <p class="mb-0 small text-muted-custom">Показывайте все материалы сайта или только созданные вами.</p>
-        <nav class="filter-group" aria-label="Область дашборда">
-            <a href="/admin?scope=all" class="filter-btn{% if scope == 'all' %} active{% endif %}"{% if scope == 'all' %} aria-current="page"{% endif %}>Все</a>
-            <a href="/admin?scope=mine" class="filter-btn{% if scope == 'mine' %} active{% endif %}"{% if scope == 'mine' %} aria-current="page"{% endif %}>Мои</a>
-        </nav>
+    <div class="panel-body dashboard-filter-bar">
+        <div class="dashboard-filter-group">
+            <span class="small text-muted-custom fw-bold">Период</span>
+            <nav class="filter-group" aria-label="Период дашборда">
+                {% for option in range_links %}
+                    <a href="{{ option.url }}" class="filter-btn{% if option.active %} active{% endif %}"{% if option.active %} aria-current="page"{% endif %}>{{ option.label }}</a>
+                {% endfor %}
+            </nav>
+        </div>
+        {% if is_admin %}
+            <div class="dashboard-filter-group">
+                <span class="small text-muted-custom fw-bold">Область</span>
+                <nav class="filter-group" aria-label="Область дашборда">
+                    {% for option in scope_links %}
+                        <a href="{{ option.url }}" class="filter-btn{% if option.active %} active{% endif %}"{% if option.active %} aria-current="page"{% endif %}>{{ option.label }}</a>
+                    {% endfor %}
+                </nav>
+            </div>
+        {% endif %}
     </div>
 </div>
-{% endif %}
 
 <div class="panel-card mb-4">
     <div class="panel-header">
@@ -113,11 +124,18 @@
 
 <div class="panel-card mb-4">
     <div class="panel-header">
-        <span>Публикации за 14 дней</span>
-        <span class="panel-header-meta">{{ activity_total }} статей</span>
+        <span>Публикации за {{ range }} дней</span>
+        <span class="panel-header-meta">
+            {{ activity_total }} статей
+            {% if activity_delta is not null %}
+                <span class="badge-custom {{ activity_delta >= 0 ? 'success' : 'danger' }} delta-badge" title="К предыдущему периоду">{{ activity_delta > 0 ? '+' : '' }}{{ activity_delta }}%</span>
+            {% else %}
+                <span class="badge-custom secondary delta-badge" title="Нет данных за предыдущий период">—</span>
+            {% endif %}
+        </span>
     </div>
     <div class="panel-body">
-        <div class="views-chart" role="img" aria-label="Количество публикаций за последние 14 дней">
+        <div class="views-chart" role="img" aria-label="Количество публикаций за последние {{ range }} дней">
             {% for item in activity %}
                 <span class="views-bar" style="--value: {{ (item.count / activity_max * 100)|round }}" title="{{ item.label }}: {{ item.count }}"></span>
             {% endfor %}
@@ -131,11 +149,19 @@
 
 <div class="panel-card mb-4" id="views">
     <div class="panel-header">
-        <span>Просмотры за 14 дней</span>
-        <span class="panel-header-meta">{{ view_stats.today|number_format(0, ',', ' ') }} сегодня</span>
+        <span>Просмотры за {{ range }} дней</span>
+        <span class="panel-header-meta">
+            {{ view_stats.period|number_format(0, ',', ' ') }} за период
+            {% if view_stats.delta is not null %}
+                <span class="badge-custom {{ view_stats.delta >= 0 ? 'success' : 'danger' }} delta-badge" title="К предыдущему периоду">{{ view_stats.delta > 0 ? '+' : '' }}{{ view_stats.delta }}%</span>
+            {% else %}
+                <span class="badge-custom secondary delta-badge" title="Нет данных за предыдущий период">—</span>
+            {% endif %}
+            · {{ view_stats.today|number_format(0, ',', ' ') }} сегодня
+        </span>
     </div>
     <div class="panel-body">
-        <div class="views-chart" role="img" aria-label="Количество просмотров за последние 14 дней">
+        <div class="views-chart" role="img" aria-label="Количество просмотров за последние {{ range }} дней">
             {% for item in view_stats.daily %}
                 <span class="views-bar" style="--value: {{ (item.count / view_stats.daily_max * 100)|round }}" title="{{ item.label }}: {{ item.count }}"></span>
             {% endfor %}
@@ -147,10 +173,18 @@
     </div>
 </div>
 
-<div class="panel-card mb-4">
+<div class="panel-card mb-4" id="top-materials">
     <div class="panel-header">
         <span>Топ материалов за {{ view_stats.period_days }} дней</span>
         <span class="panel-header-meta">{{ view_stats.period|number_format(0, ',', ' ') }} просмотров</span>
+    </div>
+    <div class="table-toolbar">
+        <span class="small text-muted-custom fw-bold">Тип материалов</span>
+        <nav class="filter-group" aria-label="Тип материалов в топе">
+            {% for option in type_links %}
+                <a href="{{ option.url }}" class="filter-btn{% if option.active %} active{% endif %}"{% if option.active %} aria-current="page"{% endif %}>{{ option.label }}</a>
+            {% endfor %}
+        </nav>
     </div>
     {% if view_stats.top is empty %}
         <div class="p-4 text-muted-custom">Просмотров пока нет.</div>

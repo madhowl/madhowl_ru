@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
+use App\Filters\DashboardFilter;
 use App\Models\AdminAction;
 use App\Models\Article;
 use App\Models\ArticleStatus;
@@ -20,6 +21,7 @@ use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Services\ViewService;
 use App\Views\FrontView;
+use Illuminate\Support\Carbon;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -44,16 +46,22 @@ final class DashboardController extends AbstractAdminController
         $user = $this->authService->user();
         $isAdmin = $user?->isAdmin() ?? false;
         $currentUserId = $user !== null ? (int) $user->id : 0;
-        $query = $request->getQueryParams();
-        $requestedScope = is_string($query['scope'] ?? null) ? $query['scope'] : null;
-        $scope = $isAdmin && $requestedScope !== 'mine' ? 'all' : 'mine';
-        $authorId = $scope === 'mine' ? $currentUserId : null;
+        $filter = DashboardFilter::fromQuery($request->getQueryParams(), $isAdmin);
+        $range = $filter->range;
+        $scope = $filter->scope;
+        $authorId = $filter->authorId($currentUserId);
 
         $latest = $this->articleRepository->findLatestForAdmin(6, $authorId);
         $drafts = $this->articleRepository->findLatestDrafts(4, $authorId);
         $scheduledArticles = $this->articleRepository->findScheduledForAdmin(5, $authorId);
         $scheduledBooks = $this->bookRepository->findScheduledForAdmin(5, $authorId);
-        $viewStats = $this->viewService->dashboardStats(30, 14, 10, $authorId);
+        $viewStats = $this->viewService->dashboardStats(
+            $range,
+            $range,
+            10,
+            $authorId,
+            $filter->viewTarget(),
+        );
 
         $posts = $latest->map(static function (Article $article): array {
             $status = $article->status;
@@ -95,7 +103,57 @@ final class DashboardController extends AbstractAdminController
             'date' => $book->published_at?->format('d.m.Y H:i') ?? '',
         ])->all();
 
-        $activity = $this->articleRepository->publicationCountsByDay(14, $authorId);
+        $activity = $this->articleRepository->publicationCountsByDay($range, $authorId);
+        $activityTotal = array_sum(array_column($activity, 'count'));
+        $now = Carbon::now();
+        $periodStart = $now->copy()->subDays($range - 1)->startOfDay();
+        $activityPrevious = $this->articleRepository->countCreatedBetween(
+            $periodStart->copy()->subDays($range),
+            $periodStart->copy()->subDay()->endOfDay(),
+            $authorId,
+        );
+        $activityDelta = ViewService::deltaPercent($activityTotal, $activityPrevious);
+
+        $rangeLinks = [];
+
+        foreach (DashboardFilter::RANGE_OPTIONS as $days) {
+            $rangeLinks[] = [
+                'value' => $days,
+                'label' => $days . ' дней',
+                'url' => $this->dashboardUrl($filter->toQuery(['range' => $days])),
+                'active' => $days === $range,
+            ];
+        }
+
+        $scopeLinks = [];
+
+        if ($isAdmin) {
+            foreach ([DashboardFilter::SCOPE_ALL => 'Все', DashboardFilter::SCOPE_MINE => 'Мои'] as $value => $label) {
+                $scopeLinks[] = [
+                    'value' => $value,
+                    'label' => $label,
+                    'url' => $this->dashboardUrl($filter->toQuery(['scope' => $value])),
+                    'active' => $value === $scope,
+                ];
+            }
+        }
+
+        $typeLabels = [
+            'all' => 'Все',
+            'article' => 'Статьи',
+            'book' => 'Книги',
+            'chapter' => 'Главы',
+        ];
+        $typeLinks = [];
+
+        foreach ($typeLabels as $value => $label) {
+            $typeLinks[] = [
+                'value' => $value,
+                'label' => $label,
+                'url' => $this->dashboardUrl($filter->toQuery(['type' => $value])),
+                'active' => $value === $filter->type,
+            ];
+        }
 
         $recentActions = $this->adminActionService
             ->recent(8, $scope === 'mine' && $currentUserId > 0 ? $currentUserId : null)
@@ -121,7 +179,14 @@ final class DashboardController extends AbstractAdminController
             'can_view_audit' => $isAdmin,
             'activity' => $activity,
             'activity_max' => max(1, max(array_column($activity, 'count'))),
-            'activity_total' => array_sum(array_column($activity, 'count')),
+            'activity_total' => $activityTotal,
+            'activity_previous' => $activityPrevious,
+            'activity_delta' => $activityDelta,
+            'range' => $range,
+            'type' => $filter->type,
+            'range_links' => $rangeLinks,
+            'scope_links' => $scopeLinks,
+            'type_links' => $typeLinks,
             'attention' => $this->attentionItems($authorId, $scope),
             'recent_actions' => $recentActions,
             'stats' => [
@@ -180,7 +245,7 @@ final class DashboardController extends AbstractAdminController
                     'href' => '#views',
                 ],
                 [
-                    'label' => 'Просмотров за 30 дней',
+                    'label' => 'Просмотров за ' . $range . ' дней',
                     'value' => $viewStats['period'],
                     'icon' => 'bi-bar-chart',
                     'href' => '#views',
@@ -205,6 +270,11 @@ final class DashboardController extends AbstractAdminController
             'tags_count' => $this->tagRepository->count(),
             'view_stats' => $viewStats,
         ]);
+    }
+
+    private function dashboardUrl(array $params): string
+    {
+        return '/admin' . ($params === [] ? '' : '?' . http_build_query($params));
     }
 
     /**
