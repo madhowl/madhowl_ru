@@ -69,7 +69,7 @@ final class BookController extends AbstractAdminController
             $page->items->map(static fn(Book $book): int => (int) $book->id)->all(),
         );
 
-        $books = $page->items->map(static function (Book $book) use ($viewCounts): array {
+        $books = $page->items->map(function (Book $book) use ($viewCounts): array {
             $status = $book->status;
             $statusValue = $status instanceof BookStatus ? $status->value : (string) $status;
             $type = $book->type instanceof BookType ? $book->type : BookType::Book;
@@ -99,6 +99,7 @@ final class BookController extends AbstractAdminController
                 'is_trashed' => $isTrashed,
                 'can_publish' => !$isTrashed && !$book->isLive() && $statusValue !== BookStatus::Published->value,
                 'can_unpublish' => !$isTrashed && $statusValue === BookStatus::Published->value,
+                'can_manage' => $this->canManageContent((int) $book->author_id),
             ];
         })->all();
 
@@ -350,6 +351,12 @@ final class BookController extends AbstractAdminController
 
             $title = (string) $book->title;
 
+            if (!$this->canManageContent((int) $book->author_id)) {
+                $errors[] = sprintf('«%s»: недостаточно прав для работы с чужим материалом.', $title);
+
+                continue;
+            }
+
             try {
                 switch ($action) {
                     case 'publish':
@@ -473,6 +480,8 @@ final class BookController extends AbstractAdminController
             throw new NotFoundException('Книга не найдена.');
         }
 
+        $this->requireContentAccess((int) $book->author_id);
+
         return $book;
     }
 
@@ -484,6 +493,8 @@ final class BookController extends AbstractAdminController
             throw new NotFoundException('Книга не найдена.');
         }
 
+        $this->requireContentAccess((int) $book->author_id);
+
         return $book;
     }
 
@@ -494,6 +505,8 @@ final class BookController extends AbstractAdminController
         if ($book === null) {
             throw new NotFoundException('Книга не найдена.');
         }
+
+        $this->requireContentAccess((int) $book->author_id);
 
         return $book;
     }

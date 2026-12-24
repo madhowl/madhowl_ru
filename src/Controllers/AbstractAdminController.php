@@ -8,6 +8,7 @@ use App\Core\Flash;
 use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Views\FrontView;
+use League\Route\Http\Exception\ForbiddenException;
 use Psr\Http\Message\ResponseInterface;
 
 abstract class AbstractAdminController extends AbstractController
@@ -49,6 +50,27 @@ abstract class AbstractAdminController extends AbstractController
         }
 
         $this->adminActions?->record($user, $action, $entityType, $entityId, $label);
+    }
+
+    /**
+     * Администратор управляет любыми материалами, редактор — только своими.
+     */
+    protected function canManageContent(int $authorId): bool
+    {
+        $user = $this->authService->user();
+
+        if ($user === null) {
+            return false;
+        }
+
+        return $user->isAdmin() || (int) $user->id === $authorId;
+    }
+
+    protected function requireContentAccess(int $authorId): void
+    {
+        if (!$this->canManageContent($authorId)) {
+            throw new ForbiddenException('Недостаточно прав для работы с чужим материалом.');
+        }
     }
 
     /**
