@@ -2189,6 +2189,40 @@ a.category-badge:hover {
 }
 
 /* Черновики */
+.attention-list,
+.activity-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.attention-item,
+.activity-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.85rem 1.25rem;
+    border-bottom: 2px solid var(--border-soft);
+}
+
+.attention-item:last-child,
+.activity-item:last-child {
+    border-bottom: 0;
+}
+
+.attention-copy,
+.activity-copy {
+    min-width: 0;
+}
+
+.attention-item .badge-custom {
+    flex-shrink: 0;
+    min-width: 2rem;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+
 .draft-list {
     list-style: none;
     margin: 0;
@@ -2368,6 +2402,21 @@ a.category-badge:hover {
     font-size: 0.8rem;
     font-weight: 700;
     white-space: nowrap;
+}
+
+.filter-group a.filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    text-decoration: none;
+}
+
+.filter-group a.filter-btn:hover {
+    color: var(--text);
+}
+
+.filter-group a.filter-btn.active:hover {
+    color: var(--on-solid);
 }
 
 .filter-btn:last-child {

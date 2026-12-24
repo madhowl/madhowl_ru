@@ -477,6 +477,7 @@ $container->add(AdminDashboardController::class)
         CategoryRepository::class,
         TagRepository::class,
         ViewService::class,
+        AdminActionService::class,
     ]);
 
 $container->add(AdminGlobalSearchController::class)

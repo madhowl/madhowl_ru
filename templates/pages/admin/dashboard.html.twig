@@ -4,6 +4,22 @@
 {% block description %}Панель управления {{ site.name }}.{% endblock %}
 
 {% block content %}
+{% if is_admin %}
+<div class="panel-card mb-4">
+    <div class="panel-header">
+        <span>Область дашборда</span>
+        <span class="panel-header-meta">{{ scope == 'mine' ? 'Только мои материалы' : 'Все материалы' }}</span>
+    </div>
+    <div class="panel-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <p class="mb-0 small text-muted-custom">Показывайте все материалы сайта или только созданные вами.</p>
+        <nav class="filter-group" aria-label="Область дашборда">
+            <a href="/admin?scope=all" class="filter-btn{% if scope == 'all' %} active{% endif %}"{% if scope == 'all' %} aria-current="page"{% endif %}>Все</a>
+            <a href="/admin?scope=mine" class="filter-btn{% if scope == 'mine' %} active{% endif %}"{% if scope == 'mine' %} aria-current="page"{% endif %}>Мои</a>
+        </nav>
+    </div>
+</div>
+{% endif %}
+
 <div class="panel-card mb-4">
     <div class="panel-header">
         <span>Быстрые действия</span>
@@ -22,6 +38,61 @@
             </a>
         </nav>
     </div>
+</div>
+
+<div class="panel-card mb-4" id="attention">
+    <div class="panel-header">
+        <span>Требует внимания</span>
+        <span class="panel-header-meta">{{ attention|length }}</span>
+    </div>
+    {% if attention is empty %}
+        <div class="p-4 text-muted-custom">Всё в порядке: срочных задач нет.</div>
+    {% else %}
+        <ul class="attention-list">
+            {% for item in attention %}
+                <li class="attention-item" data-attention="{{ item.key }}">
+                    <div class="attention-copy">
+                        <a href="{{ item.href }}" class="draft-link">{{ item.label }}</a>
+                        <div class="small text-muted-custom">{{ item.description }}</div>
+                    </div>
+                    <span class="badge-custom {{ item.severity }}">{{ item.count }}</span>
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+</div>
+
+<div class="panel-card mb-4" id="recent-actions">
+    <div class="panel-header">
+        <span>Последние действия</span>
+        {% if can_view_audit %}
+            <a href="/admin/audit" class="panel-header-meta text-decoration-none">Журнал действий</a>
+        {% else %}
+            <span class="panel-header-meta">Ваши операции</span>
+        {% endif %}
+    </div>
+    {% if recent_actions is empty %}
+        <div class="p-4 text-muted-custom">Действий пока не зафиксировано.</div>
+    {% else %}
+        <ul class="activity-list">
+            {% for entry in recent_actions %}
+                <li class="activity-item">
+                    <div class="activity-copy">
+                        <div class="fw-bold">{{ entry.action_label }}</div>
+                        {% if entry.label is not empty %}
+                            <div class="small text-muted-custom">{{ entry.label }}</div>
+                        {% endif %}
+                        <div class="small text-muted-custom">
+                            {{ entry.user_name }} · <time datetime="{{ entry.date_iso }}">{{ entry.date }}</time>
+                            {% if entry.entity_label is not empty %}
+                                · {{ entry.entity_label }}{% if entry.entity_id is not null %} #{{ entry.entity_id }}{% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
 </div>
 
 <div class="row g-4 mb-4">
