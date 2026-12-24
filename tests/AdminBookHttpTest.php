@@ -22,6 +22,7 @@ use App\Models\BookType;
 use App\Models\ContentRevision;
 use App\Models\ContentView;
 use App\Models\User;
+use App\Models\UserRole;
 use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
 use App\Repositories\BookChapterRepository;
@@ -976,11 +977,227 @@ final class AdminBookHttpTest extends TestCase
         );
     }
 
-    private function makeBook(string $slug, string $title, BookStatus $status = BookStatus::Draft): Book
+    public function testEditorCanManageOnlyOwnBooksChaptersAndRevisions(): void
     {
+        $editor = $this->makeUser('Редактор', 'editor@example.com', UserRole::Editor);
+        $editorId = (int) $editor->id;
+        $foreign = $this->makeBook('foreign-book', 'Книга администратора');
+        $own = $this->makeBook('own-book', 'Книга редактора', authorId: $editorId);
+        $foreignChapter = $this->makeChapter($foreign->id, 'foreign-chapter', 'Глава администратора', 1);
+        $ownChapter = $this->makeChapter($own->id, 'own-chapter', 'Глава редактора', 1);
+        $trashedForeign = $this->makeBook('trashed-foreign-book', 'Чужая книга в корзине');
+        $trashedForeign->delete();
+
+        $this->revisionService()->record(ContentRevisionService::TYPE_BOOK, $foreign);
+        $this->revisionService()->record(ContentRevisionService::TYPE_CHAPTER, $foreignChapter);
+        $this->revisionService()->record(ContentRevisionService::TYPE_BOOK, $own);
+        $foreignBookRevision = ContentRevision::query()
+            ->where('revisionable_type', ContentRevisionService::TYPE_BOOK)
+            ->where('revisionable_id', $foreign->id)
+            ->firstOrFail();
+        $foreignChapterRevision = ContentRevision::query()
+            ->where('revisionable_type', ContentRevisionService::TYPE_CHAPTER)
+            ->where('revisionable_id', $foreignChapter->id)
+            ->firstOrFail();
+
+        $this->assertForbidden(fn() => $this->request(
+            'GET',
+            '/admin/books/' . $foreign->id . '/edit',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['id' => (string) $foreign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/books/' . $foreign->id,
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->update($request, ['id' => (string) $foreign->id]),
+            body: ['title' => 'Взлом'],
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/books/' . $foreign->id . '/publish',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->publish($request, ['id' => (string) $foreign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/books/' . $foreign->id . '/unpublish',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->unpublish($request, ['id' => (string) $foreign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/books/' . $foreign->id . '/delete',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['id' => (string) $foreign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/books/' . $trashedForeign->id . '/restore',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['id' => (string) $trashedForeign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/books/' . $trashedForeign->id . '/force-delete',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->forceDelete($request, ['id' => (string) $trashedForeign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'GET',
+            '/admin/books/' . $foreign->id . '/chapters',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request, ['bookId' => (string) $foreign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'GET',
+            '/admin/books/' . $foreign->id . '/chapters/create',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->create($request, ['bookId' => (string) $foreign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/books/' . $foreign->id . '/chapters',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->store($request, ['bookId' => (string) $foreign->id]),
+            body: ['title' => 'Взлом'],
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'GET',
+            '/admin/books/' . $foreign->id . '/chapters/' . $foreignChapter->id . '/edit',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['bookId' => (string) $foreign->id, 'id' => (string) $foreignChapter->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/books/' . $foreign->id . '/chapters/' . $foreignChapter->id,
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->update($request, ['bookId' => (string) $foreign->id, 'id' => (string) $foreignChapter->id]),
+            body: ['title' => 'Взлом'],
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/books/' . $foreign->id . '/chapters/' . $foreignChapter->id . '/delete',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['bookId' => (string) $foreign->id, 'id' => (string) $foreignChapter->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'GET',
+            '/admin/revisions/book/' . $foreign->id,
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request, ['type' => 'book', 'id' => (string) $foreign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/revisions/book/' . $foreign->id . '/' . $foreignBookRevision->id . '/restore',
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['type' => 'book', 'id' => (string) $foreign->id, 'revisionId' => (string) $foreignBookRevision->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/revisions/chapter/' . $foreignChapter->id . '/' . $foreignChapterRevision->id . '/restore',
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['type' => 'chapter', 'id' => (string) $foreignChapter->id, 'revisionId' => (string) $foreignChapterRevision->id]),
+            actorId: $editorId,
+        ));
+
+        self::assertSame(BookStatus::Draft, Book::query()->find($foreign->id)?->status);
+        self::assertNotNull(BookChapter::query()->find($foreignChapter->id));
+        self::assertNotNull(Book::withTrashed()->find($trashedForeign->id));
+
+        $ownBookEdit = $this->request(
+            'GET',
+            '/admin/books/' . $own->id . '/edit',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['id' => (string) $own->id]),
+            actorId: $editorId,
+        );
+        self::assertSame(200, $ownBookEdit->getStatusCode());
+        $ownChapterEdit = $this->request(
+            'GET',
+            '/admin/books/' . $own->id . '/chapters/' . $ownChapter->id . '/edit',
+            static fn(BookChapterController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['bookId' => (string) $own->id, 'id' => (string) $ownChapter->id]),
+            actorId: $editorId,
+        );
+        self::assertSame(200, $ownChapterEdit->getStatusCode());
+        $ownPublish = $this->request(
+            'POST',
+            '/admin/books/' . $own->id . '/publish',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->publish($request, ['id' => (string) $own->id]),
+            actorId: $editorId,
+        );
+        self::assertSame(302, $ownPublish->getStatusCode());
+        self::assertSame(BookStatus::Published, Book::query()->find($own->id)?->status);
+
+        $adminEdit = $this->request(
+            'GET',
+            '/admin/books/' . $own->id . '/edit',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['id' => (string) $own->id]),
+        );
+        self::assertSame(200, $adminEdit->getStatusCode());
+
+        $editorList = $this->request(
+            'GET',
+            '/admin/books',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request),
+            query: ['per_page' => '20'],
+            actorId: $editorId,
+        );
+        $editorListBody = (string) $editorList->getBody();
+        self::assertSame(200, $editorList->getStatusCode());
+        self::assertStringContainsString('Чужой материал', $editorListBody);
+        self::assertStringContainsString('value="' . $own->id . '" form="booksBulkForm"', $editorListBody);
+        self::assertStringNotContainsString('value="' . $foreign->id . '" form="booksBulkForm"', $editorListBody);
+
+        (new Flash($this->session))->pull();
+        $ownBulk = $this->makeBook('bulk-own-book', 'Своя книга для корзины', authorId: $editorId);
+        $foreignBulk = $this->makeBook('bulk-foreign-book', 'Чужая книга для корзины');
+        $bulk = $this->request(
+            'POST',
+            '/admin/books/bulk',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request),
+            body: ['action' => 'trash', 'ids' => [(string) $ownBulk->id, (string) $foreignBulk->id]],
+            actorId: $editorId,
+        );
+        self::assertSame(302, $bulk->getStatusCode());
+        self::assertNotNull(Book::withTrashed()->find($ownBulk->id)?->deleted_at);
+        self::assertNull(Book::withTrashed()->find($foreignBulk->id)?->deleted_at);
+        $flash = array_column((new Flash($this->session))->pull(), 'message');
+        self::assertContains('«Чужая книга для корзины»: недостаточно прав для работы с чужим материалом.', $flash);
+        self::assertContains('Перемещено в корзину 1 книга.', $flash);
+    }
+
+    private function makeUser(string $name, string $email, UserRole $role): User
+    {
+        $user = new User([
+            'name' => $name,
+            'email' => $email,
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+            'role' => $role,
+        ]);
+        $this->users->save($user);
+
+        return $user;
+    }
+
+    private function assertForbidden(callable $callback): void
+    {
+        try {
+            $callback();
+            self::fail('Ожидался запрет доступа.');
+        } catch (ForbiddenException $exception) {
+            self::assertSame(403, $exception->getStatusCode());
+            self::assertSame('Недостаточно прав для работы с чужим материалом.', $exception->getMessage());
+        }
+    }
+
+    private function makeBook(
+        string $slug,
+        string $title,
+        BookStatus $status = BookStatus::Draft,
+        ?int $authorId = null,
+    ): Book {
         return Book::query()->create([
             'type' => BookType::Book,
-            'author_id' => $this->userId,
+            'author_id' => $authorId ?? $this->userId,
             'title' => $title,
             'slug' => $slug,
             'status' => $status,
@@ -1056,8 +1273,9 @@ final class AdminBookHttpTest extends TestCase
         array $query = [],
         array $files = [],
         bool $csrf = true,
+        ?int $actorId = null,
     ): ResponseInterface {
-        $_SESSION['auth_user_id'] = $this->userId;
+        $_SESSION['auth_user_id'] = $actorId ?? $this->userId;
 
         $authService = new AuthService(
             $this->session,

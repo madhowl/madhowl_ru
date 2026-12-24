@@ -274,6 +274,22 @@ try {
         editorStatuses,
     );
 
+    await editorPage.goto(`${baseUrl}/admin/articles`);
+    const editorArticles = await editorPage.evaluate(() => ({
+        foreignBadges: Array.from(document.querySelectorAll('.badge-custom'))
+            .filter((badge) => badge.textContent.trim() === 'Чужой материал').length,
+        bulkItems: document.querySelectorAll('[data-bulk-item]').length,
+        editLinks: document.querySelectorAll('.row-actions a[href*="/edit"]').length,
+    }));
+
+    check(
+        'editor sees foreign articles without actions',
+        editorArticles.foreignBadges > 0
+            && editorArticles.bulkItems === 0
+            && editorArticles.editLinks === 0,
+        editorArticles,
+    );
+
     check('no page errors', pageErrors.length === 0, pageErrors);
 } finally {
     await browser.close();

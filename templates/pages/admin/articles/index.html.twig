@@ -132,12 +132,22 @@
                 <tbody>
                 {% for post in posts %}
                     <tr>
-                        <td><input type="checkbox" class="form-check-input bulk-check" name="ids[]" value="{{ post.id }}" form="articlesBulkForm" data-bulk-item aria-label="Выбрать статью «{{ post.title }}»"></td>
+                        <td>
+                            {% if post.can_manage %}
+                                <input type="checkbox" class="form-check-input bulk-check" name="ids[]" value="{{ post.id }}" form="articlesBulkForm" data-bulk-item aria-label="Выбрать статью «{{ post.title }}»">
+                            {% else %}
+                                <span class="text-muted-custom" title="Чужой материал" aria-label="Чужой материал"><i class="bi bi-lock" aria-hidden="true"></i></span>
+                            {% endif %}
+                        </td>
                         <td>
                             {% if post.is_trashed %}
                                 {{ post.title }}
-                            {% else %}
+                            {% elseif post.can_manage %}
                                 <a href="{{ post.is_live ? post.view_url : post.edit_url }}" class="post-row-title">{{ post.title }}</a>
+                            {% elseif post.is_live %}
+                                <a href="{{ post.view_url }}" class="post-row-title">{{ post.title }}</a>
+                            {% else %}
+                                {{ post.title }}
                             {% endif %}
                             {% if post.author %}<div class="small text-muted-custom">{{ post.author }}</div>{% endif %}
                         </td>
@@ -159,7 +169,9 @@
                         </td>
                         <td class="text-end">
                             <div class="row-actions">
-                                {% if post.is_trashed %}
+                                {% if not post.can_manage %}
+                                    <span class="badge-custom secondary" title="Редактировать может только автор или администратор">Чужой материал</span>
+                                {% elseif post.is_trashed %}
                                     <form action="/admin/articles/{{ post.id }}/restore" method="post" class="d-inline m-0">
                                         <input type="hidden" name="_token" value="{{ csrf_token }}">
                                         <button type="submit" class="icon-btn" title="Восстановить" aria-label="Восстановить «{{ post.title }}»"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
