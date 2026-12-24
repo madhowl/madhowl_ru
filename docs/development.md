@@ -192,9 +192,9 @@ bash bin/dev-server.sh --port=8000 --database=/tmp/mvc-2026-dev.sqlite --reset
   `8766` (`UI_PORT`), выполняет сценарий `tools/ui-smoke.mjs` (вход в админку, быстрые действия,
   `focus-visible`, `per_page`/сортировка в URL и пагинации, клавиатурный bulk-выбор, `data-confirm`,
   доступный flash, `window.adminConfirm` и порядок скриптов медиатеки, фильтр и пагинация журнала
-  действий, а также вход редактором: скрытие admin-only пунктов меню и ответ `403` на
-  `/admin/users`, `/admin/redirects`, `/admin/settings`, `/admin/system`, `/admin/audit`) и печатает
-  компактный JSON.
+  действий, а также вход редактором: скрытие admin-only пунктов меню, ответ `403` на
+  `/admin/users`, `/admin/redirects`, `/admin/settings`, `/admin/system`, `/admin/audit` и список статей с бейджем
+  «Чужой материал» без чекбоксов массовых действий) и печатает компактный JSON.
   Требуется Node.js и однократная подготовка:
   ```bash
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install
