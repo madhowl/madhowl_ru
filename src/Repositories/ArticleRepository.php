@@ -567,6 +567,18 @@ final class ArticleRepository
             ->get();
     }
 
+    public function countCreatedBetween(Carbon $from, Carbon $to, ?int $authorId = null): int
+    {
+        $query = Article::query()
+            ->whereBetween('created_at', [$from, $to]);
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->count();
+    }
+
     /**
      * @return array<int, array{label: string, count: int}>
      */

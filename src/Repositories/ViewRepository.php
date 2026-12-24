@@ -116,10 +116,21 @@ final class ViewRepository
     /**
      * @return list<array{target: ViewTarget, id: int, views: int}>
      */
-    public function topTargets(Carbon $from, Carbon $to, int $limit = 10, ?int $authorId = null): array
-    {
-        $rows = $this->scopedQuery($authorId)
-            ->whereBetween('viewed_on', [$from->toDateString(), $to->toDateString()])
+    public function topTargets(
+        Carbon $from,
+        Carbon $to,
+        int $limit = 10,
+        ?int $authorId = null,
+        ?ViewTarget $target = null,
+    ): array {
+        $query = $this->scopedQuery($authorId)
+            ->whereBetween('viewed_on', [$from->toDateString(), $to->toDateString()]);
+
+        if ($target !== null) {
+            $query->where('viewable_type', $target->value);
+        }
+
+        $rows = $query
             ->select('viewable_type', 'viewable_id')
             ->selectRaw('SUM(view_count) as total')
             ->groupBy('viewable_type', 'viewable_id')
