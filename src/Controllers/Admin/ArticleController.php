@@ -66,7 +66,7 @@ final class ArticleController extends AbstractAdminController
             $page->items->map(static fn(Article $article): int => (int) $article->id)->all(),
         );
 
-        $posts = $page->items->map(static function (Article $article) use ($viewCounts): array {
+        $posts = $page->items->map(function (Article $article) use ($viewCounts): array {
             $status = $article->status;
             $statusValue = $status instanceof ArticleStatus ? $status->value : (string) $status;
             $scheduled = $article->isScheduled();
@@ -94,6 +94,7 @@ final class ArticleController extends AbstractAdminController
                 'is_trashed' => $isTrashed,
                 'can_publish' => !$isTrashed && !$live,
                 'can_unpublish' => !$isTrashed && $statusValue === ArticleStatus::Published->value,
+                'can_manage' => $this->canManageContent((int) $article->author_id),
             ];
         })->all();
 
@@ -421,6 +422,15 @@ final class ArticleController extends AbstractAdminController
                     continue;
                 }
 
+                if (!$this->canManageContent((int) $article->author_id)) {
+                    $errors[] = sprintf(
+                        '«%s»: недостаточно прав для работы с чужим материалом.',
+                        (string) $article->title
+                    );
+
+                    continue;
+                }
+
                 $this->articleRepository->replaceCategories($article, $categoryIds);
                 ++$done;
             }
@@ -452,6 +462,12 @@ final class ArticleController extends AbstractAdminController
             }
 
             $title = (string) $article->title;
+
+            if (!$this->canManageContent((int) $article->author_id)) {
+                $errors[] = sprintf('«%s»: недостаточно прав для работы с чужим материалом.', $title);
+
+                continue;
+            }
 
             try {
                 switch ($action) {
@@ -560,6 +576,8 @@ final class ArticleController extends AbstractAdminController
         if ($article === null) {
             throw new NotFoundException('Статья не найдена.');
         }
+
+        $this->requireContentAccess((int) $article->author_id);
 
         return $article;
     }

@@ -21,6 +21,7 @@ use App\Models\ContentRevision;
 use App\Models\ContentView;
 use App\Models\Tag;
 use App\Models\User;
+use App\Models\UserRole;
 use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
 use App\Repositories\BookChapterRepository;
@@ -519,12 +520,168 @@ final class AdminArticleHttpTest extends TestCase
         self::assertSame('Неизвестное массовое действие.', $flash[0]['message'] ?? null);
     }
 
-    private function article(string $slug, string $title, ArticleStatus $status, ?Carbon $publishedAt): Article
+    public function testEditorCanManageOnlyOwnArticlesAndRevisions(): void
     {
+        $editor = $this->makeUser('Редактор', 'editor@example.com', UserRole::Editor);
+        $editorId = (int) $editor->id;
+        $foreign = $this->article('foreign-article', 'Статья администратора', ArticleStatus::Draft, null);
+        $own = $this->article('own-article', 'Статья редактора', ArticleStatus::Draft, null, $editorId);
+        $trashedForeign = $this->article('trashed-foreign', 'Чужая статья в корзине', ArticleStatus::Draft, null);
+        $trashedForeign->delete();
+
+        $this->revisionService()->record(ContentRevisionService::TYPE_ARTICLE, $foreign);
+        $this->revisionService()->record(ContentRevisionService::TYPE_ARTICLE, $own);
+        $foreignRevision = ContentRevision::query()
+            ->where('revisionable_type', ContentRevisionService::TYPE_ARTICLE)
+            ->where('revisionable_id', $foreign->id)
+            ->firstOrFail();
+        $ownRevision = ContentRevision::query()
+            ->where('revisionable_type', ContentRevisionService::TYPE_ARTICLE)
+            ->where('revisionable_id', $own->id)
+            ->firstOrFail();
+
+        $this->assertForbidden(fn() => $this->request(
+            'GET',
+            '/admin/articles/' . $foreign->id . '/edit',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['id' => (string) $foreign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'GET',
+            '/admin/articles/' . $foreign->id . '/preview',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->preview($request, ['id' => (string) $foreign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/articles/' . $foreign->id,
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->update($request, ['id' => (string) $foreign->id]),
+            body: ['title' => 'Взлом'],
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/articles/' . $foreign->id . '/publish',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->publish($request, ['id' => (string) $foreign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/articles/' . $foreign->id . '/delete',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['id' => (string) $foreign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/articles/' . $trashedForeign->id . '/restore',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['id' => (string) $trashedForeign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->request(
+            'POST',
+            '/admin/articles/' . $trashedForeign->id . '/force-delete',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->forceDelete($request, ['id' => (string) $trashedForeign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->revisionRequest(
+            'GET',
+            '/admin/revisions/article/' . $foreign->id,
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request, ['type' => 'article', 'id' => (string) $foreign->id]),
+            actorId: $editorId,
+        ));
+        $this->assertForbidden(fn() => $this->revisionRequest(
+            'POST',
+            '/admin/revisions/article/' . $foreign->id . '/' . $foreignRevision->id . '/restore',
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['type' => 'article', 'id' => (string) $foreign->id, 'revisionId' => (string) $foreignRevision->id]),
+            actorId: $editorId,
+        ));
+
+        self::assertSame(ArticleStatus::Draft, Article::query()->find($foreign->id)?->status);
+        self::assertNotNull(Article::query()->find($foreign->id));
+        self::assertNotNull(Article::withTrashed()->find($trashedForeign->id));
+
+        $ownEdit = $this->request(
+            'GET',
+            '/admin/articles/' . $own->id . '/edit',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['id' => (string) $own->id]),
+            actorId: $editorId,
+        );
+        self::assertSame(200, $ownEdit->getStatusCode());
+
+        $ownPublish = $this->request(
+            'POST',
+            '/admin/articles/' . $own->id . '/publish',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->publish($request, ['id' => (string) $own->id]),
+            actorId: $editorId,
+        );
+        self::assertSame(302, $ownPublish->getStatusCode());
+        self::assertSame(ArticleStatus::Published, Article::query()->find($own->id)?->status);
+
+        $ownRevisions = $this->revisionRequest(
+            'GET',
+            '/admin/revisions/article/' . $own->id,
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request, ['type' => 'article', 'id' => (string) $own->id]),
+            actorId: $editorId,
+        );
+        self::assertSame(200, $ownRevisions->getStatusCode());
+
+        $ownRestore = $this->revisionRequest(
+            'POST',
+            '/admin/revisions/article/' . $own->id . '/' . $ownRevision->id . '/restore',
+            static fn(RevisionController $controller, ServerRequestInterface $request): ResponseInterface => $controller->restore($request, ['type' => 'article', 'id' => (string) $own->id, 'revisionId' => (string) $ownRevision->id]),
+            actorId: $editorId,
+        );
+        self::assertSame(302, $ownRestore->getStatusCode());
+
+        $adminEdit = $this->request(
+            'GET',
+            '/admin/articles/' . $own->id . '/edit',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->edit($request, ['id' => (string) $own->id]),
+        );
+        self::assertSame(200, $adminEdit->getStatusCode());
+
+        $editorList = $this->request(
+            'GET',
+            '/admin/articles',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->index($request),
+            query: ['per_page' => '20'],
+            actorId: $editorId,
+        );
+        $editorListBody = (string) $editorList->getBody();
+        self::assertSame(200, $editorList->getStatusCode());
+        self::assertStringContainsString('Чужой материал', $editorListBody);
+        self::assertStringContainsString('value="' . $own->id . '" form="articlesBulkForm"', $editorListBody);
+        self::assertStringNotContainsString('value="' . $foreign->id . '" form="articlesBulkForm"', $editorListBody);
+
+        (new Flash($this->session))->pull();
+        $ownBulk = $this->article('bulk-own', 'Своя статья для корзины', ArticleStatus::Draft, null, $editorId);
+        $foreignBulk = $this->article('bulk-foreign', 'Чужая статья для корзины', ArticleStatus::Draft, null);
+        $bulk = $this->request(
+            'POST',
+            '/admin/articles/bulk',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->bulk($request, []),
+            body: ['action' => 'trash', 'ids' => [(string) $ownBulk->id, (string) $foreignBulk->id]],
+            actorId: $editorId,
+        );
+        self::assertSame(302, $bulk->getStatusCode());
+        self::assertNotNull(Article::withTrashed()->find($ownBulk->id)?->deleted_at);
+        self::assertNull(Article::withTrashed()->find($foreignBulk->id)?->deleted_at);
+        $flash = array_column((new Flash($this->session))->pull(), 'message');
+        self::assertContains('«Чужая статья для корзины»: недостаточно прав для работы с чужим материалом.', $flash);
+        self::assertContains('Перемещено в корзину 1 статья.', $flash);
+    }
+
+    private function article(
+        string $slug,
+        string $title,
+        ArticleStatus $status,
+        ?Carbon $publishedAt,
+        ?int $authorId = null,
+    ): Article {
         $category = Category::query()->firstOrCreate(['slug' => 'news'], ['name' => 'Новости']);
 
         $article = Article::query()->create([
-            'author_id' => $this->userId,
+            'author_id' => $authorId ?? $this->userId,
             'title' => $title,
             'slug' => $slug,
             'content' => '<p>Текст статьи</p>',
@@ -534,6 +691,30 @@ final class AdminArticleHttpTest extends TestCase
         $article->categories()->attach($category->id);
 
         return $article;
+    }
+
+    private function makeUser(string $name, string $email, UserRole $role): User
+    {
+        $user = new User([
+            'name' => $name,
+            'email' => $email,
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+            'role' => $role,
+        ]);
+        $this->users->save($user);
+
+        return $user;
+    }
+
+    private function assertForbidden(callable $callback): void
+    {
+        try {
+            $callback();
+            self::fail('Ожидался запрет доступа.');
+        } catch (ForbiddenException $exception) {
+            self::assertSame(403, $exception->getStatusCode());
+            self::assertSame('Недостаточно прав для работы с чужим материалом.', $exception->getMessage());
+        }
     }
 
     public function testRevisionHistoryViewRestoreAndCsrfProtection(): void
@@ -684,8 +865,9 @@ final class AdminArticleHttpTest extends TestCase
         array $query = [],
         array $body = [],
         bool $csrf = true,
+        ?int $actorId = null,
     ): ResponseInterface {
-        $_SESSION['auth_user_id'] = $this->userId;
+        $_SESSION['auth_user_id'] = $actorId ?? $this->userId;
 
         $authService = new AuthService(
             $this->session,
@@ -777,8 +959,9 @@ final class AdminArticleHttpTest extends TestCase
         callable $action,
         array $body = [],
         bool $csrf = true,
+        ?int $actorId = null,
     ): ResponseInterface {
-        $_SESSION['auth_user_id'] = $this->userId;
+        $_SESSION['auth_user_id'] = $actorId ?? $this->userId;
 
         $authService = new AuthService(
             $this->session,

@@ -282,6 +282,8 @@ final class BookChapterController extends AbstractAdminController
             throw new NotFoundException('Книга не найдена.');
         }
 
+        $this->requireContentAccess((int) $book->author_id);
+
         return $book;
     }
 
@@ -292,6 +294,8 @@ final class BookChapterController extends AbstractAdminController
         if ($book === null) {
             throw new NotFoundException('Книга не найдена.');
         }
+
+        $this->requireContentAccess((int) $book->author_id);
 
         return $book;
     }

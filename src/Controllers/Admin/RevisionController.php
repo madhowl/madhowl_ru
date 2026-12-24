@@ -173,6 +173,12 @@ final class RevisionController extends AbstractAdminController
             throw new NotFoundException('Материал не найден.');
         }
 
+        if ($subject instanceof Article || $subject instanceof Book) {
+            $this->requireContentAccess((int) $subject->author_id);
+        } elseif ($subject instanceof BookChapter) {
+            $this->requireContentAccess((int) $subject->book->author_id);
+        }
+
         return $subject;
     }
 
