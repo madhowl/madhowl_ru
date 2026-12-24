@@ -52,8 +52,10 @@ email хранится в нижнем регистре и уникален бе
   хеширование пароля, обновление профиля с проверкой текущего пароля, запреты удаления себя, последнего пользователя,
   последнего администратора и автора с материалами (статьи/книги, включая корзину), а также понижение последнего
   администратора.
-- `App\Services\AdminActionService` — запись операций в `admin_actions` (с очисткой подписи от HTML и секретов) и
-  пагинация журнала.
+- `App\Services\AdminActionService` — запись операций в `admin_actions` (с очисткой подписи от HTML и секретов),
+  фильтрация/пагинация, экспорт выборки и подсчёт/удаление старых записей по сроку хранения; `App\Filters\AuditLogFilter`
+  разбирает и нормализует параметры фильтров журнала, `App\Services\AdminActionCleanupTask` пишет маркер cron-задачи
+  для `bin/cleanup-admin-actions.php`.
 - `App\Http\Middleware\AuthMiddleware` — защита группы `/admin`.
 - `App\Http\Middleware\AdminOnlyMiddleware` — ограничение admin-only разделов ролью `admin` (иначе `403`).
 - `App\Http\Middleware\CsrfMiddleware` — глобальная проверка `_token` у `POST/PUT/PATCH/DELETE`.
@@ -66,6 +68,7 @@ email хранится в нижнем регистре и уникален бе
 | `POST` | `/login` | Проверка email/пароля, CSRF, безопасный `redirect` |
 | `POST` | `/admin/logout` | Выход, доступен только авторизованному |
 | `GET` | `/admin/audit` | Журнал действий, доступен только роли `admin` |
+| `GET` | `/admin/audit/export` | CSV-экспорт журнала действий с фильтрами, доступен только роли `admin` |
 
 `redirect` принимается только как локальный путь, начинающийся с одного `/`; внешние и protocol-relative URL
 отбрасываются.

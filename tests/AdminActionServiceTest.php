@@ -10,6 +10,7 @@ use App\Core\LoginThrottle;
 use App\Core\Pagination\PaginationPresenter;
 use App\Core\Schema;
 use App\Core\Session;
+use App\Filters\AuditLogFilter;
 use App\Models\AdminAction;
 use App\Models\User;
 use App\Models\UserRole;
@@ -19,6 +20,7 @@ use App\Services\AdminActionService;
 use App\Services\AuthService;
 use App\Views\FrontView;
 use Illuminate\Database\Capsule\Manager as Capsule;
+use Illuminate\Support\Carbon;
 use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\TestCase;
 use Twig\Environment;
@@ -211,7 +213,239 @@ final class AdminActionServiceTest extends TestCase
         self::assertStringContainsString('Сбросить', $body);
     }
 
-    private function auditRequest(array $query): \Psr\Http\Message\ResponseInterface
+    public function testAuditFilterParsesValidatesAndSwapsDates(): void
+    {
+        $filter = AuditLogFilter::fromQuery([
+            'action' => ' article.update ',
+            'user' => '  editor@example.com ',
+            'entity_type' => ' article ',
+            'date_from' => '2026-12-10',
+            'date_to' => '2026-12-01',
+        ]);
+
+        self::assertSame('article.update', $filter->action);
+        self::assertSame('editor@example.com', $filter->user);
+        self::assertSame('article', $filter->entityType);
+        self::assertSame('2026-12-01', $filter->dateFrom?->format('Y-m-d'));
+        self::assertSame('2026-12-10', $filter->dateTo?->format('Y-m-d'));
+        self::assertTrue($filter->hasFilters());
+        self::assertSame([
+            'action' => 'article.update',
+            'user' => 'editor@example.com',
+            'entity_type' => 'article',
+            'date_from' => '2026-12-01',
+            'date_to' => '2026-12-10',
+        ], $filter->toQuery());
+
+        $empty = AuditLogFilter::fromQuery([
+            'action' => ' ',
+            'user' => '',
+            'entity_type' => '',
+            'date_from' => 'not-a-date',
+            'date_to' => '2026-02-31',
+        ]);
+
+        self::assertNull($empty->action);
+        self::assertNull($empty->entityType);
+        self::assertNull($empty->dateFrom);
+        self::assertNull($empty->dateTo);
+        self::assertFalse($empty->hasFilters());
+        self::assertSame([], $empty->toQuery());
+    }
+
+    public function testAuditPaginateFiltersByUserEntityActionAndDateRange(): void
+    {
+        $this->recordAt(
+            $this->editor,
+            AdminActionService::ACTION_ARTICLE_UPDATE,
+            'article',
+            1,
+            'E-article-old',
+            Carbon::parse('2026-12-10 10:00:00'),
+        );
+        $this->recordAt(
+            $this->editor,
+            AdminActionService::ACTION_USER_CREATE,
+            'user',
+            2,
+            'E-user-mid',
+            Carbon::parse('2026-12-15 10:00:00'),
+        );
+        $this->recordAt(
+            $this->admin,
+            AdminActionService::ACTION_ARTICLE_UPDATE,
+            'article',
+            3,
+            'A-article-mid',
+            Carbon::parse('2026-12-12 10:00:00'),
+        );
+        $this->recordAt(
+            $this->admin,
+            AdminActionService::ACTION_BOOK_PUBLISH,
+            'book',
+            4,
+            'A-book-new',
+            Carbon::parse('2026-12-20 10:00:00'),
+        );
+
+        $byEditorAndArticle = $this->service->paginate(1, 10, null, AuditLogFilter::fromQuery([
+            'user' => 'editor',
+            'entity_type' => 'article',
+        ]));
+        self::assertSame(1, $byEditorAndArticle->total);
+        self::assertSame('E-article-old', $byEditorAndArticle->items->first()?->label);
+
+        $byEmailAndRange = $this->service->paginate(1, 10, null, AuditLogFilter::fromQuery([
+            'user' => 'example.com',
+            'date_from' => '2026-12-11',
+            'date_to' => '2026-12-16',
+        ]));
+        self::assertSame(2, $byEmailAndRange->total);
+        self::assertSame(
+            ['E-user-mid', 'A-article-mid'],
+            $byEmailAndRange->items->pluck('label')->all(),
+        );
+
+        $byActionAndEnd = $this->service->paginate(1, 10, null, AuditLogFilter::fromQuery([
+            'action' => AdminActionService::ACTION_ARTICLE_UPDATE,
+            'date_to' => '2026-12-11',
+        ]));
+        self::assertSame(1, $byActionAndEnd->total);
+        self::assertSame('E-article-old', $byActionAndEnd->items->first()?->label);
+    }
+
+    public function testAuditPageShowsExtendedFiltersPaginationAndExportLink(): void
+    {
+        for ($i = 1; $i <= 31; $i++) {
+            $this->recordAt(
+                $this->editor,
+                AdminActionService::ACTION_ARTICLE_UPDATE,
+                'article',
+                $i,
+                'Фильтр-статья-' . $i,
+                Carbon::parse('2026-12-10 10:00:00')->addMinutes($i),
+            );
+        }
+
+        $this->recordAt(
+            $this->admin,
+            AdminActionService::ACTION_USER_CREATE,
+            'user',
+            99,
+            'Не в фильтре',
+            Carbon::parse('2026-12-15 10:00:00'),
+        );
+
+        $_SESSION['auth_user_id'] = (int) $this->admin->id;
+        $response = $this->auditRequest([
+            'page' => '2',
+            'user' => 'editor',
+            'entity_type' => 'article',
+            'date_from' => '2026-12-01',
+            'date_to' => '2026-12-31',
+        ]);
+        $body = (string) $response->getBody();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('31 записей', $body);
+        self::assertStringContainsString('Фильтр-статья-1', $body);
+        self::assertStringNotContainsString('Не в фильтре', $body);
+        self::assertStringContainsString('name="user" value="editor"', $body);
+        self::assertStringContainsString('value="article" selected', $body);
+        self::assertStringContainsString('name="date_from" value="2026-12-01"', $body);
+        self::assertStringContainsString('name="date_to" value="2026-12-31"', $body);
+        self::assertStringContainsString('Сбросить', $body);
+        self::assertStringContainsString('Экспорт CSV', $body);
+        self::assertStringContainsString('href="/admin/audit/export?user=editor&amp;entity_type=article&amp;date_from=2026-12-01&amp;date_to=2026-12-31"', $body);
+        self::assertStringContainsString(
+            'href="/admin/audit?user=editor&amp;entity_type=article&amp;date_from=2026-12-01&amp;date_to=2026-12-31&amp;page=1"',
+            $body,
+        );
+    }
+
+    public function testAuditExportReturnsFilteredSafeCsv(): void
+    {
+        $this->recordAt(
+            $this->editor,
+            AdminActionService::ACTION_ARTICLE_UPDATE,
+            'article',
+            7,
+            '=SUM(1,1)',
+            Carbon::parse('2026-12-10 10:00:00'),
+        );
+        $this->recordAt(
+            $this->admin,
+            AdminActionService::ACTION_USER_CREATE,
+            'user',
+            8,
+            'Другой пользователь',
+            Carbon::parse('2026-12-11 10:00:00'),
+        );
+
+        $_SESSION['auth_user_id'] = (int) $this->admin->id;
+        $response = $this->auditExportRequest([
+            'action' => AdminActionService::ACTION_ARTICLE_UPDATE,
+            'user' => 'editor',
+        ]);
+        $body = (string) $response->getBody();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('text/csv; charset=UTF-8', $response->getHeaderLine('Content-Type'));
+        self::assertMatchesRegularExpression(
+            '/^attachment; filename="audit-\d{8}-\d{6}\.csv"$/',
+            $response->getHeaderLine('Content-Disposition'),
+        );
+        self::assertStringStartsWith("\xEF\xBB\xBFID,Дата,Пользователь,Email,Действие", $body);
+        self::assertStringContainsString('"Обновление статьи",article.update,Статья,article,7,"\'=SUM(1,1)",203.0.113.9', $body);
+        self::assertStringNotContainsString('user.create', $body);
+        self::assertStringNotContainsString('admin@example.com', $body);
+    }
+
+    public function testCleanupMethodsCountAndDeleteOnlyOlderEntries(): void
+    {
+        $cutoff = Carbon::parse('2026-12-01 00:00:00');
+        $this->recordAt(
+            $this->editor,
+            AdminActionService::ACTION_ARTICLE_UPDATE,
+            'article',
+            1,
+            'Старая',
+            Carbon::parse('2026-11-30 23:59:59'),
+        );
+        $this->recordAt(
+            $this->editor,
+            AdminActionService::ACTION_ARTICLE_UPDATE,
+            'article',
+            2,
+            'Граница',
+            $cutoff,
+        );
+
+        self::assertSame(1, $this->service->countOlderThan($cutoff));
+        self::assertSame(1, $this->service->deleteOlderThan($cutoff));
+        self::assertSame(0, $this->service->countOlderThan($cutoff));
+        self::assertSame(['Граница'], AdminAction::query()->pluck('label')->all());
+    }
+
+    private function recordAt(
+        User $actor,
+        string $action,
+        ?string $entityType,
+        ?int $entityId,
+        string $label,
+        Carbon $createdAt,
+    ): AdminAction {
+        $entry = $this->service->record($actor, $action, $entityType, $entityId, $label);
+        self::assertInstanceOf(AdminAction::class, $entry);
+
+        $entry->created_at = $createdAt;
+        $entry->updated_at = $createdAt;
+        $entry->save();
+
+        return $entry;
+    }
+
+    private function auditController(): AuditController
     {
         $session = new Session();
         $auth = new AuthService(
@@ -220,17 +454,30 @@ final class AdminActionServiceTest extends TestCase
             new LoginThrottle($this->throttleDir),
         );
         $flash = new Flash($session);
-        $controller = new AuditController(
+
+        return new AuditController(
             $auth,
             $flash,
             $this->frontView($flash),
             $this->service,
             new PaginationPresenter(),
         );
+    }
 
-        return $controller->index(new ServerRequest(
+    private function auditRequest(array $query): \Psr\Http\Message\ResponseInterface
+    {
+        return $this->auditController()->index(new ServerRequest(
             method: 'GET',
             uri: '/admin/audit',
+            queryParams: $query,
+        ));
+    }
+
+    private function auditExportRequest(array $query): \Psr\Http\Message\ResponseInterface
+    {
+        return $this->auditController()->export(new ServerRequest(
+            method: 'GET',
+            uri: '/admin/audit/export',
             queryParams: $query,
         ));
     }

@@ -159,7 +159,8 @@ graph TD
 | `GET` | `/admin/search?q=`                | `Admin\GlobalSearchController::index` | Глобальный поиск по материалам админки, включая корзину         |
 | `GET` | `/admin/system`                   | `Admin\SystemController::index`        | Системный статус: PHP, БД, файлы, права, cron-маркеры, последние ошибки журнала и кэш Twig |
 | `POST`| `/admin/system/clear-cache`       | `Admin\SystemController::clearTwigCache` | Очистка `storage/cache/twig` с проверкой CSRF                  |
-| `GET` | `/admin/audit`                    | `Admin\AuditController::index`        | Журнал действий (только `admin`, фильтр `?action=`, пагинация)   |
+| `GET` | `/admin/audit`                    | `Admin\AuditController::index`        | Журнал действий (только `admin`, фильтры, пагинация)            |
+| `GET` | `/admin/audit/export`             | `Admin\AuditController::export`       | CSV-экспорт журнала действий (только `admin`, до 10 000 записей) |
 | `GET` | `/admin/redirects`                | `Admin\RedirectController::index`      | Правила редиректов и вкладка журнала 404 (`?tab=404`)           |
 | `GET` | `/admin/redirects/create`         | `Admin\RedirectController::create`     | Форма нового редиректа (с `?source_path=`)                      |
 | `POST`| `/admin/redirects`                | `Admin\RedirectController::store`      | Создание редиректа                                              |
@@ -346,7 +347,12 @@ $container->add(MediaReferenceService::class)
 - `TaskStatusService` атомарно пишет JSON-маркеры в `storage/cache/task-status/{task}.json` (статус, время
   старта/финиша, краткое сообщение). Каталог можно переопределить через `TASK_STATUS_DIR`.
 - `MediaTrashCleanupTask` инкапсулирует очистку корзины медиатеки и запись маркера для
-  `bin/cleanup-media-trash.php`; `bin/backup.php` пишет маркер после успешного создания архива или ошибки.
+  `bin/cleanup-media-trash.php`; `AdminActionCleanupTask` удаляет старые записи `admin_actions` по сроку хранения
+  (по умолчанию 90 дней) для `bin/cleanup-admin-actions.php`; `bin/backup.php` пишет маркер после успешного
+  создания архива или ошибки.
+- `AuditLogFilter` (`src/Filters`) разбирает `action`, `user`, `entity_type`, `date_from`, `date_to`, проверяет
+  даты (`Y-m-d`) и переставляет перевёрнутый диапазон; `AdminActionRepository` применяет фильтры к ленте и экспорту
+  и удаляет записи старше cutoff через Eloquent.
 - `Admin\SystemController` рендерит `templates/pages/admin/system.html.twig`; POST-очистка кэша защищена
   `CsrfMiddleware`.
 
@@ -360,11 +366,11 @@ $container->add(MediaReferenceService::class)
   `*_PASSWORD`, `*_SECRET`, `*_TOKEN`, `*_API_KEY`, `*_APP_KEY` и т. п., паролей/токенов в тексте, `Bearer`/`Basic`,
   userinfo в URL и JWT. Стек вызовов хранится без аргументов, размеры строк и глубина контекста ограничены.
 - `LOG_DIR` и `LOG_RETENTION_DAYS` читаются из `.env` и в веб-запросах, и в CLI-скриптах (`bin/backup.php`,
-  `bin/cleanup-media-trash.php`).
+  `bin/cleanup-media-trash.php`, `bin/cleanup-admin-actions.php`).
 - `public/index.php` логирует исключения со статусом 500+ и необработанные `Throwable`, а также ошибки обработки
   редиректа и записи в журнал 404 (при этом 404 продолжает отдаваться); `ViewService` — ошибки учёта просмотров;
-  `bin/backup.php` и `MediaTrashCleanupTask` — сбои CLI-задач. В `APP_DEBUG=true` Whoops получает исключение без
-  записи в файл.
+  `bin/backup.php`, `MediaTrashCleanupTask` и `AdminActionCleanupTask` — сбои CLI-задач. В `APP_DEBUG=true`
+  Whoops получает исключение без записи в файл.
 - `SystemStatusService::logs()` отдаёт каталог, срок хранения, число файлов, объём и последние 20 ошибок для
   блока «Журнал ошибок» на `/admin/system`.
 
