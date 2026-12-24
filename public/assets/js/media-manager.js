@@ -1901,7 +1901,27 @@
             open: open
         };
     } else {
+        var params = new URLSearchParams(window.location.search);
+        var scopeParam = params.get('scope');
+
+        if (scopeParam === 'covers' || scopeParam === 'editor') {
+            state.scope = scopeParam;
+        }
+
+        if (params.get('unused') === '1') {
+            state.unused = true;
+        }
+
+        if (params.get('tab') === 'trash' && trashTab !== null) {
+            state.tab = 'trash';
+        }
+
         updateChrome();
-        loadItems();
+
+        if (state.tab === 'trash') {
+            loadTrash();
+        } else {
+            loadItems();
+        }
     }
 })();
