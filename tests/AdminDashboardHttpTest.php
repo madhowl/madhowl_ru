@@ -18,6 +18,8 @@ use App\Models\BookStatus;
 use App\Models\BookType;
 use App\Models\Category;
 use App\Models\ContentView;
+use App\Models\NotFoundLog;
+use App\Models\RedirectRule;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\UserRole;
@@ -26,11 +28,26 @@ use App\Repositories\AdminActionRepository;
 use App\Repositories\ArticleRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
+use App\Repositories\NotFoundLogRepository;
+use App\Repositories\RedirectRepository;
+use App\Repositories\SystemStatusRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Repositories\ViewRepository;
 use App\Services\AdminActionService;
 use App\Services\AuthService;
+use App\Services\CoverImageService;
+use App\Services\ImageOptimizationService;
+use App\Services\MediaLibrarySummaryService;
+use App\Services\MediaManagerService;
+use App\Services\MediaMetadataService;
+use App\Services\MediaReferenceService;
+use App\Services\MediaThumbnailService;
+use App\Services\MediaTrashService;
+use App\Services\NotFoundLogService;
+use App\Services\RedirectService;
+use App\Services\SystemStatusService;
+use App\Services\TaskStatusService;
 use App\Services\ViewService;
 use App\Views\FrontView;
 use Illuminate\Database\Capsule\Manager as Capsule;
@@ -42,6 +59,7 @@ use Twig\Loader\FilesystemLoader;
 
 final class AdminDashboardHttpTest extends TestCase
 {
+    private string $projectDir;
     private string $throttleDir;
     private Session $session;
     private UserRepository $users;
@@ -49,7 +67,21 @@ final class AdminDashboardHttpTest extends TestCase
 
     protected function setUp(): void
     {
+        $this->projectDir = sys_get_temp_dir() . '/mvc-admin-dashboard-' . bin2hex(random_bytes(6));
         $this->throttleDir = sys_get_temp_dir() . '/mvc-admin-dashboard-throttle-' . bin2hex(random_bytes(6));
+
+        foreach ([
+            'public/images/posts',
+            'public/uploads/editor',
+            'storage/logs',
+            'storage/cache/twig',
+            'storage/cache/task-status',
+            'storage/backups',
+            'storage/trash/media',
+            'storage/media-meta',
+        ] as $directory) {
+            mkdir($this->projectDir . '/' . $directory, 0o775, true);
+        }
 
         $capsule = new Capsule();
         $capsule->addConnection([
@@ -80,6 +112,7 @@ final class AdminDashboardHttpTest extends TestCase
     protected function tearDown(): void
     {
         $_SESSION = [];
+        $this->removeDirectory($this->projectDir);
 
         if (is_dir($this->throttleDir)) {
             foreach (glob($this->throttleDir . '/*') ?: [] as $file) {
@@ -709,6 +742,137 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertStringContainsString('href="/admin?range=14&amp;scope=mine&amp;type=chapter"', $noViewsBody);
     }
 
+    public function testAdminDashboardShowsMediaWidgetSystemSummaryNotFoundAndRedirects(): void
+    {
+        $this->placeImage('images/posts/used.png', 20, 10);
+        $this->placeImage('images/posts/unused.png', 30, 10);
+        $this->placeImage('uploads/editor/inline.png', 40, 10);
+
+        Article::query()->create([
+            'author_id' => $this->userId,
+            'title' => 'Статья с медиа',
+            'slug' => 'media-article',
+            'content' => '<p><img src="/uploads/editor/inline.png"></p>',
+            'cover_path' => 'images/posts/used.png',
+            'status' => ArticleStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+
+        RedirectRule::query()->create([
+            'source_path' => '/old-page',
+            'target_url' => '/new-page',
+            'status_code' => 301,
+            'is_active' => true,
+            'hits' => 7,
+        ]);
+        RedirectRule::query()->create([
+            'source_path' => '/legacy-page',
+            'target_url' => '/other-page',
+            'status_code' => 302,
+            'is_active' => false,
+            'hits' => 2,
+        ]);
+
+        NotFoundLog::query()->create([
+            'path' => '/missing-popular',
+            'hits' => 9,
+            'last_seen_at' => Carbon::now(),
+        ]);
+        NotFoundLog::query()->create([
+            'path' => '/missing-rare',
+            'hits' => 3,
+            'last_seen_at' => Carbon::now()->subDay(),
+        ]);
+
+        file_put_contents(
+            $this->projectDir . '/storage/logs/app-2026-12-25.log',
+            json_encode([
+                'timestamp' => '2026-12-25T10:15:00+00:00',
+                'level' => 'error',
+                'message' => 'Тестовая ошибка дашборда',
+                'context' => [],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n",
+        );
+
+        $body = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin'))
+            ->getBody();
+
+        self::assertStringContainsString('href="/admin/media#upload"', $body);
+        self::assertStringContainsString('href="/admin/tags/create"', $body);
+        self::assertStringContainsString('href="/admin/categories/create"', $body);
+        self::assertStringContainsString('href="/admin/audit"', $body);
+        self::assertStringContainsString('href="/admin/system"', $body);
+
+        self::assertStringContainsString('id="stat-group-content"', $body);
+        self::assertStringContainsString('id="stat-group-audience"', $body);
+        self::assertStringContainsString('id="stat-group-structure"', $body);
+        self::assertStringContainsString('Контент', $body);
+        self::assertStringContainsString('Аудитория', $body);
+        self::assertStringContainsString('Структура', $body);
+
+        $media = $this->section($body, 'media-library', 'system-summary');
+        self::assertStringContainsString('Обложки', $media);
+        self::assertStringContainsString('Изображения статей', $media);
+        self::assertStringContainsString('href="/admin/media?scope=covers&amp;unused=1"', $media);
+        self::assertStringContainsString('href="/admin/media?tab=trash"', $media);
+        self::assertStringContainsString('href="/admin/media?scope=covers#upload"', $media);
+        self::assertStringContainsString('Загрузить файл', $media);
+
+        $system = $this->section($body, 'system-summary', 'not-found-summary');
+        self::assertStringContainsString('Системная сводка', $system);
+        self::assertStringContainsString('Кэш Twig', $system);
+        self::assertStringContainsString('Тестовая ошибка дашборда', $system);
+        self::assertStringContainsString('href="/admin/system"', $system);
+
+        $notFound = $this->section($body, 'not-found-summary', 'redirects-summary');
+        self::assertStringContainsString('/missing-popular', $notFound);
+        self::assertStringContainsString('href="/admin/redirects?tab=404"', $notFound);
+        self::assertStringContainsString('href="/admin/redirects/create?source_path=%2Fmissing-popular"', $notFound);
+        self::assertLessThan(strpos($notFound, '/missing-rare'), strpos($notFound, '/missing-popular'));
+
+        $redirects = substr($body, (int) strpos($body, 'id="redirects-summary"'));
+        self::assertStringContainsString('/old-page', $redirects);
+        self::assertStringContainsString('7 переходов', $redirects);
+        self::assertStringContainsString('href="/admin/redirects/create"', $redirects);
+    }
+
+    public function testEditorDashboardHidesSystemMediaAdminPanelsAndActions(): void
+    {
+        $editorId = $this->createUser('Редактор', 'editor@example.com', UserRole::Editor);
+        $_SESSION['auth_user_id'] = $editorId;
+
+        NotFoundLog::query()->create([
+            'path' => '/editor-missing',
+            'hits' => 4,
+            'last_seen_at' => Carbon::now(),
+        ]);
+        RedirectRule::query()->create([
+            'source_path' => '/editor-old',
+            'target_url' => '/editor-new',
+            'status_code' => 301,
+            'is_active' => true,
+            'hits' => 1,
+        ]);
+
+        $body = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin'))
+            ->getBody();
+
+        self::assertStringContainsString('id="media-library"', $body);
+        self::assertStringContainsString('href="/admin/media#upload"', $body);
+        self::assertStringContainsString('href="/admin/tags/create"', $body);
+        self::assertStringContainsString('href="/admin/categories/create"', $body);
+
+        self::assertStringNotContainsString('href="/admin/audit"', $body);
+        self::assertStringNotContainsString('href="/admin/system"', $body);
+        self::assertStringNotContainsString('id="system-summary"', $body);
+        self::assertStringNotContainsString('id="not-found-summary"', $body);
+        self::assertStringNotContainsString('id="redirects-summary"', $body);
+        self::assertStringNotContainsString('/editor-missing', $body);
+        self::assertStringNotContainsString('/editor-old', $body);
+    }
+
     private function section(string $body, string $startId, string $endId): string
     {
         $start = strpos($body, 'id="' . $startId . '"');
@@ -764,6 +928,43 @@ final class AdminDashboardHttpTest extends TestCase
             new TagRepository(),
             new ViewService(new ViewRepository()),
             new AdminActionService(new AdminActionRepository()),
+            new MediaLibrarySummaryService(
+                $this->mediaManager(),
+                new MediaReferenceService(new ArticleRepository(), new BookRepository()),
+                $this->mediaTrash(),
+            ),
+            new SystemStatusService(
+                $this->projectDir,
+                new SystemStatusRepository(Capsule::connection()),
+                new TaskStatusService($this->projectDir),
+                'storage/backups',
+            ),
+            new NotFoundLogService(new NotFoundLogRepository()),
+            new RedirectService(new RedirectRepository()),
+        );
+    }
+
+    private function mediaThumbnails(): MediaThumbnailService
+    {
+        return new MediaThumbnailService($this->projectDir);
+    }
+
+    private function mediaTrash(): MediaTrashService
+    {
+        return new MediaTrashService($this->projectDir, $this->mediaThumbnails());
+    }
+
+    private function mediaManager(): MediaManagerService
+    {
+        $thumbnails = $this->mediaThumbnails();
+
+        return new MediaManagerService(
+            $this->projectDir,
+            new CoverImageService($this->projectDir, $thumbnails),
+            $thumbnails,
+            $this->mediaTrash(),
+            new MediaMetadataService($this->projectDir),
+            new ImageOptimizationService(),
         );
     }
 
@@ -793,5 +994,38 @@ final class AdminDashboardHttpTest extends TestCase
         $twig->addGlobal('current_user', null);
 
         return new FrontView($twig);
+    }
+
+    private function placeImage(string $relativePath, int $width, int $height): void
+    {
+        $absolute = $this->projectDir . '/public/' . $relativePath;
+        @mkdir(dirname($absolute), 0o775, true);
+        $image = imagecreatetruecolor($width, $height);
+        self::assertNotFalse($image);
+        imagefill($image, 0, 0, imagecolorallocate($image, 20, 120, 200));
+        imagepng($image, $absolute);
+        imagedestroy($image);
+    }
+
+    private function removeDirectory(string $directory): void
+    {
+        if (!is_dir($directory)) {
+            return;
+        }
+
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+
+        foreach ($iterator as $entry) {
+            if ($entry->isDir() && !$entry->isLink()) {
+                @rmdir($entry->getPathname());
+            } else {
+                @unlink($entry->getPathname());
+            }
+        }
+
+        @rmdir($directory);
     }
 }
