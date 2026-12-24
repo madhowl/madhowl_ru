@@ -225,9 +225,10 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertStringContainsString('Всего просмотров', $body);
         self::assertStringContainsString('Просмотров за 30 дней', $body);
         self::assertStringContainsString('stat-value">12</p>', $body);
-        self::assertStringContainsString('Просмотры за 14 дней', $body);
+        self::assertStringContainsString('Просмотры за 30 дней', $body);
         self::assertStringContainsString('Топ материалов за 30 дней', $body);
-        self::assertStringContainsString('Публикации за 14 дней', $body);
+        self::assertStringContainsString('title="Нет данных за предыдущий период">—</span>', $body);
+        self::assertStringContainsString('Публикации за 30 дней', $body);
         self::assertStringContainsString('Популярная статья', $body);
         self::assertStringContainsString('/admin/articles/' . $article->id . '/edit', $body);
         self::assertStringContainsString('Популярная книга', $body);
@@ -458,8 +459,8 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertMatchesRegularExpression('/Всего просмотров<\/div>\s*<p class="stat-value">10<\/p>/', $allBody);
         self::assertStringContainsString('admin-action', $allBody);
         self::assertStringContainsString('other-action', $allBody);
-        self::assertStringContainsString('href="/admin?scope=all"', $allBody);
         self::assertStringContainsString('href="/admin?scope=mine"', $allBody);
+        self::assertMatchesRegularExpression('/href="\/admin" class="filter-btn active" aria-current="page"/', $allBody);
         self::assertStringContainsString('href="/admin/audit"', $allBody);
 
         $mineBody = (string) $this->controller()
@@ -570,6 +571,153 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertStringNotContainsString('Пустые теги', $editorBody);
         self::assertStringNotContainsString('Залежавшийся черновик', $editorBody);
         self::assertNotNull($category->id);
+    }
+
+    public function testDashboardRangeAndTypeFiltersPreserveEachOther(): void
+    {
+        $article = Article::query()->create([
+            'author_id' => $this->userId,
+            'title' => 'Статья для фильтра',
+            'slug' => 'filter-article',
+            'content' => '<p>Текст</p>',
+            'status' => ArticleStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+        $book = Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $this->userId,
+            'title' => 'Книга для фильтра',
+            'slug' => 'filter-book',
+            'status' => BookStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $article->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 6,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Book,
+            'viewable_id' => (int) $book->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 3,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $article->id,
+            'viewed_on' => Carbon::now()->subDays(3)->toDateString(),
+            'view_count' => 2,
+        ]);
+
+        $body = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin', queryParams: [
+                'range' => '7',
+                'scope' => 'mine',
+                'type' => 'book',
+            ]))
+            ->getBody();
+
+        self::assertStringContainsString('Последние 7 дней', $body);
+        self::assertStringContainsString('Топ материалов за 7 дней', $body);
+        self::assertMatchesRegularExpression('/href="\/admin\?range=7&amp;scope=mine&amp;type=book" class="filter-btn active" aria-current="page"/', $body);
+        self::assertMatchesRegularExpression('/href="\/admin\?range=7&amp;scope=mine&amp;type=book" class="filter-btn active" aria-current="page"/', $body);
+        self::assertMatchesRegularExpression('/href="\/admin\?range=7&amp;scope=mine&amp;type=book" class="filter-btn active" aria-current="page"/', $body);
+        self::assertStringContainsString('href="/admin?range=14&amp;scope=mine&amp;type=book"', $body);
+        self::assertStringContainsString('href="/admin?range=7&amp;scope=mine&amp;type=article"', $body);
+        self::assertStringContainsString('href="/admin?range=7&amp;type=book"', $body);
+        $bookTop = $this->section($body, 'top-materials', 'scheduled');
+        self::assertStringNotContainsString('Статья для фильтра', $bookTop);
+        self::assertStringContainsString('Книга для фильтра', $bookTop);
+
+        $articleBody = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin', queryParams: [
+                'range' => '7',
+                'type' => 'article',
+            ]))
+            ->getBody();
+
+        $articleTop = $this->section($articleBody, 'top-materials', 'scheduled');
+        self::assertStringContainsString('Статья для фильтра', $articleTop);
+        self::assertStringNotContainsString('Книга для фильтра', $articleTop);
+    }
+
+    public function testDashboardNormalizesInvalidFilterValuesAndShowsDeltas(): void
+    {
+        $article = Article::query()->create([
+            'author_id' => $this->userId,
+            'title' => 'Статья с динамикой',
+            'slug' => 'delta-article',
+            'content' => '<p>Текст</p>',
+            'status' => ArticleStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $article->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 6,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $article->id,
+            'viewed_on' => Carbon::now()->subDays(9)->toDateString(),
+            'view_count' => 4,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $article->id,
+            'viewed_on' => Carbon::now()->subDays(40)->toDateString(),
+            'view_count' => 10,
+        ]);
+
+        $invalidBody = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin', queryParams: [
+                'range' => '365',
+                'scope' => 'foreign',
+                'type' => 'video',
+            ]))
+            ->getBody();
+
+        self::assertStringContainsString('Последние 30 дней', $invalidBody);
+        self::assertStringNotContainsString('365', $invalidBody);
+        self::assertStringNotContainsString('video', $invalidBody);
+        self::assertMatchesRegularExpression('/href="\/admin" class="filter-btn active" aria-current="page"/', $invalidBody);
+        self::assertStringContainsString('aria-label="Тип материалов в топе"', $invalidBody);
+        self::assertStringContainsString('href="/admin?type=book"', $invalidBody);
+        self::assertStringContainsString('Статья с динамикой', $invalidBody);
+
+        $deltaBody = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin', queryParams: [
+                'range' => '7',
+            ]))
+            ->getBody();
+
+        self::assertStringContainsString('+50%', $deltaBody);
+        self::assertStringContainsString('6 за период', $deltaBody);
+
+        $noViewsBody = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin', queryParams: [
+                'range' => '7',
+                'type' => 'chapter',
+                'scope' => 'mine',
+            ]))
+            ->getBody();
+
+        self::assertStringContainsString('Просмотров пока нет.', $noViewsBody);
+        self::assertStringContainsString('href="/admin?range=14&amp;scope=mine&amp;type=chapter"', $noViewsBody);
+    }
+
+    private function section(string $body, string $startId, string $endId): string
+    {
+        $start = strpos($body, 'id="' . $startId . '"');
+        $end = strpos($body, 'id="' . $endId . '"');
+
+        self::assertNotFalse($start);
+        self::assertNotFalse($end);
+
+        return (string) substr($body, $start, $end - $start);
     }
 
     private function createUser(string $name, string $email, UserRole $role): int

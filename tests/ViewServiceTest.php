@@ -238,6 +238,59 @@ final class ViewServiceTest extends TestCase
         self::assertNotContains('Чужая глава', $titles);
     }
 
+    public function testDashboardStatsComputePeriodDeltaAndFilterTopType(): void
+    {
+        $rows = [
+            [ViewTarget::Article, (int) $this->article->id, 0, 5],
+            [ViewTarget::Article, (int) $this->article->id, 10, 4],
+            [ViewTarget::Article, (int) $this->article->id, 40, 100],
+            [ViewTarget::Book, (int) $this->book->id, 0, 3],
+            [ViewTarget::Book, (int) $this->book->id, 10, 1],
+            [ViewTarget::Chapter, (int) $this->chapter->id, 2, 2],
+        ];
+
+        foreach ($rows as [$target, $id, $daysAgo, $count]) {
+            ContentView::query()->create([
+                'viewable_type' => $target,
+                'viewable_id' => $id,
+                'viewed_on' => Carbon::now()->subDays($daysAgo)->toDateString(),
+                'view_count' => $count,
+            ]);
+        }
+
+        $stats = $this->views->dashboardStats(7, 7, 10);
+
+        self::assertSame(115, $stats['total']);
+        self::assertSame(10, $stats['period']);
+        self::assertSame(5, $stats['previous_period']);
+        self::assertSame(100, $stats['delta']);
+        self::assertSame(7, $stats['period_days']);
+        self::assertCount(7, $stats['daily']);
+        self::assertSame('Статья', $stats['top'][0]['title']);
+        self::assertSame(5, $stats['top'][0]['views']);
+
+        $booksOnly = $this->views->dashboardStats(7, 7, 10, null, ViewTarget::Book);
+
+        self::assertCount(1, $booksOnly['top']);
+        self::assertSame('Книга', $booksOnly['top'][0]['title']);
+        self::assertSame(3, $booksOnly['top'][0]['views']);
+
+        $chaptersOnly = $this->views->dashboardStats(7, 7, 10, null, ViewTarget::Chapter);
+
+        self::assertCount(1, $chaptersOnly['top']);
+        self::assertSame('Глава', $chaptersOnly['top'][0]['title']);
+        self::assertSame(2, $chaptersOnly['top'][0]['views']);
+    }
+
+    public function testDeltaPercentReturnsNullForZeroPrevious(): void
+    {
+        self::assertNull(ViewService::deltaPercent(10, 0));
+        self::assertNull(ViewService::deltaPercent(0, 0));
+        self::assertSame(0, ViewService::deltaPercent(5, 5));
+        self::assertSame(100, ViewService::deltaPercent(10, 5));
+        self::assertSame(-50, ViewService::deltaPercent(5, 10));
+    }
+
     public function testForgetRemovesBookAndChapterCounters(): void
     {
         $this->views->track($this->request(), ViewTarget::Book, (int) $this->book->id);
