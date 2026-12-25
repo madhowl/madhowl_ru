@@ -563,8 +563,8 @@ $category->delete();
 
 | Репозиторий          | Основные методы                                                                                                                      |
 |----------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `ArticleRepository`  | `findById`, `findByIdWithRelations` (с `withTrashed`), `findPublishedBySlug`, `findLatestPublished`, `findRelatedPublished`, `findPreviousPublished`, `findNextPublished`, `paginatePublished`, `paginatePublishedByCategoryIds`, `paginateForAdmin` (с корзиной), `countPublished`, `countAll`, `countByStatus`, `countByAuthor` (с корзиной), `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `publishNow`, `unpublish`, `delete`, `restore`, `forceDelete` |
-| `BookRepository`     | `findById`, `findByIdWithTrashed`, `findByIdWithChapters`, `findPublishedBySlug`, `paginatePublished`, `paginateForAdmin`, `findPublishedForFeed`, `findLatestChaptersForFeed`, `findPublishedForSitemap`, `slugExists`, `countAll`, `countPublished`, `countByStatus`, `countChapters`, `countByAuthor` (с корзиной), `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `delete`, `restore`, `forceDelete` |
+| `ArticleRepository`  | `findById`, `findByIdWithRelations` (с `withTrashed`), `findPublishedBySlug`, `findLatestPublished`, `findRelatedPublished`, `findPreviousPublished`, `findNextPublished`, `paginatePublished`, `paginatePublishedByCategoryIds`, `paginateForAdmin` (с корзиной), `countPublished`, `countAll`, `countByStatus`, `countByAuthor` (с корзиной), `countStaleDrafts`, `countOverdueScheduled`, `countPublishedWithoutCategory`, `countPublishedWithoutCover`, `countPublishedWithoutExcerpt`, `findStaleDraft`, `findOverdueScheduled`, `findPublishedWithoutCategory`, `findPublishedWithoutCover`, `findPublishedWithoutExcerpt`, `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `publishNow`, `unpublish`, `delete`, `restore`, `forceDelete` |
+| `BookRepository`     | `findById`, `findByIdWithTrashed`, `findByIdWithChapters`, `findPublishedBySlug`, `paginatePublished`, `paginateForAdmin`, `findPublishedForFeed`, `findLatestChaptersForFeed`, `findPublishedForSitemap`, `slugExists`, `countAll`, `countPublished`, `countByStatus`, `countChapters`, `countByAuthor` (с корзиной), `countStaleDrafts`, `countOverdueScheduled`, `countPublishedWithoutChapters`, `findStaleDraft`, `findOverdueScheduled`, `findPublishedWithoutChapters`, `countByCoverPath`, `countByMediaPath`, `countUsageMap`, `replaceMediaFile`, `rewriteMediaPrefix`, `save`, `delete`, `restore`, `forceDelete` |
 | `BookChapterRepository` | `findById`, `findByIdWithTrashed`, `findBySlug`, `findAllByBook` (с корзиной), `findPrevious`, `findNext`, `countActiveByBook`, `maxSortOrder`, `slugExists`, `save`, `delete`, `restore`, `forceDelete` |
 | `SearchRepository`   | `paginatePublished` — единая выдача статей, книг и глав с релевантностью и пагинацией |
 | `CategoryRepository` | `findById`, `findBySlug`, `findByPath`, `findAll`, `findAllWithLinkedArticleCounts`, `countLinkedArticles`, `getTree`, `findSubtreeById`, `getAncestors`, `findByArticleId`, `save`, `delete` |
@@ -575,6 +575,13 @@ $category->delete();
 | `TagRepository`      | `findById`, `findBySlug`, `findAll`, `findAllWithCounts` (с корзиной), `countLinkedArticles`, `findByArticleId`, `save`, `delete` |
 | `UserRepository`     | `findById`, `findByEmail`, `findAllWithContentCounts`, `countAll`, `emailExists`, `save`, `delete`                                   |
 | `ViewRepository`     | `increment`, `total`, `totalsByTarget`, `dailyTotals`, `topTargets`, `totalsFor`, `deleteFor`, `deleteForBook`                       |
+
+`ArticleRepository` и `BookRepository` также содержат парные методы для блока дашборда «Требует внимания»:
+`countStaleDrafts()`/`findStaleDraft()` (черновики старше 14 дней), `countOverdueScheduled()`/`findOverdueScheduled()`
+(черновик или архив с `published_at <= now`), а также `countPublishedWithoutCategory()`/`findPublishedWithoutCategory()`,
+`countPublishedWithoutCover()`/`findPublishedWithoutCover()`, `countPublishedWithoutExcerpt()`/`findPublishedWithoutExcerpt()`
+и `countPublishedWithoutChapters()`/`findPublishedWithoutChapters()`. Все методы принимают необязательный
+`?int $authorId` для скоупа редактора и возвращают первый подходящий материал для быстрых действий без сырого SQL.
 
 `ArticleRepository::findRelatedPublished(int $articleId, array $categoryIds, int $limit = 3)` выбирает только
 опубликованные статьи (`published()`), исключает текущую и сортирует по `published_at`/`id`. Если у статьи есть
