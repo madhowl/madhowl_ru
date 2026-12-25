@@ -240,6 +240,28 @@
                     <span class="small text-muted-custom">Свободно {{ system_summary.disk.free }} из {{ system_summary.disk.total }}</span>
                 </div>
                 <div class="dashboard-summary-item">
+                    <span class="stat-label">База данных</span>
+                    <strong class="dashboard-summary-value">{{ system_summary.database.size }}</strong>
+                    <span class="small text-muted-custom">{{ system_summary.database.driver_label }} · {{ system_summary.database.name }}</span>
+                </div>
+                <div class="dashboard-summary-item">
+                    <span class="stat-label">Последний бэкап</span>
+                    {% if system_summary.backups.latest is not null %}
+                        <strong class="dashboard-summary-value">{{ system_summary.backups.latest.size }}</strong>
+                        <span class="small text-muted-custom" title="{{ system_summary.backups.latest.name }}">{{ system_summary.backups.latest.name }}</span>
+                        <span class="small text-muted-custom">
+                            {{ system_summary.backups.latest.modified_at }}
+                            {% if system_summary.backups.latest.age_days is not null %}
+                                · {% if system_summary.backups.latest.age_days == 0 %}сегодня{% else %}{{ system_summary.backups.latest.age_days }} дн. назад{% endif %}
+                            {% endif %}
+                        </span>
+                    {% else %}
+                        <strong class="dashboard-summary-value">нет</strong>
+                        <span class="small text-muted-custom">Архивов backup-*.zip пока нет</span>
+                    {% endif %}
+                    <span class="small text-muted-custom">Всего: {{ system_summary.backups.files }} · {{ system_summary.backups.total_size }}</span>
+                </div>
+                <div class="dashboard-summary-item">
                     <span class="stat-label">Кэш Twig</span>
                     <strong class="dashboard-summary-value">{{ system_summary.twig_cache.files|number_format(0, ',', ' ') }} файлов</strong>
                     <span class="small text-muted-custom">{{ system_summary.twig_cache.size }} · {{ system_summary.twig_cache.writable ? 'доступен для записи' : 'нет прав на запись' }}</span>
@@ -249,7 +271,40 @@
                     <strong class="dashboard-summary-value">{{ system_summary.logs.files|number_format(0, ',', ' ') }} файлов</strong>
                     <span class="small text-muted-custom">{{ system_summary.logs.total_size }} · ошибок: {{ system_summary.logs.errors_count }}</span>
                 </div>
+                <div class="dashboard-summary-item">
+                    <span class="stat-label">Права на запись</span>
+                    <strong class="dashboard-summary-value">{{ system_summary.permissions.problems }}</strong>
+                    <span class="small text-muted-custom">{{ system_summary.permissions.problems > 0 ? 'проблемных путей' : 'все пути доступны для записи' }}</span>
+                </div>
+                <div class="dashboard-summary-item">
+                    <span class="stat-label">Cron-задачи</span>
+                    <ul class="system-task-summary mb-0">
+                        {% for task in system_summary.tasks %}
+                            <li>
+                                <span class="badge-custom {{ task.status_class }}">{{ task.status_label }}</span>
+                                <span class="small fw-bold">{{ task.label }}</span>
+                                <span class="d-block small text-muted-custom">
+                                    {{ task.finished_at }}{% if task.message is not empty %} · {{ task.message }}{% endif %}
+                                </span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
             </div>
+            {% if system_summary.permissions.items is not empty %}
+                <h3 class="h6 fw-bold mt-4 mb-2">Проблемы прав на запись</h3>
+                <ul class="attention-list">
+                    {% for permission in system_summary.permissions.items %}
+                        <li class="attention-item">
+                            <div class="attention-copy">
+                                <div class="fw-bold">{{ permission.label }}</div>
+                                <code class="small">{{ permission.path }}</code>
+                            </div>
+                            <span class="badge-custom danger">{{ permission.status_label }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
             <h3 class="h6 fw-bold mt-4 mb-2">Последние ошибки</h3>
             {% if system_summary.logs.errors is empty %}
                 <p class="text-muted-custom mb-0">Ошибок в журнале нет.</p>
@@ -269,6 +324,15 @@
                     {% endfor %}
                 </ul>
             {% endif %}
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+                <form action="{{ system_summary.clear_cache_url }}" method="post" class="m-0">
+                    <input type="hidden" name="_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn-outline-custom" data-confirm="Очистить весь кэш Twig? Шаблоны будут скомпилированы заново.">
+                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Очистить кэш Twig
+                    </button>
+                </form>
+                <span class="small text-muted-custom">Удаляются только скомпилированные шаблоны из <code>storage/cache/twig</code>.</span>
+            </div>
         </div>
     </div>
 

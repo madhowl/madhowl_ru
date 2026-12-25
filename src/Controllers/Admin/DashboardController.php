@@ -323,19 +323,95 @@ final class DashboardController extends AbstractAdminController
         ]);
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function systemSummary(): array
     {
         $overview = $this->systemStatusService->overview();
-        $errors = $overview['logs']['errors'];
+        $logs = is_array($overview['logs'] ?? null) ? $overview['logs'] : [];
+        $errors = is_array($logs['errors'] ?? null) ? $logs['errors'] : [];
         $recentErrors = array_slice($errors, 0, 3);
+        $database = is_array($overview['database'] ?? null) ? $overview['database'] : [];
+        $disk = is_array($overview['disk'] ?? null) ? $overview['disk'] : [];
+        $twigCache = is_array($overview['twig_cache'] ?? null) ? $overview['twig_cache'] : [];
+        $backups = is_array($overview['backups'] ?? null) ? $overview['backups'] : [];
+        $latestBackup = is_array($backups['latest'] ?? null) ? $backups['latest'] : null;
+        $backupAgeDays = null;
+
+        if ($latestBackup !== null && is_string($latestBackup['modified_at_iso'] ?? null)) {
+            try {
+                $ageSeconds = max(
+                    0,
+                    Carbon::now()->getTimestamp() - Carbon::parse($latestBackup['modified_at_iso'])->getTimestamp(),
+                );
+                $backupAgeDays = intdiv($ageSeconds, 86400);
+            } catch (\Throwable) {
+                $backupAgeDays = null;
+            }
+        }
+
+        $permissionProblems = [];
+        $permissions = is_array($overview['permissions'] ?? null) ? $overview['permissions'] : [];
+
+        foreach ($permissions as $permission) {
+            if (!is_array($permission) || ($permission['ok'] ?? false) === true) {
+                continue;
+            }
+
+            $permissionProblems[] = [
+                'label' => (string) ($permission['label'] ?? ''),
+                'path' => (string) ($permission['path'] ?? ''),
+                'status_label' => (string) ($permission['status_label'] ?? 'Недоступно'),
+            ];
+        }
+
+        $tasks = [];
+        $tasksOverview = is_array($overview['tasks'] ?? null) ? $overview['tasks'] : [];
+
+        foreach ($tasksOverview as $task) {
+            if (!is_array($task)) {
+                continue;
+            }
+
+            $tasks[] = [
+                'key' => (string) ($task['key'] ?? ''),
+                'label' => (string) ($task['label'] ?? ''),
+                'status' => (string) ($task['status'] ?? 'never'),
+                'status_label' => (string) ($task['status_label'] ?? 'Нет данных'),
+                'status_class' => (string) ($task['status_class'] ?? 'secondary'),
+                'message' => (string) ($task['message'] ?? ''),
+                'finished_at' => (string) ($task['finished_at_formatted'] ?? '—'),
+            ];
+        }
 
         return [
-            'disk' => $overview['disk'],
-            'twig_cache' => $overview['twig_cache'],
+            'database' => [
+                'driver_label' => (string) ($database['driver_label'] ?? ''),
+                'name' => (string) ($database['name'] ?? ''),
+                'size' => (string) ($database['size'] ?? 'н/д'),
+            ],
+            'disk' => $disk,
+            'backups' => [
+                'files' => (int) ($backups['files'] ?? 0),
+                'total_size' => (string) ($backups['total_size'] ?? '0 Б'),
+                'latest' => $latestBackup === null ? null : [
+                    'name' => (string) ($latestBackup['name'] ?? ''),
+                    'size' => (string) ($latestBackup['size'] ?? '0 Б'),
+                    'modified_at' => (string) ($latestBackup['modified_at'] ?? ''),
+                    'age_days' => $backupAgeDays,
+                ],
+            ],
+            'tasks' => $tasks,
+            'permissions' => [
+                'problems' => count($permissionProblems),
+                'items' => $permissionProblems,
+            ],
+            'twig_cache' => $twigCache,
             'logs' => [
-                'files' => $overview['logs']['files'],
-                'total_size' => $overview['logs']['total_size'],
-                'retention_days' => $overview['logs']['retention_days'],
+                'files' => (int) ($logs['files'] ?? 0),
+                'total_size' => (string) ($logs['total_size'] ?? '0 Б'),
+                'retention_days' => (int) ($logs['retention_days'] ?? 0),
                 'errors_count' => count($errors),
                 'errors' => array_map(static fn(array $entry): array => [
                     'timestamp' => (string) ($entry['timestamp'] ?? ''),
@@ -346,6 +422,7 @@ final class DashboardController extends AbstractAdminController
                     'line' => is_int($entry['line'] ?? null) ? $entry['line'] : null,
                 ], $recentErrors),
             ],
+            'clear_cache_url' => '/admin/system/clear-cache',
             'url' => '/admin/system',
         ];
     }
