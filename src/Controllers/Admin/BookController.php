@@ -251,7 +251,12 @@ final class BookController extends AbstractAdminController
             $this->flash->add('error', $exception->getMessage());
         }
 
-        return $this->redirect('/admin/books/' . $book->id . '/edit');
+        $body = $this->body($request);
+
+        return $this->redirect($this->redirectValidator->validate(
+            $body['redirect'] ?? null,
+            '/admin/books/' . $book->id . '/edit',
+        ));
     }
 
     public function unpublish(ServerRequestInterface $request, array $args): ResponseInterface
