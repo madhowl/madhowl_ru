@@ -837,6 +837,61 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertStringContainsString('href="/admin/redirects/create"', $redirects);
     }
 
+    public function testAdminDashboardShowsExtendedSystemSummaryOnlyForAdmin(): void
+    {
+        $backupPath = $this->projectDir . '/storage/backups/backup-20261220-120000.zip';
+        file_put_contents($backupPath, str_repeat('z', 2048));
+        touch($backupPath, Carbon::now()->subDays(4)->getTimestamp());
+
+        $failedAt = Carbon::now()->subHours(2);
+        $taskStatus = new TaskStatusService($this->projectDir);
+        $taskStatus->failure(TaskStatusService::TASK_BACKUP, 'Сбой архивации', $failedAt, $failedAt);
+
+        $body = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin'))
+            ->getBody();
+
+        $system = $this->section($body, 'system-summary', 'not-found-summary');
+        self::assertStringContainsString('База данных', $system);
+        self::assertStringContainsString('SQLite', $system);
+        self::assertStringContainsString(':memory:', $system);
+        self::assertStringContainsString('0 Б', $system);
+        self::assertStringContainsString('Последний бэкап', $system);
+        self::assertStringContainsString('backup-20261220-120000.zip', $system);
+        self::assertStringContainsString('2 КБ', $system);
+        self::assertStringContainsString('4 дн. назад', $system);
+        self::assertStringContainsString('Всего: 1', $system);
+        self::assertStringContainsString('Cron-задачи', $system);
+        self::assertStringContainsString('Резервное копирование', $system);
+        self::assertStringContainsString('Ошибка', $system);
+        self::assertStringContainsString('Сбой архивации', $system);
+        self::assertStringContainsString($failedAt->format('d.m.Y H:i:s'), $system);
+        self::assertStringContainsString('Очистка корзины медиатеки', $system);
+        self::assertStringContainsString('Нет данных', $system);
+        self::assertStringContainsString('Права на запись', $system);
+        self::assertStringContainsString('Проблемы прав на запись', $system);
+        self::assertStringContainsString('public/uploads/thumbs', $system);
+        self::assertStringContainsString('.env', $system);
+        self::assertStringContainsString('Не найден', $system);
+        self::assertStringContainsString('action="/admin/system/clear-cache"', $system);
+        self::assertStringContainsString('<input type="hidden" name="_token" value="token">', $system);
+        self::assertStringContainsString('Очистить кэш Twig', $system);
+        self::assertStringContainsString('data-confirm="Очистить весь кэш Twig?', $system);
+
+        $editorId = $this->createUser('Редактор', 'editor@example.com', UserRole::Editor);
+        $_SESSION['auth_user_id'] = $editorId;
+
+        $editorBody = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin'))
+            ->getBody();
+
+        self::assertStringNotContainsString('id="system-summary"', $editorBody);
+        self::assertStringNotContainsString('/admin/system/clear-cache', $editorBody);
+        self::assertStringNotContainsString('backup-20261220-120000.zip', $editorBody);
+        self::assertStringNotContainsString('Сбой архивации', $editorBody);
+        self::assertStringNotContainsString('Проблемы прав на запись', $editorBody);
+    }
+
     public function testEditorDashboardHidesSystemMediaAdminPanelsAndActions(): void
     {
         $editorId = $this->createUser('Редактор', 'editor@example.com', UserRole::Editor);
