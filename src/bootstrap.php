@@ -302,6 +302,8 @@ $container->add(MediaLibrarySummaryService::class)
         MediaManagerService::class,
         MediaReferenceService::class,
         MediaTrashService::class,
+        $basePath . '/storage/cache',
+        MediaLibrarySummaryService::CACHE_TTL_SECONDS,
     ]);
 
 $container->addShared(CsrfMiddleware::class)

@@ -190,7 +190,7 @@ graph TD
 | `GET` | `/admin/books/{id}/edit`          | `Admin\BookController::edit`          | Редактирование книги                                           |
 | `GET` | `/admin/books/{id}/preview`       | `Admin\BookController::preview`       | Предпросмотр книги в публичном шаблоне (только для админки)    |
 | `POST`| `/admin/books/{id}`               | `Admin\BookController::update`        | Обновление книги                                               |
-| `POST`| `/admin/books/{id}/publish`       | `Admin\BookController::publish`       | Публикация книги (нужны главы)                                 |
+| `POST`| `/admin/books/{id}/publish`       | `Admin\BookController::publish`       | Публикация книги (нужны главы; безопасный `redirect`)          |
 | `POST`| `/admin/books/{id}/unpublish`     | `Admin\BookController::unpublish`     | Снятие книги с публикации                                      |
 | `POST`| `/admin/books/{id}/delete`        | `Admin\BookController::destroy`       | Мягкое удаление книги и глав                                   |
 | `POST`| `/admin/books/{id}/restore`       | `Admin\BookController::restore`       | Восстановление книги и глав                                    |
@@ -331,6 +331,15 @@ $container->add(BookCoverService::class)
 
 $container->add(MediaReferenceService::class)
     ->addArguments([ArticleRepository::class, BookRepository::class]);
+
+$container->add(MediaLibrarySummaryService::class)
+    ->addArguments([
+        MediaManagerService::class,
+        MediaReferenceService::class,
+        MediaTrashService::class,
+        $basePath . '/storage/cache',
+        MediaLibrarySummaryService::CACHE_TTL_SECONDS,
+    ]);
 ```
 
 Правила:
@@ -454,6 +463,10 @@ $container->add(MediaReferenceService::class)
 - `MediaLibrarySummaryService` — сводка медиатеки для дашборда: рекурсивно считает файлы и байты по разделам
   `covers`/`editor`, определяет неиспользуемые файлы через `MediaReferenceService::usageMap()`, читает корзину
   `MediaTrashService::all()` и формирует ссылки на раздел, фильтр неиспользуемых, корзину и загрузку.
+  `summary()` кэширует результат на `CACHE_TTL_SECONDS` (300 с, инъекция TTL и `clock` для тестов) в файле
+  `media-library-summary.json` внутри переданного DI каталога (`storage/cache`): запись атомарная через временный
+  файл и `rename`, JSON проверяется по версии и TTL, повреждённый кэш/недоступный каталог приводят к пересчёту;
+  без каталога кэширование отключено. `clearCache()` удаляет файл кэша.
 - `AdminSearchService` — глобальный поиск админки через `AdminSearchRepository`: группы статей, книг, глав,
   страниц, категорий и тегов, лимит 20 результатов на группу, статусы/корзина, ссылки редактирования и
   просмотра, экранирование `LIKE` через `ESCAPE '!'` и eager-загрузка книги для глав без N+1.
@@ -514,7 +527,11 @@ $container->add(MediaReferenceService::class)
   внимания» и «Последние действия», последние статьи, черновики, блок «Запланировано», графики публикаций и
   просмотров с дельтами за выбранный период (`DashboardFilter`), топ материалов с фильтром `type`, виджет
   медиатеки (`MediaLibrarySummaryService`), а для администратора — системная сводка, топ 404 и сводка редиректов
-  (`SystemStatusService`, `NotFoundLogService`, `RedirectService`). Редактору административные данные не передаются.
+  (`SystemStatusService`, `NotFoundLogService`, `RedirectService`). Системная сводка администратора включает БД,
+  последний бэкап с возрастом, cron-статусы, проблемы прав и форму очистки кэша Twig; у пунктов «Требует
+  внимания» формируются быстрые действия на основе методов репозиториев (`findStaleDraft()`,
+  `findOverdueScheduled()`, `findPublishedWithoutCover()` и др.), а для редактора системные данные и форма очистки
+  кэша не передаются.
 - `Admin\GlobalSearchController` — страница `/admin/search`: нормализует запрос, получает сгруппированную
   выдачу из `AdminSearchService` и показывает статусы, ссылки редактирования и открытия/предпросмотра.
 - `Admin\ArticleController` — CRUD статей, поиск/фильтры (включая запланированные и корзину), предпросмотр любого
@@ -527,7 +544,8 @@ $container->add(MediaReferenceService::class)
   редактора материалы с flash-ошибкой. Списки помечают чужие записи флагом `can_manage`.
 - `Admin\BookController` — CRUD книг и учебников, фильтры по типу/статусу (включая `scheduled`), автору, датам,
   корзине и безопасная сортировка через `BookListFilter`, публикация/снятие с
-  публикации (через `BookService`), загрузка/выбор обложки через `BookCoverService` и медиатеку, мягкое удаление,
+  публикации (через `BookService`; `publish()` принимает безопасный `redirect` через `RedirectValidator`, по
+  умолчанию возвращает в форму редактирования книги), загрузка/выбор обложки через `BookCoverService` и медиатеку, мягкое удаление,
   восстановление с проверкой конфликта `slug` и окончательное удаление с очисткой неиспользуемой обложки;
   предпросмотр книги в публичном шаблоне (`noindex,nofollow`, без записи просмотра); массовые действия `bulk`
   с проверкой правил `BookService` и пропуском чужих для редактора книг с flash-ошибкой.

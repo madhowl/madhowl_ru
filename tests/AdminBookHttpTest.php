@@ -597,6 +597,34 @@ final class AdminBookHttpTest extends TestCase
         self::assertNotNull(BookChapter::query()->find($second->id));
     }
 
+    public function testPublishRedirectsBackToDashboardOrSafeFallback(): void
+    {
+        $bookWithChapters = $this->makeBook('redirect-book', 'Книга с редиректом');
+        $this->makeChapter($bookWithChapters->id, 'glava', 'Глава', 1);
+
+        $toDashboard = $this->request(
+            'POST',
+            '/admin/books/' . $bookWithChapters->id . '/publish',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->publish($request, ['id' => (string) $bookWithChapters->id]),
+            ['redirect' => '/admin'],
+        );
+        self::assertSame(302, $toDashboard->getStatusCode());
+        self::assertSame('/admin', $toDashboard->getHeaderLine('Location'));
+        (new Flash($this->session))->pull();
+
+        $bookWithUnsafeRedirect = $this->makeBook('redirect-book-2', 'Вторая книга с редиректом');
+        $this->makeChapter($bookWithUnsafeRedirect->id, 'glava-2', 'Глава', 1);
+
+        $unsafe = $this->request(
+            'POST',
+            '/admin/books/' . $bookWithUnsafeRedirect->id . '/publish',
+            static fn(BookController $controller, ServerRequestInterface $request): ResponseInterface => $controller->publish($request, ['id' => (string) $bookWithUnsafeRedirect->id]),
+            ['redirect' => 'https://evil.example/'],
+        );
+        self::assertSame(302, $unsafe->getStatusCode());
+        self::assertSame('/admin/books/' . $bookWithUnsafeRedirect->id . '/edit', $unsafe->getHeaderLine('Location'));
+    }
+
     public function testTrashRestoreAndSlugConflictsForBookAndChapter(): void
     {
         $book = $this->makeBook('guide', 'Руководство');

@@ -89,6 +89,42 @@ try {
         dashboardSections,
     );
 
+    const dashboardExtended = await page.evaluate(() => {
+        const system = document.querySelector('#system-summary');
+        const attention = document.querySelector('#attention');
+        const systemText = system?.textContent ?? '';
+        return {
+            hasDatabase: systemText.includes('База данных'),
+            hasBackup: systemText.includes('Последний бэкап'),
+            hasCron: systemText.includes('Cron-задачи'),
+            hasPermissions: systemText.includes('Права на запись'),
+            hasClearCacheForm: Boolean(
+                system?.querySelector('form[action="/admin/system/clear-cache"] input[name="_token"]'),
+            ),
+            hasClearCacheConfirm: Boolean(
+                system?.querySelector('button[data-confirm*="Очистить весь кэш Twig"]'),
+            ),
+            attentionItems: attention?.querySelectorAll('.attention-item').length ?? 0,
+            attentionActions: attention?.querySelectorAll('.attention-action').length ?? 0,
+            attentionPostForms: attention?.querySelectorAll('form[method="post"] input[name="redirect"][value="/admin"]').length ?? 0,
+            attentionTokens: attention?.querySelectorAll('form[method="post"] input[name="_token"]').length ?? 0,
+        };
+    });
+
+    check(
+        'dashboard extended system summary and attention actions',
+        dashboardExtended.hasDatabase
+            && dashboardExtended.hasBackup
+            && dashboardExtended.hasCron
+            && dashboardExtended.hasPermissions
+            && dashboardExtended.hasClearCacheForm
+            && dashboardExtended.hasClearCacheConfirm
+            && dashboardExtended.attentionItems > 0
+            && dashboardExtended.attentionActions >= dashboardExtended.attentionItems
+            && dashboardExtended.attentionTokens === dashboardExtended.attentionPostForms,
+        dashboardExtended,
+    );
+
     const focusInfo = await (async () => {
         let found = { activeClass: '', outlineStyle: 'none', outlineWidth: '0px' };
         for (let i = 0; i < 80; i += 1) {

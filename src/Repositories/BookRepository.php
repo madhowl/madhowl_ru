@@ -149,6 +149,54 @@ final class BookRepository
             ->get();
     }
 
+    public function findStaleDraft(int $days = 14, ?int $authorId = null): ?Book
+    {
+        $query = Book::query()
+            ->where('status', BookStatus::Draft->value)
+            ->where('updated_at', '<', Carbon::now()->subDays(max(1, $days)))
+            ->oldest('updated_at')
+            ->oldest('id');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->first();
+    }
+
+    public function findOverdueScheduled(?int $authorId = null): ?Book
+    {
+        $query = Book::query()
+            ->where(static function ($query): void {
+                $query->where('status', BookStatus::Draft->value)
+                    ->orWhere('status', BookStatus::Archived->value);
+            })
+            ->where('published_at', '!=', null)
+            ->where('published_at', '<=', Carbon::now())
+            ->oldest('published_at')
+            ->oldest('id');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->first();
+    }
+
+    public function findPublishedWithoutChapters(?int $authorId = null): ?Book
+    {
+        $query = Book::query()
+            ->where('status', BookStatus::Published->value)
+            ->whereDoesntHave('chapters')
+            ->oldest('id');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->first();
+    }
+
     /**
      * @return Collection<int, Book>
      */

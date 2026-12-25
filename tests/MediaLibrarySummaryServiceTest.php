@@ -166,6 +166,71 @@ final class MediaLibrarySummaryServiceTest extends TestCase
         self::assertSame('0 Б', $summary['trash']['size']);
     }
 
+    public function testSummaryIsCachedUntilTtlExpires(): void
+    {
+        $now = 1_700_000_000;
+        $cacheDirectory = $this->projectDir . '/storage/cache';
+        $clock = static function () use (&$now): int {
+            return $now;
+        };
+        $summary = $this->cachedSummary($cacheDirectory, 300, $clock);
+
+        $this->placeImage('public/images/posts/first.png', 20, 10);
+        self::assertSame(1, $summary->summary()['files']);
+
+        $cachePath = $cacheDirectory . '/media-library-summary.json';
+        self::assertFileExists($cachePath);
+
+        $this->placeImage('public/images/posts/second.png', 30, 10);
+        self::assertSame(1, $summary->summary()['files']);
+
+        $now += 299;
+        self::assertSame(1, $summary->summary()['files']);
+
+        $now += 1;
+        self::assertSame(2, $summary->summary()['files']);
+    }
+
+    public function testSummaryRebuildsCorruptedCacheAndCanBeCleared(): void
+    {
+        $cacheDirectory = $this->projectDir . '/storage/cache';
+        mkdir($cacheDirectory, 0o775, true);
+        $cachePath = $cacheDirectory . '/media-library-summary.json';
+        file_put_contents($cachePath, '{broken');
+
+        $clock = static fn(): int => 1_700_000_000;
+        $summary = $this->cachedSummary($cacheDirectory, 300, $clock);
+        $this->placeImage('public/uploads/editor/one.png', 20, 10);
+
+        self::assertSame(1, $summary->summary()['files']);
+
+        $decoded = json_decode((string) file_get_contents($cachePath), true);
+        self::assertIsArray($decoded);
+        self::assertSame(1, $decoded['version'] ?? null);
+        self::assertSame(1, $decoded['summary']['files'] ?? null);
+
+        $summary->clearCache();
+        self::assertFileDoesNotExist($cachePath);
+
+        self::assertSame(1, $summary->summary()['files']);
+        self::assertFileExists($cachePath);
+    }
+
+    /**
+     * @param callable(): int $clock
+     */
+    private function cachedSummary(string $cacheDirectory, int $ttlSeconds, callable $clock): MediaLibrarySummaryService
+    {
+        return new MediaLibrarySummaryService(
+            $this->manager,
+            new MediaReferenceService(new ArticleRepository(), new BookRepository()),
+            $this->trash,
+            $cacheDirectory,
+            $ttlSeconds,
+            $clock,
+        );
+    }
+
     private function placeImage(string $relativePath, int $width, int $height): string
     {
         $absolute = $this->projectDir . '/' . $relativePath;

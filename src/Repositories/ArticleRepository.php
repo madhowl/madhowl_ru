@@ -483,6 +483,88 @@ final class ArticleRepository
             ->get();
     }
 
+    public function findStaleDraft(int $days = 14, ?int $authorId = null): ?Article
+    {
+        $query = Article::query()
+            ->where('status', ArticleStatus::Draft->value)
+            ->where('updated_at', '<', Carbon::now()->subDays(max(1, $days)))
+            ->oldest('updated_at')
+            ->oldest('id');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->first();
+    }
+
+    public function findOverdueScheduled(?int $authorId = null): ?Article
+    {
+        $query = Article::query()
+            ->where(static function ($query): void {
+                $query->where('status', ArticleStatus::Draft->value)
+                    ->orWhere('status', ArticleStatus::Archived->value);
+            })
+            ->where('published_at', '!=', null)
+            ->where('published_at', '<=', Carbon::now())
+            ->oldest('published_at')
+            ->oldest('id');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->first();
+    }
+
+    public function findPublishedWithoutCategory(?int $authorId = null): ?Article
+    {
+        $query = Article::query()
+            ->where('status', ArticleStatus::Published->value)
+            ->whereDoesntHave('categories')
+            ->oldest('id');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->first();
+    }
+
+    public function findPublishedWithoutCover(?int $authorId = null): ?Article
+    {
+        $query = Article::query()
+            ->where('status', ArticleStatus::Published->value)
+            ->where(static function ($query): void {
+                $query->whereNull('cover_path')
+                    ->orWhere('cover_path', '');
+            })
+            ->oldest('id');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->first();
+    }
+
+    public function findPublishedWithoutExcerpt(?int $authorId = null): ?Article
+    {
+        $query = Article::query()
+            ->where('status', ArticleStatus::Published->value)
+            ->where(static function ($query): void {
+                $query->whereNull('excerpt')
+                    ->orWhere('excerpt', '');
+            })
+            ->oldest('id');
+
+        if ($authorId !== null) {
+            $query->where('author_id', $authorId);
+        }
+
+        return $query->first();
+    }
+
     public function paginateForAdmin(ArticleListFilter $filter): Page
     {
         $baseQuery = $filter->trashed ? Article::onlyTrashed() : Article::query();
