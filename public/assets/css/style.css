@@ -183,6 +183,7 @@ summary:focus-visible,
 .pagination-btn:focus-visible,
 .link-btn:focus-visible,
 .btn-danger-custom:focus-visible,
+.attention-action:focus-visible,
 .media-tab:focus-visible,
 .media-view-btn:focus-visible,
 .media-icon-btn:focus-visible,
@@ -2291,6 +2292,58 @@ a.category-badge:hover {
     min-width: 2rem;
     justify-content: center;
     font-variant-numeric: tabular-nums;
+}
+
+#attention .attention-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+}
+
+.attention-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.attention-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.attention-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.7rem;
+    border: 2px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-surface);
+    color: var(--text);
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.attention-action:hover {
+    background: var(--brand);
+    color: var(--on-solid);
+    transform: translate(-1px, -1px);
+    box-shadow: 2px 2px 0 var(--shadow);
+}
+
+.attention-action.is-primary {
+    background: var(--brand);
+    color: var(--on-solid);
+}
+
+.attention-action.is-primary:hover {
+    background: var(--action);
+    color: var(--on-action);
 }
 
 .draft-list {

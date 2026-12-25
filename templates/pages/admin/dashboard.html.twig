@@ -79,11 +79,32 @@
         <ul class="attention-list">
             {% for item in attention %}
                 <li class="attention-item" data-attention="{{ item.key }}">
-                    <div class="attention-copy">
-                        <a href="{{ item.href }}" class="draft-link">{{ item.label }}</a>
-                        <div class="small text-muted-custom">{{ item.description }}</div>
+                    <div class="attention-row">
+                        <div class="attention-copy">
+                            <a href="{{ item.href }}" class="draft-link">{{ item.label }}</a>
+                            <div class="small text-muted-custom">{{ item.description }}</div>
+                        </div>
+                        <span class="badge-custom {{ item.severity }}">{{ item.count }}</span>
                     </div>
-                    <span class="badge-custom {{ item.severity }}">{{ item.count }}</span>
+                    {% if item.actions is not empty %}
+                        <div class="attention-actions">
+                            {% for action in item.actions %}
+                                {% if action.method == 'POST' %}
+                                    <form action="{{ action.url }}" method="post" class="m-0">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="redirect" value="/admin">
+                                        <button type="submit" class="attention-action{% if action.variant == 'primary' %} is-primary{% endif %}"{% if action.confirm is not empty %} data-confirm="{{ action.confirm }}"{% endif %}>
+                                            <i class="bi {{ action.icon }}" aria-hidden="true"></i> {{ action.label }}
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <a href="{{ action.url }}" class="attention-action{% if action.variant == 'primary' %} is-primary{% endif %}">
+                                        <i class="bi {{ action.icon }}" aria-hidden="true"></i> {{ action.label }}
+                                    </a>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    {% endif %}
                 </li>
             {% endfor %}
         </ul>
