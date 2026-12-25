@@ -531,7 +531,7 @@ final class AdminDashboardHttpTest extends TestCase
             'updated_at' => Carbon::now()->subDays(20),
         ]);
 
-        Article::query()->create([
+        $overdueArticle = Article::query()->create([
             'author_id' => $this->userId,
             'title' => 'Просроченная статья',
             'slug' => 'overdue-article',
@@ -540,7 +540,7 @@ final class AdminDashboardHttpTest extends TestCase
             'published_at' => Carbon::now()->subDay(),
         ]);
 
-        Article::query()->create([
+        $incompleteArticle = Article::query()->create([
             'author_id' => $this->userId,
             'title' => 'Неполная статья',
             'slug' => 'incomplete-article',
@@ -549,7 +549,7 @@ final class AdminDashboardHttpTest extends TestCase
             'published_at' => Carbon::now()->subDay(),
         ]);
 
-        Book::query()->create([
+        $bookWithoutChapters = Book::query()->create([
             'type' => BookType::Book,
             'author_id' => $this->userId,
             'title' => 'Книга без глав',
@@ -590,6 +590,29 @@ final class AdminDashboardHttpTest extends TestCase
             '/data-attention="empty_categories".*?<span class="badge-custom warning">1<\/span>/s',
             $body
         );
+        $attention = $this->section($body, 'attention', 'recent-actions');
+        self::assertStringContainsString('href="/admin/articles/' . $staleDraft->id . '/edit"', $attention);
+        self::assertStringContainsString('Открыть черновик', $attention);
+        self::assertStringContainsString('action="/admin/articles/' . $overdueArticle->id . '/publish"', $attention);
+        self::assertStringContainsString('<input type="hidden" name="_token" value="token">', $attention);
+        self::assertStringContainsString('<input type="hidden" name="redirect" value="/admin">', $attention);
+        self::assertStringContainsString(
+            'data-confirm="Опубликовать статью «Просроченная статья» сейчас?"',
+            $attention,
+        );
+        self::assertStringContainsString(
+            'href="/admin/articles/' . $incompleteArticle->id . '/edit#cover"',
+            $attention,
+        );
+        self::assertStringContainsString('Загрузить обложку', $attention);
+        self::assertStringContainsString(
+            'href="/admin/books/' . $bookWithoutChapters->id . '/chapters/create"',
+            $attention,
+        );
+        self::assertStringContainsString('Добавить главу', $attention);
+        self::assertStringContainsString('href="/admin/categories"', $attention);
+        self::assertStringContainsString('href="/admin/tags"', $attention);
+        self::assertStringContainsString('Открыть категории', $attention);
         self::assertStringNotContainsString('Всё в порядке: срочных задач нет.', $body);
 
         $editorId = $this->createUser('Редактор', 'editor@example.com', UserRole::Editor);
