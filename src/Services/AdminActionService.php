@@ -223,6 +223,14 @@ final class AdminActionService
         return $this->repository->findForExport($filter);
     }
 
+    /**
+     * @return Collection<int, AdminAction>
+     */
+    public function recent(int $limit = 8, ?int $userId = null): Collection
+    {
+        return $this->repository->findRecent($limit, $userId);
+    }
+
     public function countOlderThan(Carbon $cutoff): int
     {
         return $this->repository->countOlderThan($cutoff);

@@ -48,14 +48,45 @@ try {
         };
     });
 
+    const adminQuickActions = [
+        '/admin/articles/create',
+        '/admin/books/create',
+        '/admin/pages/create',
+        '/admin/media#upload',
+        '/admin/tags/create',
+        '/admin/categories/create',
+        '/admin/audit',
+        '/admin/system',
+    ];
+
     check(
         'dashboard quick actions',
-        dashboard.hrefs.length === 3
-            && dashboard.hrefs.includes('/admin/articles/create')
-            && dashboard.hrefs.includes('/admin/books/create')
-            && dashboard.hrefs.includes('/admin/pages/create')
+        dashboard.hrefs.length === adminQuickActions.length
+            && adminQuickActions.every((href) => dashboard.hrefs.includes(href))
             && dashboard.ariaLabel === 'Быстрые действия',
         dashboard,
+    );
+
+    const dashboardSections = await page.evaluate(() => ({
+        groups: Array.from(document.querySelectorAll('.stat-group-heading h2')).map((heading) => heading.textContent.trim()),
+        media: Boolean(document.querySelector('#media-library')),
+        system: Boolean(document.querySelector('#system-summary')),
+        notFound: Boolean(document.querySelector('#not-found-summary')),
+        redirects: Boolean(document.querySelector('#redirects-summary')),
+        mediaLinks: Array.from(document.querySelectorAll('#media-library a')).map((link) => link.getAttribute('href')),
+    }));
+
+    check(
+        'dashboard grouped stats and admin widgets',
+        dashboardSections.groups.join('|') === 'Контент|Аудитория|Структура'
+            && dashboardSections.media
+            && dashboardSections.system
+            && dashboardSections.notFound
+            && dashboardSections.redirects
+            && dashboardSections.mediaLinks.includes('/admin/media?scope=covers&unused=1')
+            && dashboardSections.mediaLinks.includes('/admin/media?tab=trash')
+            && dashboardSections.mediaLinks.includes('/admin/media#upload'),
+        dashboardSections,
     );
 
     const focusInfo = await (async () => {
@@ -210,6 +241,37 @@ try {
         media,
     );
 
+    const mediaUploadAnchor = await page.evaluate(() => Boolean(document.querySelector('#upload')));
+    check('media upload anchor', mediaUploadAnchor);
+
+    await page.goto(`${baseUrl}/admin/media?scope=covers&unused=1`);
+    await page.waitForSelector('#mediaGrid .media-card, #mediaEmpty:not([hidden])');
+    const mediaUnused = await page.evaluate(() => ({
+        coversActive: document.querySelector('#mediaTabCovers')?.getAttribute('aria-selected') === 'true',
+        coversClass: document.querySelector('#mediaTabCovers')?.classList.contains('is-active') === true,
+        unusedChecked: document.querySelector('#mediaUnusedOnly')?.checked === true,
+    }));
+
+    check(
+        'media URL opens scope and unused filter',
+        mediaUnused.coversActive && mediaUnused.coversClass && mediaUnused.unusedChecked,
+        mediaUnused,
+    );
+
+    await page.goto(`${baseUrl}/admin/media?tab=trash`);
+    await page.waitForSelector('#mediaTrashPanel:not([hidden])');
+    const mediaTrash = await page.evaluate(() => ({
+        trashActive: document.querySelector('#mediaTabTrash')?.getAttribute('aria-selected') === 'true',
+        trashVisible: document.querySelector('#mediaTrashPanel')?.hidden === false,
+        filesHidden: document.querySelector('#mediaGrid')?.hidden === true,
+    }));
+
+    check(
+        'media URL opens trash tab',
+        mediaTrash.trashActive && mediaTrash.trashVisible && mediaTrash.filesHidden,
+        mediaTrash,
+    );
+
     await page.goto(`${baseUrl}/admin/audit?action=article.update&page=2`);
     const audit = await page.evaluate(() => {
         const rows = Array.from(document.querySelectorAll('table tbody tr'));
@@ -260,6 +322,26 @@ try {
             && editorVisible.every((href) => editorNav.hrefs.includes(href))
             && editorHidden.every((href) => !editorNav.hrefs.includes(href)),
         editorNav,
+    );
+
+    const editorDashboard = await editorPage.evaluate(() => ({
+        media: Boolean(document.querySelector('#media-library')),
+        system: Boolean(document.querySelector('#system-summary')),
+        notFound: Boolean(document.querySelector('#not-found-summary')),
+        redirects: Boolean(document.querySelector('#redirects-summary')),
+        quickHrefs: Array.from(document.querySelectorAll('.quick-actions a')).map((link) => link.getAttribute('href')),
+    }));
+
+    check(
+        'editor dashboard hides admin widgets and actions',
+        editorDashboard.media
+            && !editorDashboard.system
+            && !editorDashboard.notFound
+            && !editorDashboard.redirects
+            && editorDashboard.quickHrefs.includes('/admin/media#upload')
+            && !editorDashboard.quickHrefs.includes('/admin/audit')
+            && !editorDashboard.quickHrefs.includes('/admin/system'),
+        editorDashboard,
     );
 
     const editorStatuses = {};

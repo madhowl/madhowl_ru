@@ -159,6 +159,138 @@ final class ViewServiceTest extends TestCase
         self::assertSame('Книга', $stats['top'][2]['subtitle']);
     }
 
+    public function testDashboardStatsFilterByAuthor(): void
+    {
+        $other = User::query()->create([
+            'name' => 'Другой автор',
+            'email' => 'other@example.com',
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+        ]);
+
+        $foreignArticle = Article::query()->create([
+            'author_id' => $other->id,
+            'title' => 'Чужая статья',
+            'slug' => 'foreign-article',
+            'content' => '<p>Текст</p>',
+            'status' => ArticleStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+        $foreignBook = Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $other->id,
+            'title' => 'Чужая книга',
+            'slug' => 'foreign-book',
+            'status' => BookStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+        $foreignChapter = BookChapter::query()->create([
+            'book_id' => $foreignBook->id,
+            'title' => 'Чужая глава',
+            'slug' => 'foreign-chapter',
+            'content' => '<p>Текст</p>',
+            'sort_order' => 1,
+        ]);
+
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $this->article->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 3,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Book,
+            'viewable_id' => (int) $this->book->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 2,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Chapter,
+            'viewable_id' => (int) $this->chapter->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 1,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Article,
+            'viewable_id' => (int) $foreignArticle->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 10,
+        ]);
+        ContentView::query()->create([
+            'viewable_type' => ViewTarget::Chapter,
+            'viewable_id' => (int) $foreignChapter->id,
+            'viewed_on' => Carbon::now()->toDateString(),
+            'view_count' => 7,
+        ]);
+
+        $stats = $this->views->dashboardStats(30, 14, 10, (int) $this->author->id);
+
+        self::assertSame(6, $stats['total']);
+        self::assertSame(6, $stats['period']);
+        self::assertSame(6, $stats['today']);
+        self::assertSame(['article' => 3, 'book' => 2, 'chapter' => 1], $stats['by_target']);
+        self::assertSame(6, array_sum(array_column($stats['daily'], 'count')));
+        self::assertCount(3, $stats['top']);
+        self::assertSame('Статья', $stats['top'][0]['title']);
+        self::assertSame(3, $stats['top'][0]['views']);
+
+        $titles = array_column($stats['top'], 'title');
+        self::assertNotContains('Чужая статья', $titles);
+        self::assertNotContains('Чужая глава', $titles);
+    }
+
+    public function testDashboardStatsComputePeriodDeltaAndFilterTopType(): void
+    {
+        $rows = [
+            [ViewTarget::Article, (int) $this->article->id, 0, 5],
+            [ViewTarget::Article, (int) $this->article->id, 10, 4],
+            [ViewTarget::Article, (int) $this->article->id, 40, 100],
+            [ViewTarget::Book, (int) $this->book->id, 0, 3],
+            [ViewTarget::Book, (int) $this->book->id, 10, 1],
+            [ViewTarget::Chapter, (int) $this->chapter->id, 2, 2],
+        ];
+
+        foreach ($rows as [$target, $id, $daysAgo, $count]) {
+            ContentView::query()->create([
+                'viewable_type' => $target,
+                'viewable_id' => $id,
+                'viewed_on' => Carbon::now()->subDays($daysAgo)->toDateString(),
+                'view_count' => $count,
+            ]);
+        }
+
+        $stats = $this->views->dashboardStats(7, 7, 10);
+
+        self::assertSame(115, $stats['total']);
+        self::assertSame(10, $stats['period']);
+        self::assertSame(5, $stats['previous_period']);
+        self::assertSame(100, $stats['delta']);
+        self::assertSame(7, $stats['period_days']);
+        self::assertCount(7, $stats['daily']);
+        self::assertSame('Статья', $stats['top'][0]['title']);
+        self::assertSame(5, $stats['top'][0]['views']);
+
+        $booksOnly = $this->views->dashboardStats(7, 7, 10, null, ViewTarget::Book);
+
+        self::assertCount(1, $booksOnly['top']);
+        self::assertSame('Книга', $booksOnly['top'][0]['title']);
+        self::assertSame(3, $booksOnly['top'][0]['views']);
+
+        $chaptersOnly = $this->views->dashboardStats(7, 7, 10, null, ViewTarget::Chapter);
+
+        self::assertCount(1, $chaptersOnly['top']);
+        self::assertSame('Глава', $chaptersOnly['top'][0]['title']);
+        self::assertSame(2, $chaptersOnly['top'][0]['views']);
+    }
+
+    public function testDeltaPercentReturnsNullForZeroPrevious(): void
+    {
+        self::assertNull(ViewService::deltaPercent(10, 0));
+        self::assertNull(ViewService::deltaPercent(0, 0));
+        self::assertSame(0, ViewService::deltaPercent(5, 5));
+        self::assertSame(100, ViewService::deltaPercent(10, 5));
+        self::assertSame(-50, ViewService::deltaPercent(5, 10));
+    }
+
     public function testForgetRemovesBookAndChapterCounters(): void
     {
         $this->views->track($this->request(), ViewTarget::Book, (int) $this->book->id);

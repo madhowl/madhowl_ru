@@ -369,6 +369,92 @@ final class BookRepositoryTest extends TestCase
         self::assertSame(1, $sanitized->page);
     }
 
+    public function testDashboardQueriesFilterByAuthorAndCountAttention(): void
+    {
+        $owner = User::query()->create([
+            'name' => 'Автор',
+            'email' => 'owner@example.com',
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+        ]);
+        $other = User::query()->create([
+            'name' => 'Другой автор',
+            'email' => 'other@example.com',
+            'password_hash' => password_hash('secret123', PASSWORD_DEFAULT),
+        ]);
+
+        $ownPublished = Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $owner->id,
+            'title' => 'Своя книга',
+            'slug' => 'own-book',
+            'status' => BookStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+        $this->chapter($ownPublished->id, 'own-chapter', 1);
+
+        $ownWithoutChapters = Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $owner->id,
+            'title' => 'Без глав',
+            'slug' => 'own-no-chapters',
+            'status' => BookStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+
+        $ownScheduled = Book::query()->create([
+            'type' => BookType::Textbook,
+            'author_id' => $owner->id,
+            'title' => 'Запланированная',
+            'slug' => 'own-scheduled',
+            'status' => BookStatus::Published,
+            'published_at' => Carbon::now()->addDay(),
+        ]);
+        $this->chapter($ownScheduled->id, 'scheduled-chapter', 1);
+
+        $ownDraft = Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $owner->id,
+            'title' => 'Черновик',
+            'slug' => 'own-draft',
+            'status' => BookStatus::Draft,
+            'published_at' => null,
+        ]);
+        Book::query()->whereKey($ownDraft->id)->update([
+            'updated_at' => Carbon::now()->subDays(20),
+        ]);
+
+        Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $owner->id,
+            'title' => 'Просроченная',
+            'slug' => 'own-overdue',
+            'status' => BookStatus::Draft,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+
+        $foreign = Book::query()->create([
+            'type' => BookType::Book,
+            'author_id' => $other->id,
+            'title' => 'Чужая книга',
+            'slug' => 'foreign-book',
+            'status' => BookStatus::Published,
+            'published_at' => Carbon::now()->subDay(),
+        ]);
+        $this->chapter($foreign->id, 'foreign-chapter', 1);
+
+        self::assertSame(6, $this->books->countAll());
+        self::assertSame(5, $this->books->countAll((int) $owner->id));
+        self::assertSame(2, $this->books->countPublished((int) $owner->id));
+        self::assertSame(2, $this->books->countByStatus(BookStatus::Draft, (int) $owner->id));
+        self::assertSame(2, $this->books->countChapters((int) $owner->id));
+        self::assertSame([$ownScheduled->id], $this->books->findScheduledForAdmin(5, (int) $owner->id)->pluck('id')->all());
+        self::assertSame(1, $this->books->countStaleDrafts(14, (int) $owner->id));
+        self::assertSame(1, $this->books->countOverdueScheduled((int) $owner->id));
+        self::assertSame(0, $this->books->countOverdueScheduled((int) $other->id));
+        self::assertSame(1, $this->books->countPublishedWithoutChapters((int) $owner->id));
+        self::assertSame((int) $ownWithoutChapters->id, $ownWithoutChapters->id);
+    }
+
     private function book(string $slug, BookStatus $status, ?Carbon $publishedAt, BookType $type = BookType::Book): Book
     {
         return Book::query()->create([

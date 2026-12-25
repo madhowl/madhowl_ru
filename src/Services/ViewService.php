@@ -52,16 +52,23 @@ final class ViewService
     /**
      * @return array<string, mixed>
      */
-    public function dashboardStats(int $periodDays = 30, int $chartDays = 14, int $topLimit = 10): array
-    {
+    public function dashboardStats(
+        int $periodDays = 30,
+        int $chartDays = 14,
+        int $topLimit = 10,
+        ?int $authorId = null,
+        ?ViewTarget $topTarget = null,
+    ): array {
         $periodDays = max(1, $periodDays);
         $chartDays = max(1, $chartDays);
         $now = Carbon::now();
         $periodStart = $now->copy()->subDays($periodDays - 1)->startOfDay();
+        $previousStart = $periodStart->copy()->subDays($periodDays);
+        $previousEnd = $periodStart->copy()->subDay();
         $chartStart = $now->copy()->subDays($chartDays - 1)->startOfDay();
 
-        $dailyTotals = $this->viewRepository->dailyTotals($chartStart, $now);
-        $totalsByTarget = $this->viewRepository->totalsByTarget();
+        $dailyTotals = $this->viewRepository->dailyTotals($chartStart, $now, $authorId);
+        $totalsByTarget = $this->viewRepository->totalsByTarget(null, null, $authorId);
         $daily = [];
 
         for ($i = 0; $i < $chartDays; ++$i) {
@@ -74,16 +81,35 @@ final class ViewService
             ];
         }
 
+        $period = $this->viewRepository->total($periodStart, $now, $authorId);
+        $previousPeriod = $this->viewRepository->total($previousStart, $previousEnd, $authorId);
+
         return [
-            'total' => $this->viewRepository->total(),
-            'period' => $this->viewRepository->total($periodStart, $now),
-            'today' => $this->viewRepository->total($now->copy()->startOfDay(), $now),
+            'total' => $this->viewRepository->total(null, null, $authorId),
+            'period' => $period,
+            'previous_period' => $previousPeriod,
+            'delta' => $this->deltaPercent($period, $previousPeriod),
+            'today' => $this->viewRepository->total($now->copy()->startOfDay(), $now, $authorId),
             'by_target' => $totalsByTarget,
             'period_days' => $periodDays,
             'daily' => $daily,
             'daily_max' => max(1, max(array_column($daily, 'count'))),
-            'top' => $this->resolveTop($this->viewRepository->topTargets($periodStart, $now, $topLimit)),
+            'top' => $this->resolveTop(
+                $this->viewRepository->topTargets($periodStart, $now, $topLimit, $authorId, $topTarget)
+            ),
         ];
+    }
+
+    /**
+     * Процент изменения к предыдущему периоду; null при нулевой базе.
+     */
+    public static function deltaPercent(int $current, int $previous): ?int
+    {
+        if ($previous <= 0) {
+            return null;
+        }
+
+        return (int) round((($current - $previous) / $previous) * 100);
     }
 
     /**

@@ -69,6 +69,7 @@ use App\Services\ContentRevisionService;
 use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\ImageOptimizationService;
+use App\Services\MediaLibrarySummaryService;
 use App\Services\MediaManagerService;
 use App\Services\MediaMetadataService;
 use App\Services\MediaReferenceService;
@@ -296,6 +297,13 @@ $container->add(MediaReferenceService::class)
         BookRepository::class,
     ]);
 
+$container->add(MediaLibrarySummaryService::class)
+    ->addArguments([
+        MediaManagerService::class,
+        MediaReferenceService::class,
+        MediaTrashService::class,
+    ]);
+
 $container->addShared(CsrfMiddleware::class)
     ->addArgument(Csrf::class);
 
@@ -477,6 +485,11 @@ $container->add(AdminDashboardController::class)
         CategoryRepository::class,
         TagRepository::class,
         ViewService::class,
+        AdminActionService::class,
+        MediaLibrarySummaryService::class,
+        SystemStatusService::class,
+        NotFoundLogService::class,
+        RedirectService::class,
     ]);
 
 $container->add(AdminGlobalSearchController::class)

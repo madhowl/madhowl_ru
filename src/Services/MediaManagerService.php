@@ -96,6 +96,24 @@ final class MediaManagerService
     }
 
     /**
+     * Все файлы раздела медиатеки, включая вложенные папки.
+     *
+     * @return array<int, array{name: string, path: string, size: int, width: int, height: int, modified_at: string}>
+     */
+    public function allFiles(string $scope): array
+    {
+        $items = $this->list($scope);
+
+        foreach ($this->folderTree($scope) as $folder) {
+            foreach ($this->list($scope, $folder['path']) as $item) {
+                $items[] = $item;
+            }
+        }
+
+        return $items;
+    }
+
+    /**
      * @return array{base: string|null, retina: string|null, version: int}
      */
     public function thumbnails(string $scope, string $path): array

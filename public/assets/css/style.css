@@ -2147,6 +2147,27 @@ a.category-badge:hover {
     height: 170px;
     padding-bottom: 0.25rem;
     border-bottom: 2px solid var(--border-soft);
+    overflow-x: auto;
+}
+
+.dashboard-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.dashboard-filter-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.delta-badge {
+    margin-left: 0.35rem;
+    vertical-align: middle;
 }
 
 .views-bar {
@@ -2188,7 +2209,74 @@ a.category-badge:hover {
     color: var(--text);
 }
 
+/* Сводные блоки дашборда */
+.stat-group-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.dashboard-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 0.75rem;
+}
+
+.dashboard-summary-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.75rem 0.9rem;
+    border: 2px solid var(--border-soft);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-surface-2);
+}
+
+.dashboard-summary-value {
+    font-size: 1.05rem;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+}
+
 /* Черновики */
+.attention-list,
+.activity-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.attention-item,
+.activity-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.85rem 1.25rem;
+    border-bottom: 2px solid var(--border-soft);
+}
+
+.attention-item:last-child,
+.activity-item:last-child {
+    border-bottom: 0;
+}
+
+.attention-copy,
+.activity-copy {
+    min-width: 0;
+}
+
+.attention-item .badge-custom {
+    flex-shrink: 0;
+    min-width: 2rem;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+
 .draft-list {
     list-style: none;
     margin: 0;
@@ -2368,6 +2456,21 @@ a.category-badge:hover {
     font-size: 0.8rem;
     font-weight: 700;
     white-space: nowrap;
+}
+
+.filter-group a.filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    text-decoration: none;
+}
+
+.filter-group a.filter-btn:hover {
+    color: var(--text);
+}
+
+.filter-group a.filter-btn.active:hover {
+    color: var(--on-solid);
 }
 
 .filter-btn:last-child {
@@ -4750,4 +4853,8 @@ select.form-control-custom[size] {
     .system-meta dd {
         text-align: left;
     }
+}
+
+#upload {
+    scroll-margin-top: 1.5rem;
 }

@@ -5,40 +5,74 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\AbstractAdminController;
+use App\Core\Flash;
+use App\Filters\DashboardFilter;
+use App\Models\AdminAction;
 use App\Models\Article;
 use App\Models\ArticleStatus;
 use App\Models\Book;
 use App\Models\BookStatus;
+use App\Models\NotFoundLog;
+use App\Models\RedirectRule;
 use App\Models\ViewTarget;
 use App\Repositories\ArticleRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
+use App\Services\AdminActionService;
+use App\Services\AuthService;
+use App\Services\MediaLibrarySummaryService;
+use App\Services\NotFoundLogService;
+use App\Services\RedirectService;
+use App\Services\SystemStatusService;
 use App\Services\ViewService;
+use App\Views\FrontView;
+use Illuminate\Support\Carbon;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
 
 final class DashboardController extends AbstractAdminController
 {
     public function __construct(
-        \App\Services\AuthService $authService,
-        \App\Core\Flash $flash,
-        \App\Views\FrontView $frontView,
+        AuthService $authService,
+        Flash $flash,
+        FrontView $frontView,
         private readonly ArticleRepository $articleRepository,
         private readonly BookRepository $bookRepository,
         private readonly CategoryRepository $categoryRepository,
         private readonly TagRepository $tagRepository,
         private readonly ViewService $viewService,
+        private readonly AdminActionService $adminActionService,
+        private readonly MediaLibrarySummaryService $mediaLibrarySummaryService,
+        private readonly SystemStatusService $systemStatusService,
+        private readonly NotFoundLogService $notFoundLogService,
+        private readonly RedirectService $redirectService,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, $adminActionService);
     }
 
-    public function index(): ResponseInterface
+    public function index(ServerRequestInterface $request): ResponseInterface
     {
-        $latest = $this->articleRepository->findLatestForAdmin(6);
-        $drafts = $this->articleRepository->findLatestDrafts(4);
-        $scheduledArticles = $this->articleRepository->findScheduledForAdmin(5);
-        $scheduledBooks = $this->bookRepository->findScheduledForAdmin(5);
-        $viewStats = $this->viewService->dashboardStats();
+        $user = $this->authService->user();
+        $isAdmin = $user?->isAdmin() ?? false;
+        $currentUserId = $user !== null ? (int) $user->id : 0;
+        $filter = DashboardFilter::fromQuery($request->getQueryParams(), $isAdmin);
+        $range = $filter->range;
+        $scope = $filter->scope;
+        $authorId = $filter->authorId($currentUserId);
+        $mediaSummary = $this->mediaLibrarySummaryService->summary();
+
+        $latest = $this->articleRepository->findLatestForAdmin(6, $authorId);
+        $drafts = $this->articleRepository->findLatestDrafts(4, $authorId);
+        $scheduledArticles = $this->articleRepository->findScheduledForAdmin(5, $authorId);
+        $scheduledBooks = $this->bookRepository->findScheduledForAdmin(5, $authorId);
+        $viewStats = $this->viewService->dashboardStats(
+            $range,
+            $range,
+            10,
+            $authorId,
+            $filter->viewTarget(),
+        );
 
         $posts = $latest->map(static function (Article $article): array {
             $status = $article->status;
@@ -80,95 +114,435 @@ final class DashboardController extends AbstractAdminController
             'date' => $book->published_at?->format('d.m.Y H:i') ?? '',
         ])->all();
 
-        $activity = $this->articleRepository->publicationCountsByDay(14);
+        $activity = $this->articleRepository->publicationCountsByDay($range, $authorId);
+        $activityTotal = array_sum(array_column($activity, 'count'));
+        $now = Carbon::now();
+        $periodStart = $now->copy()->subDays($range - 1)->startOfDay();
+        $activityPrevious = $this->articleRepository->countCreatedBetween(
+            $periodStart->copy()->subDays($range),
+            $periodStart->copy()->subDay()->endOfDay(),
+            $authorId,
+        );
+        $activityDelta = ViewService::deltaPercent($activityTotal, $activityPrevious);
+
+        $rangeLinks = [];
+
+        foreach (DashboardFilter::RANGE_OPTIONS as $days) {
+            $rangeLinks[] = [
+                'value' => $days,
+                'label' => $days . ' дней',
+                'url' => $this->dashboardUrl($filter->toQuery(['range' => $days])),
+                'active' => $days === $range,
+            ];
+        }
+
+        $scopeLinks = [];
+
+        if ($isAdmin) {
+            foreach ([DashboardFilter::SCOPE_ALL => 'Все', DashboardFilter::SCOPE_MINE => 'Мои'] as $value => $label) {
+                $scopeLinks[] = [
+                    'value' => $value,
+                    'label' => $label,
+                    'url' => $this->dashboardUrl($filter->toQuery(['scope' => $value])),
+                    'active' => $value === $scope,
+                ];
+            }
+        }
+
+        $typeLabels = [
+            'all' => 'Все',
+            'article' => 'Статьи',
+            'book' => 'Книги',
+            'chapter' => 'Главы',
+        ];
+        $typeLinks = [];
+
+        foreach ($typeLabels as $value => $label) {
+            $typeLinks[] = [
+                'value' => $value,
+                'label' => $label,
+                'url' => $this->dashboardUrl($filter->toQuery(['type' => $value])),
+                'active' => $value === $filter->type,
+            ];
+        }
+
+        $recentActions = $this->adminActionService
+            ->recent(8, $scope === 'mine' && $currentUserId > 0 ? $currentUserId : null)
+            ->map(static fn(AdminAction $entry): array => [
+                'id' => (int) $entry->id,
+                'action' => (string) $entry->action,
+                'action_label' => AdminActionService::describe((string) $entry->action),
+                'label' => $entry->label !== null ? (string) $entry->label : '',
+                'entity_label' => AdminActionService::describeEntity($entry->entity_type),
+                'entity_id' => $entry->entity_id !== null ? (int) $entry->entity_id : null,
+                'user_name' => (string) $entry->user_name,
+                'date' => $entry->created_at?->format('d.m.Y H:i') ?? '',
+                'date_iso' => $entry->created_at?->format('Y-m-d\TH:i:s') ?? '',
+            ])
+            ->all();
+
+        $systemSummary = $isAdmin ? $this->systemSummary() : null;
+        $notFoundSummary = $isAdmin ? $this->notFoundSummary() : null;
+        $redirectSummary = $isAdmin ? $this->redirectSummary() : null;
 
         return $this->adminView('pages/admin/dashboard.html.twig', [
             'active_nav' => 'dashboard',
             'page_title' => 'Панель управления',
             'page_subtitle' => 'Обзор блога и последние изменения',
+            'scope' => $scope,
+            'is_admin' => $isAdmin,
+            'can_view_audit' => $isAdmin,
             'activity' => $activity,
             'activity_max' => max(1, max(array_column($activity, 'count'))),
-            'activity_total' => array_sum(array_column($activity, 'count')),
-            'stats' => [
+            'activity_total' => $activityTotal,
+            'activity_previous' => $activityPrevious,
+            'activity_delta' => $activityDelta,
+            'range' => $range,
+            'type' => $filter->type,
+            'range_links' => $rangeLinks,
+            'scope_links' => $scopeLinks,
+            'type_links' => $typeLinks,
+            'attention' => $this->attentionItems($authorId, $scope),
+            'recent_actions' => $recentActions,
+            'media_summary' => $mediaSummary,
+            'system_summary' => $systemSummary,
+            'not_found_summary' => $notFoundSummary,
+            'redirect_summary' => $redirectSummary,
+            'stat_groups' => [
                 [
-                    'label' => 'Всего статей',
-                    'value' => $this->articleRepository->countAll(),
-                    'icon' => 'bi-file-earmark-text',
-                    'href' => '/admin/articles',
+                    'key' => 'content',
+                    'label' => 'Контент',
+                    'description' => 'Статьи, книги и главы',
+                    'stats' => [
+                        [
+                            'label' => 'Всего статей',
+                            'value' => $this->articleRepository->countAll($authorId),
+                            'icon' => 'bi-file-earmark-text',
+                            'href' => '/admin/articles',
+                        ],
+                        [
+                            'label' => 'Статей опубликовано',
+                            'value' => $this->articleRepository->countPublished($authorId),
+                            'icon' => 'bi-check-circle',
+                            'href' => '/admin/articles',
+                        ],
+                        [
+                            'label' => 'Статей в черновиках',
+                            'value' => $this->articleRepository->countByStatus(ArticleStatus::Draft, $authorId),
+                            'icon' => 'bi-pencil-square',
+                            'href' => '/admin/articles?status=draft',
+                        ],
+                        [
+                            'label' => 'Всего книг',
+                            'value' => $this->bookRepository->countAll($authorId),
+                            'icon' => 'bi-book',
+                            'href' => '/admin/books',
+                        ],
+                        [
+                            'label' => 'Книг опубликовано',
+                            'value' => $this->bookRepository->countPublished($authorId),
+                            'icon' => 'bi-check-circle',
+                            'href' => '/admin/books?status=published',
+                        ],
+                        [
+                            'label' => 'Книг в черновиках',
+                            'value' => $this->bookRepository->countByStatus(BookStatus::Draft, $authorId),
+                            'icon' => 'bi-pencil-square',
+                            'href' => '/admin/books?status=draft',
+                        ],
+                        [
+                            'label' => 'Глав в книгах',
+                            'value' => $this->bookRepository->countChapters($authorId),
+                            'icon' => 'bi-list-ol',
+                            'href' => '/admin/books',
+                        ],
+                    ],
                 ],
                 [
-                    'label' => 'Статей опубликовано',
-                    'value' => $this->articleRepository->countPublished(),
-                    'icon' => 'bi-check-circle',
-                    'href' => '/admin/articles',
+                    'key' => 'audience',
+                    'label' => 'Аудитория',
+                    'description' => 'Просмотры и динамика за период',
+                    'stats' => [
+                        [
+                            'label' => 'Всего просмотров',
+                            'value' => $viewStats['total'],
+                            'icon' => 'bi-eye',
+                            'href' => '#views',
+                        ],
+                        [
+                            'label' => 'Просмотров за ' . $range . ' дней',
+                            'value' => $viewStats['period'],
+                            'icon' => 'bi-bar-chart',
+                            'href' => '#views',
+                        ],
+                        [
+                            'label' => 'Просмотры книг',
+                            'value' => $viewStats['by_target'][ViewTarget::Book->value] ?? 0,
+                            'icon' => 'bi-eye',
+                            'href' => '#views',
+                        ],
+                        [
+                            'label' => 'Просмотры глав',
+                            'value' => $viewStats['by_target'][ViewTarget::Chapter->value] ?? 0,
+                            'icon' => 'bi-bar-chart',
+                            'href' => '#views',
+                        ],
+                    ],
                 ],
                 [
-                    'label' => 'Статей в черновиках',
-                    'value' => $this->articleRepository->countByStatus(ArticleStatus::Draft),
-                    'icon' => 'bi-pencil-square',
-                    'href' => '/admin/articles?status=draft',
-                ],
-                [
-                    'label' => 'Категории',
-                    'value' => $this->categoryRepository->findAll()->count(),
-                    'icon' => 'bi-folder2-open',
-                    'href' => '/admin/categories',
-                ],
-                [
-                    'label' => 'Всего книг',
-                    'value' => $this->bookRepository->countAll(),
-                    'icon' => 'bi-book',
-                    'href' => '/admin/books',
-                ],
-                [
-                    'label' => 'Книг опубликовано',
-                    'value' => $this->bookRepository->countPublished(),
-                    'icon' => 'bi-check-circle',
-                    'href' => '/admin/books?status=published',
-                ],
-                [
-                    'label' => 'Книг в черновиках',
-                    'value' => $this->bookRepository->countByStatus(BookStatus::Draft),
-                    'icon' => 'bi-pencil-square',
-                    'href' => '/admin/books?status=draft',
-                ],
-                [
-                    'label' => 'Глав в книгах',
-                    'value' => $this->bookRepository->countChapters(),
-                    'icon' => 'bi-list-ol',
-                    'href' => '/admin/books',
-                ],
-                [
-                    'label' => 'Всего просмотров',
-                    'value' => $viewStats['total'],
-                    'icon' => 'bi-eye',
-                    'href' => '#views',
-                ],
-                [
-                    'label' => 'Просмотров за 30 дней',
-                    'value' => $viewStats['period'],
-                    'icon' => 'bi-bar-chart',
-                    'href' => '#views',
-                ],
-                [
-                    'label' => 'Просмотры книг',
-                    'value' => $viewStats['by_target'][ViewTarget::Book->value] ?? 0,
-                    'icon' => 'bi-eye',
-                    'href' => '#views',
-                ],
-                [
-                    'label' => 'Просмотры глав',
-                    'value' => $viewStats['by_target'][ViewTarget::Chapter->value] ?? 0,
-                    'icon' => 'bi-bar-chart',
-                    'href' => '#views',
+                    'key' => 'structure',
+                    'label' => 'Структура',
+                    'description' => 'Категории, теги и медиатека',
+                    'stats' => [
+                        [
+                            'label' => 'Категории',
+                            'value' => $this->categoryRepository->count(),
+                            'icon' => 'bi-folder2-open',
+                            'href' => '/admin/categories',
+                        ],
+                        [
+                            'label' => 'Теги',
+                            'value' => $this->tagRepository->count(),
+                            'icon' => 'bi-tags',
+                            'href' => '/admin/tags',
+                        ],
+                        [
+                            'label' => 'Файлы медиатеки',
+                            'value' => $mediaSummary['files'],
+                            'icon' => 'bi-images',
+                            'href' => '/admin/media',
+                        ],
+                    ],
                 ],
             ],
             'posts' => $posts,
             'drafts' => $draftItems,
             'scheduled_articles' => $scheduledArticleItems,
             'scheduled_books' => $scheduledBookItems,
-            'tags_count' => $this->tagRepository->findAll()->count(),
             'view_stats' => $viewStats,
         ]);
+    }
+
+    private function systemSummary(): array
+    {
+        $overview = $this->systemStatusService->overview();
+        $errors = $overview['logs']['errors'];
+        $recentErrors = array_slice($errors, 0, 3);
+
+        return [
+            'disk' => $overview['disk'],
+            'twig_cache' => $overview['twig_cache'],
+            'logs' => [
+                'files' => $overview['logs']['files'],
+                'total_size' => $overview['logs']['total_size'],
+                'retention_days' => $overview['logs']['retention_days'],
+                'errors_count' => count($errors),
+                'errors' => array_map(static fn(array $entry): array => [
+                    'timestamp' => (string) ($entry['timestamp'] ?? ''),
+                    'timestamp_formatted' => (string) ($entry['timestamp_formatted'] ?? ''),
+                    'level_label' => (string) ($entry['level_label'] ?? ''),
+                    'message' => (string) ($entry['message'] ?? ''),
+                    'file' => (string) ($entry['file'] ?? ''),
+                    'line' => is_int($entry['line'] ?? null) ? $entry['line'] : null,
+                ], $recentErrors),
+            ],
+            'url' => '/admin/system',
+        ];
+    }
+
+    private function notFoundSummary(): array
+    {
+        $logs = $this->notFoundLogService->all()->all();
+        $total = count($logs);
+
+        usort($logs, static function (NotFoundLog $left, NotFoundLog $right): int {
+            return [
+                (int) $right->hits,
+                $right->last_seen_at?->getTimestamp() ?? 0,
+            ] <=> [
+                (int) $left->hits,
+                $left->last_seen_at?->getTimestamp() ?? 0,
+            ];
+        });
+
+        $top = [];
+
+        foreach (array_slice($logs, 0, 5) as $log) {
+            $path = (string) $log->path;
+            $top[] = [
+                'path' => $path,
+                'hits' => (int) $log->hits,
+                'last_seen' => $log->last_seen_at?->format('d.m.Y H:i') ?? '',
+                'last_seen_iso' => $log->last_seen_at?->format('Y-m-d\TH:i:s') ?? '',
+                'create_url' => '/admin/redirects/create?source_path=' . rawurlencode($path),
+            ];
+        }
+
+        return [
+            'total' => $total,
+            'top' => $top,
+            'url' => '/admin/redirects?tab=404',
+        ];
+    }
+
+    private function redirectSummary(): array
+    {
+        $rules = $this->redirectService->all()->all();
+        $active = 0;
+        $hits = 0;
+
+        foreach ($rules as $rule) {
+            if ((bool) $rule->is_active) {
+                ++$active;
+            }
+
+            $hits += (int) $rule->hits;
+        }
+
+        usort($rules, static function (RedirectRule $left, RedirectRule $right): int {
+            return [
+                (int) $right->hits,
+                (string) $left->source_path,
+            ] <=> [
+                (int) $left->hits,
+                (string) $right->source_path,
+            ];
+        });
+
+        $top = [];
+
+        foreach (array_slice($rules, 0, 3) as $rule) {
+            $top[] = [
+                'id' => (int) $rule->id,
+                'source_path' => (string) $rule->source_path,
+                'target_url' => (string) $rule->target_url,
+                'status_code' => (int) $rule->status_code,
+                'hits' => (int) $rule->hits,
+                'active' => (bool) $rule->is_active,
+                'edit_url' => '/admin/redirects/' . $rule->id . '/edit',
+            ];
+        }
+
+        return [
+            'total' => count($rules),
+            'active' => $active,
+            'hits' => $hits,
+            'top' => $top,
+            'url' => '/admin/redirects',
+            'create_url' => '/admin/redirects/create',
+        ];
+    }
+
+    private function dashboardUrl(array $params): string
+    {
+        return '/admin' . ($params === [] ? '' : '?' . http_build_query($params));
+    }
+
+    /**
+     * @return list<array{key: string, label: string, description: string, count: int, href: string, severity: string}>
+     */
+    private function attentionItems(?int $authorId, string $scope): array
+    {
+        $items = [];
+        $add = static function (
+            string $key,
+            string $label,
+            string $description,
+            int $count,
+            string $href,
+            string $severity = 'warning',
+        ) use (&$items): void {
+            if ($count <= 0) {
+                return;
+            }
+
+            $items[] = [
+                'key' => $key,
+                'label' => $label,
+                'description' => $description,
+                'count' => $count,
+                'href' => $href,
+                'severity' => $severity,
+            ];
+        };
+
+        $add(
+            'stale_article_drafts',
+            'Старые черновики статей',
+            'Не обновлялись более 14 дней',
+            $this->articleRepository->countStaleDrafts(14, $authorId),
+            '/admin/articles?status=draft',
+        );
+        $add(
+            'stale_book_drafts',
+            'Старые черновики книг',
+            'Не обновлялись более 14 дней',
+            $this->bookRepository->countStaleDrafts(14, $authorId),
+            '/admin/books?status=draft',
+        );
+        $add(
+            'overdue_articles',
+            'Просроченные статьи',
+            'Дата публикации прошла, а статья не опубликована',
+            $this->articleRepository->countOverdueScheduled($authorId),
+            '/admin/articles?status=draft',
+            'danger',
+        );
+        $add(
+            'overdue_books',
+            'Просроченные книги',
+            'Дата публикации прошла, а книга не опубликована',
+            $this->bookRepository->countOverdueScheduled($authorId),
+            '/admin/books?status=draft',
+            'danger',
+        );
+        $add(
+            'articles_without_category',
+            'Статьи без категории',
+            'Опубликованные статьи без категории',
+            $this->articleRepository->countPublishedWithoutCategory($authorId),
+            '/admin/articles?status=published',
+        );
+        $add(
+            'articles_without_cover',
+            'Статьи без обложки',
+            'Опубликованные статьи без обложки',
+            $this->articleRepository->countPublishedWithoutCover($authorId),
+            '/admin/articles?status=published',
+        );
+        $add(
+            'articles_without_excerpt',
+            'Статьи без описания',
+            'Опубликованные статьи без краткого описания',
+            $this->articleRepository->countPublishedWithoutExcerpt($authorId),
+            '/admin/articles?status=published',
+        );
+        $add(
+            'books_without_chapters',
+            'Книги без активных глав',
+            'Опубликованные книги без глав',
+            $this->bookRepository->countPublishedWithoutChapters($authorId),
+            '/admin/books?status=published',
+            'danger',
+        );
+
+        if ($scope === 'all' && $authorId === null) {
+            $add(
+                'empty_categories',
+                'Пустые категории',
+                'Категории без статей',
+                $this->categoryRepository->countEmpty(),
+                '/admin/categories',
+            );
+            $add(
+                'empty_tags',
+                'Пустые теги',
+                'Теги без статей',
+                $this->tagRepository->countEmpty(),
+                '/admin/tags',
+            );
+        }
+
+        return $items;
     }
 }
