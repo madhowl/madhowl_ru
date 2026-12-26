@@ -99,11 +99,23 @@ try {
         const system = document.querySelector('#system-summary');
         const attention = document.querySelector('#attention');
         const systemText = system?.textContent ?? '';
+        const dynamics = document.querySelector('#system-dynamics');
+        const health = document.querySelector('#system-health');
+        const healthItems = health?.querySelectorAll('.system-health-item').length ?? 0;
+        const healthIndicator = document.querySelector('#systemHealthIndicator');
         return {
             hasDatabase: systemText.includes('База данных'),
             hasBackup: systemText.includes('Последний бэкап'),
             hasCron: systemText.includes('Cron-задачи'),
             hasPermissions: systemText.includes('Права на запись'),
+            hasDynamics: Boolean(dynamics),
+            hasDynamicsEmptyHint: (dynamics?.textContent ?? '').includes('php bin/system-check.php'),
+            hasHealth: Boolean(health),
+            healthItems,
+            healthIndicator: Boolean(healthIndicator),
+            healthIndicatorHref: healthIndicator?.getAttribute('href') ?? null,
+            healthIndicatorCount: healthIndicator?.getAttribute('data-health-count') ?? null,
+            healthIndicatorLevel: healthIndicator?.getAttribute('data-health-level') ?? null,
             hasClearCacheForm: Boolean(
                 system?.querySelector('form[action="/admin/system/clear-cache"] input[name="_token"]'),
             ),
@@ -130,6 +142,14 @@ try {
             && dashboardExtended.hasBackup
             && dashboardExtended.hasCron
             && dashboardExtended.hasPermissions
+            && dashboardExtended.hasDynamics
+            && dashboardExtended.hasDynamicsEmptyHint
+            && dashboardExtended.hasHealth
+            && dashboardExtended.healthItems > 0
+            && dashboardExtended.healthIndicator
+            && dashboardExtended.healthIndicatorHref === '/admin#system-health'
+            && dashboardExtended.healthIndicatorCount === String(dashboardExtended.healthItems)
+            && ['warning', 'critical'].includes(dashboardExtended.healthIndicatorLevel)
             && dashboardExtended.hasClearCacheForm
             && dashboardExtended.hasClearCacheConfirm
             && dashboardExtended.attentionItems > 0
@@ -381,6 +401,9 @@ try {
     const editorDashboard = await editorPage.evaluate(() => ({
         media: Boolean(document.querySelector('#media-library')),
         system: Boolean(document.querySelector('#system-summary')),
+        systemDynamics: Boolean(document.querySelector('#system-dynamics')),
+        systemHealth: Boolean(document.querySelector('#system-health')),
+        systemHealthIndicator: Boolean(document.querySelector('#systemHealthIndicator')),
         notFound: Boolean(document.querySelector('#not-found-summary')),
         redirects: Boolean(document.querySelector('#redirects-summary')),
         quickHrefs: Array.from(document.querySelectorAll('.quick-actions a')).map((link) => link.getAttribute('href')),
@@ -392,6 +415,9 @@ try {
         'editor dashboard hides admin widgets and actions',
         editorDashboard.media
             && !editorDashboard.system
+            && !editorDashboard.systemDynamics
+            && !editorDashboard.systemHealth
+            && !editorDashboard.systemHealthIndicator
             && !editorDashboard.notFound
             && !editorDashboard.redirects
             && !editorDashboard.attentionIndicator
