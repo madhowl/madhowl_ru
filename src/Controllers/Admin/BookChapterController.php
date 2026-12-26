@@ -20,6 +20,7 @@ use App\Services\BookService;
 use App\Services\CategoryService;
 use App\Services\ContentRevisionService;
 use App\Services\ContentSanitizer;
+use App\Services\MediaLibrarySummaryService;
 use App\Services\SeoService;
 use App\Services\ViewService;
 use App\Views\FrontView;
@@ -45,6 +46,7 @@ final class BookChapterController extends AbstractAdminController
         private readonly ContentRevisionService $revisions,
         ?AdminActionService $adminActions = null,
         ?AdminAttentionService $attentionService = null,
+        private readonly ?MediaLibrarySummaryService $mediaLibrarySummaryService = null,
     ) {
         parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
@@ -123,6 +125,7 @@ final class BookChapterController extends AbstractAdminController
         );
 
         $this->flash->add('success', 'Глава создана.');
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/books/' . $book->id . '/chapters');
     }
@@ -188,6 +191,7 @@ final class BookChapterController extends AbstractAdminController
             sprintf('%s: %s', (string) $book->title, (string) $chapter->title),
         );
         $this->flash->add('success', 'Глава обновлена.');
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/books/' . $book->id . '/chapters');
     }
@@ -213,6 +217,7 @@ final class BookChapterController extends AbstractAdminController
             sprintf('%s: %s', (string) $book->title, $chapterTitle),
         );
         $this->flash->add('success', 'Глава перемещена в корзину.');
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/books/' . $book->id . '/chapters');
     }
@@ -247,6 +252,7 @@ final class BookChapterController extends AbstractAdminController
                 ? 'Глава восстановлена. Новый slug: ' . $chapter->slug . '.'
                 : 'Глава восстановлена.'
         );
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/books/' . $book->id . '/chapters');
     }
@@ -272,8 +278,14 @@ final class BookChapterController extends AbstractAdminController
             sprintf('%s: %s', (string) $book->title, $chapterTitle),
         );
         $this->flash->add('success', 'Глава удалена окончательно.');
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/books/' . $book->id . '/chapters?trashed=1');
+    }
+
+    private function invalidateMediaSummary(): void
+    {
+        $this->mediaLibrarySummaryService?->clearCache();
     }
 
     private function findBook(int $bookId): Book

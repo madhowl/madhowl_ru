@@ -66,6 +66,7 @@ final class AdminActionService
     public const string ACTION_MEDIA_BULK_MOVE = 'media.bulk_move';
     public const string ACTION_MEDIA_RENAME = 'media.rename';
     public const string ACTION_MEDIA_MOVE = 'media.move';
+    public const string ACTION_MEDIA_SUMMARY_REFRESH = 'media.summary_refresh';
     public const string ACTION_FOLDER_CREATE = 'folder.create';
     public const string ACTION_FOLDER_DELETE = 'folder.delete';
     public const string ACTION_FOLDER_RENAME = 'folder.rename';
@@ -130,6 +131,7 @@ final class AdminActionService
         self::ACTION_MEDIA_BULK_MOVE => 'Массовое перемещение файлов',
         self::ACTION_MEDIA_RENAME => 'Переименование файла',
         self::ACTION_MEDIA_MOVE => 'Перемещение файла',
+        self::ACTION_MEDIA_SUMMARY_REFRESH => 'Обновление сводки медиатеки',
         self::ACTION_FOLDER_CREATE => 'Создание папки',
         self::ACTION_FOLDER_DELETE => 'Удаление папки',
         self::ACTION_FOLDER_RENAME => 'Переименование папки',

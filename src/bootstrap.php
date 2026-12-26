@@ -542,6 +542,7 @@ $container->add(AdminArticleController::class)
         ContentRevisionService::class,
         AdminActionService::class,
         AdminAttentionService::class,
+        MediaLibrarySummaryService::class,
     ]);
 
 $container->add(BookController::class)
@@ -576,6 +577,7 @@ $container->add(AdminBookController::class)
         ContentRevisionService::class,
         AdminActionService::class,
         AdminAttentionService::class,
+        MediaLibrarySummaryService::class,
     ]);
 
 $container->add(AdminBookChapterController::class)
@@ -594,6 +596,7 @@ $container->add(AdminBookChapterController::class)
         ContentRevisionService::class,
         AdminActionService::class,
         AdminAttentionService::class,
+        MediaLibrarySummaryService::class,
     ]);
 
 $container->add(AdminMediaController::class)
@@ -606,6 +609,7 @@ $container->add(AdminMediaController::class)
         $siteConfig,
         AdminActionService::class,
         AdminAttentionService::class,
+        MediaLibrarySummaryService::class,
     ]);
 
 $container->add(AdminCategoryController::class)
@@ -648,6 +652,7 @@ $container->add(AdminRevisionController::class)
         ContentRevisionService::class,
         AdminActionService::class,
         AdminAttentionService::class,
+        MediaLibrarySummaryService::class,
     ]);
 
 $container->add(AdminRedirectController::class)
@@ -781,6 +786,7 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/media/folders', [AdminMediaController::class, 'folders']);
     $group->get('/media/trash', [AdminMediaController::class, 'trash']);
     $group->get('/media/trash/thumbnail', [AdminMediaController::class, 'trashThumbnail']);
+    $group->post('/media/summary/refresh', [AdminMediaController::class, 'refreshSummary']);
     $group->post('/media/upload', [AdminMediaController::class, 'upload']);
     $group->post('/media/metadata', [AdminMediaController::class, 'updateMetadata']);
     $group->post('/media/delete', [AdminMediaController::class, 'deleteFile']);

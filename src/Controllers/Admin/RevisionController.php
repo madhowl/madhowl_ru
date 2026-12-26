@@ -15,6 +15,7 @@ use App\Services\AdminActionService;
 use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\ContentRevisionService;
+use App\Services\MediaLibrarySummaryService;
 use App\Views\FrontView;
 use League\Route\Http\Exception\NotFoundException;
 use Psr\Http\Message\ResponseInterface;
@@ -29,6 +30,7 @@ final class RevisionController extends AbstractAdminController
         private readonly ContentRevisionService $revisionService,
         ?AdminActionService $adminActions = null,
         ?AdminAttentionService $attentionService = null,
+        private readonly ?MediaLibrarySummaryService $mediaLibrarySummaryService = null,
     ) {
         parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
@@ -160,8 +162,14 @@ final class RevisionController extends AbstractAdminController
             );
         }
 
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/revisions/' . $type . '/' . $id);
+    }
+
+    private function invalidateMediaSummary(): void
+    {
+        $this->mediaLibrarySummaryService?->clearCache();
     }
 
     private function requireSubject(string $type, int $id): Article|Book|BookChapter|Page

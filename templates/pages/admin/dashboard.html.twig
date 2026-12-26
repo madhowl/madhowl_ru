@@ -237,6 +237,12 @@
             <a href="{{ media_summary.trash.url }}" class="btn-outline-custom">
                 <i class="bi bi-trash3" aria-hidden="true"></i> Корзина
             </a>
+            <form action="{{ media_summary.refresh_url }}" method="post" class="m-0">
+                <input type="hidden" name="_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn-outline-custom" id="media-summary-refresh" title="Пересчитать сводку медиатеки заново">
+                    <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Обновить сводку
+                </button>
+            </form>
         </div>
     </div>
 </div>

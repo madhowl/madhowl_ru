@@ -23,6 +23,7 @@ use App\Services\BookCoverService;
 use App\Services\BookService;
 use App\Services\CategoryService;
 use App\Services\ContentRevisionService;
+use App\Services\MediaLibrarySummaryService;
 use App\Services\MediaManagerService;
 use App\Services\MediaReferenceService;
 use App\Services\SeoService;
@@ -57,6 +58,7 @@ final class BookController extends AbstractAdminController
         private readonly ContentRevisionService $revisions,
         ?AdminActionService $adminActions = null,
         ?AdminAttentionService $attentionService = null,
+        private readonly ?MediaLibrarySummaryService $mediaLibrarySummaryService = null,
     ) {
         parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
@@ -166,6 +168,7 @@ final class BookController extends AbstractAdminController
         $this->revisions->record(ContentRevisionService::TYPE_BOOK, $book);
         $this->logAction(AdminActionService::ACTION_BOOK_CREATE, 'book', (int) $book->id, (string) $book->title);
         $this->flash->add('success', 'Книга создана. Добавьте главы.');
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/books/' . $book->id . '/chapters');
     }
@@ -237,6 +240,7 @@ final class BookController extends AbstractAdminController
         $this->deleteReplacedCover($oldCover, (string) ($book->cover_path ?? ''));
         $this->logAction(AdminActionService::ACTION_BOOK_UPDATE, 'book', (int) $book->id, (string) $book->title);
         $this->flash->add('success', 'Книга обновлена.');
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/books/' . $book->id . '/edit');
     }
@@ -279,6 +283,7 @@ final class BookController extends AbstractAdminController
         $this->bookRepository->delete($book);
         $this->logAction(AdminActionService::ACTION_BOOK_TRASH, 'book', $bookId, $bookTitle);
         $this->flash->add('success', 'Книга перемещена в корзину.');
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/books');
     }
@@ -300,6 +305,7 @@ final class BookController extends AbstractAdminController
                 ? 'Книга восстановлена. Новый slug: ' . $book->slug . '.'
                 : 'Книга восстановлена.'
         );
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/books');
     }
@@ -321,6 +327,7 @@ final class BookController extends AbstractAdminController
         $this->deleteReplacedCover($cover, '');
         $this->logAction(AdminActionService::ACTION_BOOK_FORCE_DELETE, 'book', $bookId, $bookTitle);
         $this->flash->add('success', 'Книга удалена окончательно.');
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/books?trashed=1');
     }
@@ -459,9 +466,15 @@ final class BookController extends AbstractAdminController
                 null,
                 sprintf('%s: %d', $action, $done),
             );
-            }
+            $this->invalidateMediaSummary();
+        }
 
         return $this->redirect($redirect);
+    }
+
+    private function invalidateMediaSummary(): void
+    {
+        $this->mediaLibrarySummaryService?->clearCache();
     }
 
     private function restoreFromTrash(Book $book): bool
