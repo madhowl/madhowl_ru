@@ -79,6 +79,8 @@ final class SettingsController extends AbstractAdminController
             SettingsService::KEY_SOCIALS => is_string($body[SettingsService::KEY_SOCIALS] ?? null)
                 ? trim($body[SettingsService::KEY_SOCIALS])
                 : '',
+            SettingsService::KEY_BACKUP_MAX_AGE_DAYS => $field(SettingsService::KEY_BACKUP_MAX_AGE_DAYS),
+            SettingsService::KEY_DISK_USED_PERCENT => $field(SettingsService::KEY_DISK_USED_PERCENT),
         ];
     }
 
@@ -115,6 +117,22 @@ final class SettingsController extends AbstractAdminController
 
         if (mb_strlen($form[SettingsService::KEY_CONTACT_TEXT]) > 500) {
             $errors[] = 'Текст для связи не должен превышать 500 символов.';
+        }
+
+        $backupMaxAgeDays = $form[SettingsService::KEY_BACKUP_MAX_AGE_DAYS];
+        if (preg_match('/^\d+$/', $backupMaxAgeDays) !== 1
+            || (int) $backupMaxAgeDays < 1
+            || (int) $backupMaxAgeDays > 365
+        ) {
+            $errors[] = 'Максимальный возраст резервной копии должен быть целым числом от 1 до 365 дней.';
+        }
+
+        $diskUsedPercent = $form[SettingsService::KEY_DISK_USED_PERCENT];
+        if (preg_match('/^\d+$/', $diskUsedPercent) !== 1
+            || (int) $diskUsedPercent < 1
+            || (int) $diskUsedPercent > 100
+        ) {
+            $errors[] = 'Порог заполнения диска должен быть целым числом от 1 до 100 %.';
         }
 
         return $errors;

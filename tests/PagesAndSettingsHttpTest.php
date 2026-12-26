@@ -411,6 +411,8 @@ final class PagesAndSettingsHttpTest extends TestCase
                 'contact_email' => 'hello@example.com',
                 'contact_text' => 'Напишите, если есть вопросы.',
                 'socials' => '[{"label":"GitHub","url":"https://github.com/example","icon":"bi-github"}]',
+                'observability_backup_max_age_days' => '3',
+                'observability_disk_used_percent' => '85',
             ],
         );
 
@@ -419,6 +421,10 @@ final class PagesAndSettingsHttpTest extends TestCase
 
         $settings = $this->settingsService();
         self::assertSame('Мой блог', $settings->site()['name']);
+        self::assertSame([
+            'backup_max_age_days' => 3,
+            'disk_used_percent' => 85,
+        ], $settings->observabilityThresholds());
         self::assertSame('Новый автор', $settings->site()['author']);
         self::assertSame('Новое описание сайта', $settings->site()['description']);
         self::assertSame(
@@ -441,6 +447,8 @@ final class PagesAndSettingsHttpTest extends TestCase
                 'contact_email' => 'not-an-email',
                 'contact_text' => '',
                 'socials' => '{"invalid":true}',
+                'observability_backup_max_age_days' => '0',
+                'observability_disk_used_percent' => '101',
             ],
         );
         $invalidBody = (string) $invalid->getBody();
@@ -449,6 +457,8 @@ final class PagesAndSettingsHttpTest extends TestCase
         self::assertStringContainsString('Укажите название сайта.', $invalidBody);
         self::assertStringContainsString('Укажите корректный email для связи.', $invalidBody);
         self::assertStringContainsString('Соцсети должны быть JSON-массивом объектов.', $invalidBody);
+        self::assertStringContainsString('Максимальный возраст резервной копии должен быть целым числом от 1 до 365 дней.', $invalidBody);
+        self::assertStringContainsString('Порог заполнения диска должен быть целым числом от 1 до 100 %.', $invalidBody);
         self::assertSame('Мой блог', $this->settingsService()->site()['name']);
     }
 

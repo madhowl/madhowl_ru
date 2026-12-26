@@ -61,6 +61,25 @@
                 </div>
             </div>
         </div>
+
+        <div class="col-12">
+            <h2 class="h6 fw-bold mb-3">Наблюдаемость</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="observability_backup_max_age_days" class="form-label-custom">Максимальный возраст резервной копии, дней</label>
+                    <input type="number" class="form-control form-control-custom" id="observability_backup_max_age_days" name="observability_backup_max_age_days" value="{{ form.observability_backup_max_age_days }}" min="1" max="365" step="1" required>
+                    <div class="form-text">Если последний архив старше порога или отсутствует, дашборд покажет предупреждение.</div>
+                </div>
+                <div class="col-md-6">
+                    <label for="observability_disk_used_percent" class="form-label-custom">Порог заполнения диска, %</label>
+                    <input type="number" class="form-control form-control-custom" id="observability_disk_used_percent" name="observability_disk_used_percent" value="{{ form.observability_disk_used_percent }}" min="1" max="100" step="1" required>
+                    <div class="form-text">При достижении или превышении порога дашборд покажет критичное уведомление.</div>
+                </div>
+            </div>
+            <p class="text-muted-custom small mb-0 mt-2">
+                Значения по умолчанию задаются в <code>config/site.php</code> (секция <code>observability</code>).
+            </p>
+        </div>
     </div>
 
     <div class="d-flex gap-2 mt-4">

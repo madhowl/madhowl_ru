@@ -113,6 +113,44 @@ final class SettingsServiceTest extends TestCase
         self::assertSame('about', $pages[0]->slug);
     }
 
+    public function testObservabilityThresholdsUseConfigAndSettingsWithFallback(): void
+    {
+        $config = $this->siteConfig + [
+            'observability' => [
+                'backup_max_age_days' => 4,
+                'disk_used_percent' => 80,
+            ],
+        ];
+        $service = new SettingsService(new SettingsRepository(), new PageRepository(), $config);
+
+        self::assertSame('4', $service->defaults()[SettingsService::KEY_BACKUP_MAX_AGE_DAYS]);
+        self::assertSame('80', $service->defaults()[SettingsService::KEY_DISK_USED_PERCENT]);
+        self::assertSame([
+            'backup_max_age_days' => 4,
+            'disk_used_percent' => 80,
+        ], $service->observabilityThresholds());
+
+        $service->save([
+            SettingsService::KEY_BACKUP_MAX_AGE_DAYS => '7',
+            SettingsService::KEY_DISK_USED_PERCENT => '75',
+        ]);
+        self::assertSame(7, $service->backupMaxAgeDays());
+        self::assertSame(75, $service->diskUsedPercent());
+        $fresh = new SettingsService(new SettingsRepository(), new PageRepository(), $config);
+        self::assertSame('7', $fresh->formValues()[SettingsService::KEY_BACKUP_MAX_AGE_DAYS]);
+        self::assertSame('75', $fresh->formValues()[SettingsService::KEY_DISK_USED_PERCENT]);
+
+        $fresh->save([
+            SettingsService::KEY_BACKUP_MAX_AGE_DAYS => 'not-int',
+            SettingsService::KEY_DISK_USED_PERCENT => '999',
+        ]);
+        $fallback = new SettingsService(new SettingsRepository(), new PageRepository(), $config);
+        self::assertSame([
+            'backup_max_age_days' => 4,
+            'disk_used_percent' => 80,
+        ], $fallback->observabilityThresholds());
+    }
+
     public function testDecodeSocialsValidatesStructureAndUrls(): void
     {
         self::assertSame([], $this->service->decodeSocials(''));
