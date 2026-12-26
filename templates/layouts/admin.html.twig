@@ -23,7 +23,7 @@
     <div class="admin-sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
 
     <main class="admin-main" id="adminMain" tabindex="-1">
-        {% include 'partials/admin-topbar.html.twig' with {page_title: page_title, page_subtitle: page_subtitle, search_query: search_query|default(''), attention_count: attention_count|default(0)} only %}
+        {% include 'partials/admin-topbar.html.twig' with {page_title: page_title, page_subtitle: page_subtitle, search_query: search_query|default(''), attention_count: attention_count|default(0), system_health: system_health|default(null)} only %}
         {% include 'partials/flash.html.twig' %}
         {% block content %}{% endblock %}
     </main>

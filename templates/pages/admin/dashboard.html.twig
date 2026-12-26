@@ -254,6 +254,38 @@
             <a href="{{ system_summary.url }}" class="panel-header-meta text-decoration-none">Подробнее о системе</a>
         </div>
         <div class="panel-body">
+            {% if system_health is not null %}
+                <div class="mb-4" id="system-health" data-health-level="{{ system_health.level }}" data-health-count="{{ system_health.count }}">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <h3 class="h6 fw-bold mb-0">Уведомления наблюдаемости</h3>
+                        <span class="small text-muted-custom">
+                            Пороги: бэкап {{ system_health.thresholds.backup_max_age_days }} дн., диск {{ system_health.thresholds.disk_used_percent }}%
+                        </span>
+                    </div>
+                    {% if system_health.items is empty %}
+                        <p class="text-muted-custom mb-0">
+                            <i class="bi bi-check-circle" aria-hidden="true"></i> Критичных проблем не обнаружено.
+                        </p>
+                    {% else %}
+                        <ul class="attention-list system-health-list">
+                            {% for item in system_health.items %}
+                                <li class="attention-item system-health-item" data-health-key="{{ item.key }}" data-health-level="{{ item.level }}">
+                                    <div class="attention-copy">
+                                        <div class="fw-bold">
+                                            <span class="badge-custom {{ item.level == 'critical' ? 'danger' : 'warning' }}">{{ item.level_label }}</span>
+                                            {{ item.title }}
+                                        </div>
+                                        <div class="small text-muted-custom">{{ item.message }}</div>
+                                    </div>
+                                    <a href="{{ item.url }}" class="icon-btn" title="Открыть систему" aria-label="Открыть систему: {{ item.title }}">
+                                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                                    </a>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                </div>
+            {% endif %}
             <div class="dashboard-summary-grid">
                 <div class="dashboard-summary-item">
                     <span class="stat-label">Диск</span>
@@ -362,6 +394,48 @@
             </div>
         </div>
     </div>
+
+    {% if system_dynamics is not null %}
+        <div class="panel-card mb-4" id="system-dynamics">
+            <div class="panel-header">
+                <span>Динамика системных проверок</span>
+                <span class="panel-header-meta">
+                    {% if system_dynamics.has_history %}
+                        Снимков: {{ system_dynamics.records_count }} · последний {{ system_dynamics.latest_at }}
+                    {% else %}
+                        История пуста
+                    {% endif %}
+                </span>
+            </div>
+            <div class="panel-body">
+                {% if not system_dynamics.has_history %}
+                    <p class="text-muted-custom mb-0">{{ system_dynamics.empty_hint }}</p>
+                {% else %}
+                    <div class="dashboard-summary-grid">
+                        {% for metric in system_dynamics.metrics %}
+                            <div class="dashboard-summary-item system-dynamics-metric" data-dynamics-metric="{{ metric.key }}">
+                                <span class="stat-label">{{ metric.label }}</span>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <strong class="dashboard-summary-value">{{ metric.current_display }}</strong>
+                                    <span class="badge-custom {{ metric.delta_class }}" title="{{ metric.delta_title }}">{{ metric.delta_display }}</span>
+                                </div>
+                                <span class="small text-muted-custom">Предыдущий снимок: {{ metric.previous_display }}</span>
+                                <div class="system-dynamics-chart" role="img" aria-label="{{ metric.label }} по последним снимкам">
+                                    {% for point in metric.points %}
+                                        <span class="system-dynamics-bar" style="--value: {{ point.percent }}" title="{{ point.recorded_at }}: {{ point.display }}"></span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <p class="small text-muted-custom mt-3 mb-0">
+                        Снимки создаёт команда <code>{{ system_dynamics.command }}</code> из cron; пороги уведомлений настраиваются в
+                        <a href="/admin/settings">настройках</a>.
+                    </p>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
 
     <div class="row g-4 mb-4">
         <div class="col-lg-6">

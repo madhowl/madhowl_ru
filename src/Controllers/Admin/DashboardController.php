@@ -25,6 +25,8 @@ use App\Services\AuthService;
 use App\Services\MediaLibrarySummaryService;
 use App\Services\NotFoundLogService;
 use App\Services\RedirectService;
+use App\Services\SystemCheckHistoryService;
+use App\Services\SystemHealthService;
 use App\Services\SystemStatusService;
 use App\Services\ViewService;
 use App\Views\FrontView;
@@ -49,6 +51,8 @@ final class DashboardController extends AbstractAdminController
         private readonly NotFoundLogService $notFoundLogService,
         private readonly RedirectService $redirectService,
         AdminAttentionService $attentionService,
+        private readonly SystemCheckHistoryService $systemCheckHistoryService,
+        private readonly SystemHealthService $systemHealthService,
     ) {
         parent::__construct($authService, $flash, $frontView, $adminActionService, $attentionService);
     }
@@ -184,7 +188,10 @@ final class DashboardController extends AbstractAdminController
             ->all();
 
         $attention = $this->attentionService->items($authorId, $scope);
-        $systemSummary = $isAdmin ? $this->systemSummary() : null;
+        $systemOverview = $isAdmin ? $this->systemStatusService->overview() : null;
+        $systemSummary = $systemOverview !== null ? $this->systemSummary($systemOverview) : null;
+        $systemHealth = $systemOverview !== null ? $this->systemHealthService->evaluate($systemOverview) : null;
+        $systemDynamics = $isAdmin ? $this->systemDynamics() : null;
         $notFoundSummary = $isAdmin ? $this->notFoundSummary() : null;
         $redirectSummary = $isAdmin ? $this->redirectSummary() : null;
 
@@ -210,6 +217,8 @@ final class DashboardController extends AbstractAdminController
             'recent_actions' => $recentActions,
             'media_summary' => $mediaSummary,
             'system_summary' => $systemSummary,
+            'system_health' => $systemHealth,
+            'system_dynamics' => $systemDynamics,
             'not_found_summary' => $notFoundSummary,
             'redirect_summary' => $redirectSummary,
             'stat_groups' => [
@@ -328,11 +337,11 @@ final class DashboardController extends AbstractAdminController
     }
 
     /**
+     * @param array<string, mixed> $overview
      * @return array<string, mixed>
      */
-    private function systemSummary(): array
+    private function systemSummary(array $overview): array
     {
-        $overview = $this->systemStatusService->overview();
         $logs = is_array($overview['logs'] ?? null) ? $overview['logs'] : [];
         $errors = is_array($logs['errors'] ?? null) ? $logs['errors'] : [];
         $recentErrors = array_slice($errors, 0, 3);
@@ -429,6 +438,190 @@ final class DashboardController extends AbstractAdminController
             'clear_cache_url' => '/admin/system/clear-cache',
             'url' => '/admin/system',
         ];
+    }
+
+    /**
+     * @return array{
+     *     has_history: bool,
+     *     records_count: int,
+     *     latest_at: string|null,
+     *     latest_at_iso: string|null,
+     *     metrics: list<array<string, mixed>>,
+     *     command: string,
+     *     empty_hint: string
+     * }
+     */
+    private function systemDynamics(): array
+    {
+        $history = $this->systemCheckHistoryService->dynamics(10);
+        $records = $history['records'];
+        $current = $history['current'];
+        $latestAt = null;
+        $latestAtIso = null;
+
+        if ($current !== null) {
+            $latestAtIso = (string) $current['recorded_at'];
+
+            try {
+                $latestAt = Carbon::parse($latestAtIso)->format('d.m.Y H:i:s');
+            } catch (\Throwable) {
+                $latestAt = $latestAtIso;
+            }
+        }
+
+        $metrics = [
+            $this->dynamicMetric(
+                'database_size',
+                'Размер БД',
+                $records,
+                'database_size_bytes',
+                fn(?int $value): string => $value === null
+                    ? 'н/д'
+                    : $this->systemStatusService->formatBytes($value),
+                fn(int $delta): string => $this->formatSignedBytes($delta),
+                true,
+                'warning',
+            ),
+            $this->dynamicMetric(
+                'disk_free',
+                'Свободно на диске',
+                $records,
+                'disk_free_bytes',
+                fn(?int $value): string => $value === null
+                    ? 'н/д'
+                    : $this->systemStatusService->formatBytes($value),
+                fn(int $delta): string => $this->formatSignedBytes($delta),
+                false,
+                'warning',
+            ),
+            $this->dynamicMetric(
+                'backup_age',
+                'Возраст бэкапа',
+                $records,
+                'backup_age_days',
+                fn(?int $value): string => $value === null ? 'нет' : $value . ' дн.',
+                fn(int $delta): string => $this->formatSignedInt($delta) . ' дн.',
+                true,
+                'warning',
+            ),
+            $this->dynamicMetric(
+                'cron_errors',
+                'Ошибки cron',
+                $records,
+                'cron_errors',
+                fn(?int $value): string => $value === null ? 'н/д' : (string) $value,
+                fn(int $delta): string => $this->formatSignedInt($delta),
+                true,
+                'danger',
+            ),
+        ];
+
+        return [
+            'has_history' => $current !== null,
+            'records_count' => count($records),
+            'latest_at' => $latestAt,
+            'latest_at_iso' => $latestAtIso,
+            'metrics' => $metrics,
+            'command' => 'php bin/system-check.php',
+            'empty_hint' => 'История системных проверок пока пуста. Запустите php bin/system-check.php (например, из cron), чтобы увидеть динамику.',
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $records
+     * @param callable(int|null): string $formatValue
+     * @param callable(int): string $formatDelta
+     * @return array<string, mixed>
+     */
+    private function dynamicMetric(
+        string $key,
+        string $label,
+        array $records,
+        string $field,
+        callable $formatValue,
+        callable $formatDelta,
+        bool $growthIsBad,
+        string $badDeltaClass,
+    ): array {
+        $values = [];
+
+        foreach ($records as $record) {
+            $value = $record[$field] ?? null;
+            $values[] = is_int($value) ? $value : null;
+        }
+
+        $currentValue = $values === [] ? null : $values[count($values) - 1];
+        $previousValue = count($values) > 1 ? $values[count($values) - 2] : null;
+        $positiveValues = array_values(array_filter($values, static fn(?int $value): bool => $value !== null));
+        $max = $positiveValues === [] ? 0 : max($positiveValues);
+        $points = [];
+
+        foreach ($values as $index => $value) {
+            $percent = 0;
+
+            if ($value !== null && $max > 0) {
+                $percent = max(6, min(100, (int) round($value / $max * 100)));
+            }
+
+            $points[] = [
+                'percent' => $percent,
+                'recorded_at' => (string) ($records[$index]['recorded_at'] ?? ''),
+                'display' => $formatValue($value),
+            ];
+        }
+
+        if ($currentValue === null || $previousValue === null) {
+            $deltaDisplay = '—';
+            $deltaClass = 'secondary';
+            $deltaTitle = 'Нет предыдущего снимка для сравнения';
+        } else {
+            $delta = $currentValue - $previousValue;
+            $deltaDisplay = $formatDelta($delta);
+
+            if ($delta === 0) {
+                $deltaClass = 'secondary';
+                $deltaTitle = 'Без изменений к предыдущему снимку';
+            } elseif (($delta > 0) === $growthIsBad) {
+                $deltaClass = $badDeltaClass;
+                $deltaTitle = $delta > 0
+                    ? 'Рост показателя к предыдущему снимку'
+                    : 'Снижение показателя к предыдущему снимку';
+            } else {
+                $deltaClass = 'success';
+                $deltaTitle = $delta > 0
+                    ? 'Рост показателя к предыдущему снимку'
+                    : 'Снижение показателя к предыдущему снимку';
+            }
+        }
+
+        return [
+            'key' => $key,
+            'label' => $label,
+            'current_display' => $formatValue($currentValue),
+            'previous_display' => $previousValue === null ? '—' : $formatValue($previousValue),
+            'delta_display' => $deltaDisplay,
+            'delta_class' => $deltaClass,
+            'delta_title' => $deltaTitle,
+            'points' => $points,
+        ];
+    }
+
+    private function formatSignedBytes(int $delta): string
+    {
+        if ($delta === 0) {
+            return '0 Б';
+        }
+
+        return ($delta > 0 ? '+' : '-') . $this->systemStatusService->formatBytes(abs($delta));
+    }
+
+    private function formatSignedInt(int $delta): string
+    {
+        if ($delta === 0) {
+            return '0';
+        }
+
+        return ($delta > 0 ? '+' : '-') . abs($delta);
     }
 
     private function notFoundSummary(): array

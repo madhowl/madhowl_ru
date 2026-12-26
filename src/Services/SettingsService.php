@@ -25,6 +25,12 @@ final class SettingsService
     public const string KEY_CONTACT_EMAIL = 'contact_email';
     public const string KEY_CONTACT_TEXT = 'contact_text';
     public const string KEY_SOCIALS = 'socials';
+    public const string KEY_BACKUP_MAX_AGE_DAYS = 'observability_backup_max_age_days';
+    public const string KEY_DISK_USED_PERCENT = 'observability_disk_used_percent';
+
+    public const int DEFAULT_BACKUP_MAX_AGE_DAYS = 2;
+    public const int DEFAULT_DISK_USED_PERCENT = 90;
+    private const int MAX_BACKUP_MAX_AGE_DAYS = 365;
 
     /** @var array<string, string>|null */
     private ?array $values = null;
@@ -53,7 +59,59 @@ final class SettingsService
             self::KEY_CONTACT_EMAIL => '',
             self::KEY_CONTACT_TEXT => '',
             self::KEY_SOCIALS => $this->encodeSocials($this->configSocials()),
+            self::KEY_BACKUP_MAX_AGE_DAYS => (string) $this->configInt(
+                'backup_max_age_days',
+                self::DEFAULT_BACKUP_MAX_AGE_DAYS,
+                1,
+                self::MAX_BACKUP_MAX_AGE_DAYS,
+            ),
+            self::KEY_DISK_USED_PERCENT => (string) $this->configInt(
+                'disk_used_percent',
+                self::DEFAULT_DISK_USED_PERCENT,
+                1,
+                100,
+            ),
         ];
+    }
+
+    /**
+     * Пороги уведомлений наблюдаемости из настроек с фолбэком на config/site.php.
+     *
+     * @return array{backup_max_age_days: int, disk_used_percent: int}
+     */
+    public function observabilityThresholds(): array
+    {
+        $values = $this->all();
+
+        return [
+            'backup_max_age_days' => $this->parseIntOption(
+                $values[self::KEY_BACKUP_MAX_AGE_DAYS] ?? null,
+                $this->configInt(
+                    'backup_max_age_days',
+                    self::DEFAULT_BACKUP_MAX_AGE_DAYS,
+                    1,
+                    self::MAX_BACKUP_MAX_AGE_DAYS,
+                ),
+                1,
+                self::MAX_BACKUP_MAX_AGE_DAYS,
+            ),
+            'disk_used_percent' => $this->parseIntOption(
+                $values[self::KEY_DISK_USED_PERCENT] ?? null,
+                $this->configInt('disk_used_percent', self::DEFAULT_DISK_USED_PERCENT, 1, 100),
+                1,
+                100,
+            ),
+        ];
+    }
+
+    public function backupMaxAgeDays(): int
+    {
+        return $this->observabilityThresholds()['backup_max_age_days'];
+    }
+
+    public function diskUsedPercent(): int
+    {
+        return $this->observabilityThresholds()['disk_used_percent'];
     }
 
     /**
@@ -282,6 +340,30 @@ final class SettingsService
         }
 
         return $result;
+    }
+
+    private function configInt(string $key, int $default, int $min, int $max): int
+    {
+        $observability = $this->siteConfig['observability'] ?? null;
+
+        if (!is_array($observability)) {
+            return $default;
+        }
+
+        return $this->parseIntOption($observability[$key] ?? null, $default, $min, $max);
+    }
+
+    private function parseIntOption(mixed $value, int $default, int $min, int $max): int
+    {
+        if (is_int($value)) {
+            $int = $value;
+        } elseif (is_string($value) && preg_match('/^\d+$/', trim($value)) === 1) {
+            $int = (int) trim($value);
+        } else {
+            return $default;
+        }
+
+        return $int >= $min && $int <= $max ? $int : $default;
     }
 
     private function isAllowedSocialUrl(string $url): bool

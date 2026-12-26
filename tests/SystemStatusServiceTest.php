@@ -143,7 +143,7 @@ final class SystemStatusServiceTest extends TestCase
         self::assertSame('backup-20261219-031500.zip', $overview['backups']['items'][1]['name']);
         self::assertSame(0, $overview['backups']['more']);
 
-        self::assertCount(3, $overview['tasks']);
+        self::assertCount(4, $overview['tasks']);
         self::assertSame('success', $overview['tasks'][0]['status']);
         self::assertSame('Успешно', $overview['tasks'][0]['status_label']);
         self::assertSame('Архив создан: таблиц 12, строк 345, файлов 6.', $overview['tasks'][0]['message']);
@@ -154,6 +154,9 @@ final class SystemStatusServiceTest extends TestCase
         self::assertSame('cleanup-admin-actions', $overview['tasks'][2]['key']);
         self::assertSame('success', $overview['tasks'][2]['status']);
         self::assertSame('Удалено записей журнала действий: 2 (старше 90 дн.).', $overview['tasks'][2]['message']);
+        self::assertSame('system-check', $overview['tasks'][3]['key']);
+        self::assertSame('never', $overview['tasks'][3]['status']);
+        self::assertSame('php bin/system-check.php --quiet', $overview['tasks'][3]['command']);
 
         $permissions = [];
 

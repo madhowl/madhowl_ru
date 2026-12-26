@@ -16,6 +16,12 @@ return [
         ['key' => 'rss', 'label' => 'RSS', 'url' => '/rss'],
     ],
     'socials' => [],
+    'observability' => [
+        'backup_max_age_days' => (int) ($_ENV['OBSERVABILITY_BACKUP_MAX_AGE_DAYS'] ?? 2),
+        'disk_used_percent' => (int) ($_ENV['OBSERVABILITY_DISK_USED_PERCENT'] ?? 90),
+        'history_retention_days' => (int) ($_ENV['OBSERVABILITY_HISTORY_RETENTION_DAYS'] ?? 90),
+        'history_max_records' => (int) ($_ENV['OBSERVABILITY_HISTORY_MAX_RECORDS'] ?? 500),
+    ],
     'footer_links' => [
         ['label' => 'Главная', 'url' => '/'],
         ['label' => 'Блог', 'url' => '/blog'],

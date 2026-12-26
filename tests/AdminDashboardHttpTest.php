@@ -29,7 +29,9 @@ use App\Repositories\ArticleRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\NotFoundLogRepository;
+use App\Repositories\PageRepository;
 use App\Repositories\RedirectRepository;
+use App\Repositories\SettingsRepository;
 use App\Repositories\SystemStatusRepository;
 use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
@@ -47,6 +49,9 @@ use App\Services\MediaThumbnailService;
 use App\Services\MediaTrashService;
 use App\Services\NotFoundLogService;
 use App\Services\RedirectService;
+use App\Services\SettingsService;
+use App\Services\SystemCheckHistoryService;
+use App\Services\SystemHealthService;
 use App\Services\SystemStatusService;
 use App\Services\TaskStatusService;
 use App\Services\ViewService;
@@ -827,6 +832,13 @@ final class AdminDashboardHttpTest extends TestCase
             ->index(new ServerRequest(method: 'GET', uri: '/admin'))
             ->getBody();
 
+        self::assertStringContainsString('id="media-library"', $body);
+        self::assertStringContainsString('id="system-dynamics"', $body);
+        self::assertStringContainsString('История системных проверок пока пуста', $body);
+        self::assertStringContainsString('php bin/system-check.php', $body);
+        self::assertStringContainsString('id="system-health"', $body);
+        self::assertStringContainsString('id="systemHealthIndicator"', $body);
+        self::assertStringContainsString('href="/admin#system-health"', $body);
         self::assertStringContainsString('href="/admin/media#upload"', $body);
         self::assertStringContainsString('href="/admin/tags/create"', $body);
         self::assertStringContainsString('href="/admin/categories/create"', $body);
@@ -918,10 +930,102 @@ final class AdminDashboardHttpTest extends TestCase
             ->getBody();
 
         self::assertStringNotContainsString('id="system-summary"', $editorBody);
+        self::assertStringNotContainsString('id="system-dynamics"', $editorBody);
+        self::assertStringNotContainsString('id="system-health"', $editorBody);
+        self::assertStringNotContainsString('id="systemHealthIndicator"', $editorBody);
         self::assertStringNotContainsString('/admin/system/clear-cache', $editorBody);
         self::assertStringNotContainsString('backup-20261220-120000.zip', $editorBody);
         self::assertStringNotContainsString('Сбой архивации', $editorBody);
         self::assertStringNotContainsString('Проблемы прав на запись', $editorBody);
+        self::assertStringNotContainsString('Динамика системных проверок', $editorBody);
+        self::assertStringNotContainsString('Уведомления наблюдаемости', $editorBody);
+    }
+
+    public function testAdminDashboardShowsSystemDynamicsAndHealthNotificationsOnlyForAdmin(): void
+    {
+        $backupPath = $this->projectDir . '/storage/backups/backup-20261223-120000.zip';
+        file_put_contents($backupPath, str_repeat('z', 1024));
+        touch($backupPath, Carbon::now()->subDays(4)->getTimestamp());
+
+        $failedAt = Carbon::now()->subHour();
+        (new TaskStatusService($this->projectDir))->failure(
+            TaskStatusService::TASK_BACKUP,
+            'Сбой архивации',
+            $failedAt,
+            $failedAt,
+        );
+
+        $history = new SystemCheckHistoryService($this->projectDir);
+        $firstAt = Carbon::now()->subDay();
+        $secondAt = Carbon::now();
+        self::assertTrue($history->append([
+            'recorded_at' => $firstAt->toIso8601String(),
+            'database_size_bytes' => 1024,
+            'disk_free_bytes' => 5 * 1024 * 1024,
+            'disk_used_percent' => 40,
+            'backup_age_days' => 5,
+            'cron_errors' => 1,
+            'cron_error_tasks' => ['backup'],
+            'permission_problems' => 1,
+            'missing_required_extensions' => 0,
+        ]));
+        self::assertTrue($history->append([
+            'recorded_at' => $secondAt->toIso8601String(),
+            'database_size_bytes' => 2048,
+            'disk_free_bytes' => 4 * 1024 * 1024,
+            'disk_used_percent' => 45,
+            'backup_age_days' => 4,
+            'cron_errors' => 0,
+            'cron_error_tasks' => [],
+            'permission_problems' => 0,
+            'missing_required_extensions' => 0,
+        ]));
+
+        $body = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin'))
+            ->getBody();
+
+        self::assertStringContainsString('id="system-dynamics"', $body);
+        self::assertStringContainsString('Динамика системных проверок', $body);
+        self::assertStringContainsString('Снимков: 2', $body);
+        self::assertStringContainsString('data-dynamics-metric="database_size"', $body);
+        self::assertStringContainsString('data-dynamics-metric="disk_free"', $body);
+        self::assertStringContainsString('data-dynamics-metric="backup_age"', $body);
+        self::assertStringContainsString('data-dynamics-metric="cron_errors"', $body);
+        self::assertStringContainsString('2 КБ', $body);
+        self::assertStringContainsString('+1 КБ', $body);
+        self::assertStringContainsString('4 МБ', $body);
+        self::assertStringContainsString('-1 МБ', $body);
+        self::assertStringContainsString('4 дн.', $body);
+        self::assertStringContainsString('-1 дн.', $body);
+        self::assertStringContainsString('system-dynamics-bar', $body);
+        self::assertStringContainsString('php bin/system-check.php', $body);
+
+        self::assertStringContainsString('id="system-health"', $body);
+        self::assertStringContainsString('Уведомления наблюдаемости', $body);
+        self::assertStringContainsString('Пороги: бэкап 2 дн., диск 90%', $body);
+        self::assertStringContainsString('data-health-key="cron-error-backup"', $body);
+        self::assertStringContainsString('data-health-key="backup-stale"', $body);
+        self::assertStringContainsString('Резервная копия устарела', $body);
+        self::assertStringContainsString('Сбой архивации', $body);
+        self::assertStringContainsString('id="systemHealthIndicator"', $body);
+        self::assertStringContainsString('href="/admin#system-health"', $body);
+        self::assertStringContainsString('data-health-level="critical"', $body);
+        self::assertSame(1, preg_match('/id="systemHealthIndicator" data-health-count="(\d+)"/', $body, $matches));
+        self::assertGreaterThan(0, (int) $matches[1]);
+
+        $editorId = $this->createUser('Редактор', 'editor@example.com', UserRole::Editor);
+        $_SESSION['auth_user_id'] = $editorId;
+        $editorBody = (string) $this->controller()
+            ->index(new ServerRequest(method: 'GET', uri: '/admin'))
+            ->getBody();
+
+        self::assertStringNotContainsString('id="system-dynamics"', $editorBody);
+        self::assertStringNotContainsString('id="system-health"', $editorBody);
+        self::assertStringNotContainsString('id="systemHealthIndicator"', $editorBody);
+        self::assertStringNotContainsString('Динамика системных проверок', $editorBody);
+        self::assertStringNotContainsString('Уведомления наблюдаемости', $editorBody);
+        self::assertStringNotContainsString('php bin/system-check.php', $editorBody);
     }
 
     public function testEditorDashboardHidesSystemMediaAdminPanelsAndActions(): void
@@ -1036,6 +1140,22 @@ final class AdminDashboardHttpTest extends TestCase
                 new CategoryRepository(),
                 new TagRepository(),
             ),
+            new SystemCheckHistoryService($this->projectDir),
+            new SystemHealthService($this->settingsService()),
+        );
+    }
+
+    private function settingsService(): SettingsService
+    {
+        return new SettingsService(
+            new SettingsRepository(),
+            new PageRepository(),
+            [
+                'observability' => [
+                    'backup_max_age_days' => SettingsService::DEFAULT_BACKUP_MAX_AGE_DAYS,
+                    'disk_used_percent' => SettingsService::DEFAULT_DISK_USED_PERCENT,
+                ],
+            ],
         );
     }
 

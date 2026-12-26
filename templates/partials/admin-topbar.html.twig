@@ -13,6 +13,13 @@
                 <i class="bi bi-arrow-right" aria-hidden="true"></i>
             </button>
         </form>
+        {% if system_health is not null and system_health.count > 0 %}
+            <a href="/admin#system-health" class="admin-attention-indicator admin-health-indicator{% if system_health.level == 'critical' %} is-critical{% endif %}" id="systemHealthIndicator" data-health-count="{{ system_health.count }}" data-health-level="{{ system_health.level }}" title="Уведомления наблюдаемости: {{ system_health.count }}. Перейти к системной сводке" aria-label="Уведомления наблюдаемости: {{ system_health.count }}. Перейти к системной сводке">
+                <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                <span class="admin-attention-indicator-label">Наблюдаемость</span>
+                <span class="badge-custom {{ system_health.level == 'critical' ? 'danger' : 'warning' }}">{{ system_health.count }}</span>
+            </a>
+        {% endif %}
         {% if attention_count|default(0) > 0 %}
             <a href="/admin#attention" class="admin-attention-indicator" id="attentionIndicator" data-attention-count="{{ attention_count }}" title="Требует внимания: {{ attention_count }}. Перейти к блоку" aria-label="Требует внимания: {{ attention_count }}. Перейти к блоку">
                 <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>

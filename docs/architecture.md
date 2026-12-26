@@ -247,7 +247,7 @@ graph TD
 | `POST`| `/admin/pages/{id}/delete`        | `Admin\PageController::destroy`       | Мягкое удаление страницы в корзину                             |
 | `POST`| `/admin/pages/{id}/restore`       | `Admin\PageController::restore`       | Восстановление страницы из корзины                             |
 | `POST`| `/admin/pages/{id}/force-delete`  | `Admin\PageController::forceDelete`   | Окончательное удаление страницы                                |
-| `GET` | `/admin/settings`                 | `Admin\SettingsController::edit`      | Форма настроек сайта (контакты, соцсети, название)             |
+| `GET` | `/admin/settings`                 | `Admin\SettingsController::edit`      | Форма настроек сайта (контакты, соцсети, пороги наблюдаемости) |
 | `POST`| `/admin/settings`                 | `Admin\SettingsController::update`    | Сохранение настроек сайта                                      |
 
 > Статичные маршруты (`/`, `/coming-soon`, `/blog`, `/books`, `/sitemap.xml`, `/robots.txt`, `/rss`,
@@ -360,8 +360,21 @@ $container->add(MediaLibrarySummaryService::class)
   старта/финиша, краткое сообщение). Каталог можно переопределить через `TASK_STATUS_DIR`.
 - `MediaTrashCleanupTask` инкапсулирует очистку корзины медиатеки и запись маркера для
   `bin/cleanup-media-trash.php`; `AdminActionCleanupTask` удаляет старые записи `admin_actions` по сроку хранения
-  (по умолчанию 90 дней) для `bin/cleanup-admin-actions.php`; `bin/backup.php` пишет маркер после успешного
-  создания архива или ошибки.
+  (по умолчанию 90 дней) для `bin/cleanup-admin-actions.php`; `bin/backup.php` и `bin/system-check.php` пишут
+  маркеры `backup.json` и `system-check.json` после успешного запуска или ошибки (ошибки также попадают в `Logger`).
+- `SystemCheckHistoryService` хранит историю системных проверок в `storage/cache/system-checks/history.jsonl`
+  (каталог переопределяется `SYSTEM_CHECK_HISTORY_DIR`): снимок из `SystemStatusService::overview()` содержит
+  размер БД, свободное место и процент диска, возраст последнего бэкапа, число ошибок cron и проблемные задачи,
+  проблемы прав и число отсутствующих обязательных расширений. Запись дозаписывает JSON-строку атомарно
+  (`FILE_APPEND | LOCK_EX`), чтение пропускает повреждённые строки, `prune()` удаляет снимки старше
+  `observability.history_retention_days` (90 дней) и сверх `history_max_records` (500); `history()` и `dynamics()`
+  отдают последние снимки, текущий и предыдущий. `bin/system-check.php` поддерживает `--dry-run`, `--quiet`,
+  `--help`; при ошибке пишет маркер `TaskStatusService::TASK_SYSTEM_CHECK` и запись в лог.
+- `SystemHealthService` оценивает `overview()` по порогам из `SettingsService::observabilityThresholds()`:
+  critical — ошибка cron (`error`), проблемы прав, нет обязательных расширений PHP, заполнение диска не ниже
+  порога (по умолчанию 90%); warning — отсутствие или устаревание последнего бэкапа (по умолчанию старше 2 дней)
+  и cron-задача со статусом `never`. Возвращает уровень, счётчики и список уведомлений с ключами, заголовком,
+  сообщением и ссылкой на `/admin/system`; бэкап из веба не запускается.
 - `AuditLogFilter` (`src/Filters`) разбирает `action`, `user`, `entity_type`, `date_from`, `date_to`, проверяет
   даты (`Y-m-d`) и переставляет перевёрнутый диапазон; `AdminActionRepository` применяет фильтры к ленте и экспорту
   и удаляет записи старше cutoff через Eloquent.
@@ -378,11 +391,11 @@ $container->add(MediaLibrarySummaryService::class)
   `*_PASSWORD`, `*_SECRET`, `*_TOKEN`, `*_API_KEY`, `*_APP_KEY` и т. п., паролей/токенов в тексте, `Bearer`/`Basic`,
   userinfo в URL и JWT. Стек вызовов хранится без аргументов, размеры строк и глубина контекста ограничены.
 - `LOG_DIR` и `LOG_RETENTION_DAYS` читаются из `.env` и в веб-запросах, и в CLI-скриптах (`bin/backup.php`,
-  `bin/cleanup-media-trash.php`, `bin/cleanup-admin-actions.php`).
+  `bin/cleanup-media-trash.php`, `bin/cleanup-admin-actions.php`, `bin/system-check.php`).
 - `public/index.php` логирует исключения со статусом 500+ и необработанные `Throwable`, а также ошибки обработки
   редиректа и записи в журнал 404 (при этом 404 продолжает отдаваться); `ViewService` — ошибки учёта просмотров;
-  `bin/backup.php`, `MediaTrashCleanupTask` и `AdminActionCleanupTask` — сбои CLI-задач. В `APP_DEBUG=true`
-  Whoops получает исключение без записи в файл.
+  `bin/backup.php`, `MediaTrashCleanupTask`, `AdminActionCleanupTask` и `bin/system-check.php` — сбои CLI-задач.
+  В `APP_DEBUG=true` Whoops получает исключение без записи в файл.
 - `SystemStatusService::logs()` отдаёт каталог, срок хранения, число файлов, объём и последние 20 ошибок для
   блока «Журнал ошибок» на `/admin/system`.
 
@@ -424,9 +437,11 @@ $container->add(MediaLibrarySummaryService::class)
   название/описание/автора из `SettingsService` (или массива конфигурации в тестах). Для книг и глав есть
   `forBook()` и `forBookChapter()`.
 - `SettingsService` — настройки сайта (`site_name`, `site_author`, `site_description`, `contact_email`,
-  `contact_text`, `socials` JSON): чтение из БД с фолбэком на `config/site.php` при пустых значениях или
-  отсутствующей таблице, кэш на время запроса, валидация JSON-списка соцсетей (`label`, `url`, `icon`),
-  список страниц для футера из `PageRepository`.
+  `contact_text`, `socials` JSON, пороги наблюдаемости `observability_backup_max_age_days` и
+  `observability_disk_used_percent`): чтение из БД с фолбэком на `config/site.php` (секция `observability`) при
+  пустых значениях, некорректных числах или отсутствующей таблице, кэш на время запроса, валидация JSON-списка
+  соцсетей (`label`, `url`, `icon`), `observabilityThresholds()`/`backupMaxAgeDays()`/`diskUsedPercent()`, список
+  страниц для футера из `PageRepository`.
 - `AuthService` — `attempt()`, `login()`, `logout()`, `user()`, `check()`, `isLocked()`, `retryAfter()`;
   `password_verify()`, `password_needs_rehash()` и интеграция с `LoginThrottle`.
 - `ContentSanitizer` — allowlist-очистка HTML статей, статических страниц и глав книг перед сохранением
@@ -533,13 +548,17 @@ $container->add(MediaLibrarySummaryService::class)
   учётом скоупа роли/владельца, сгруппированные карточки «Контент / Аудитория / Структура», блоки «Требует
   внимания» и «Последние действия», последние статьи, черновики, блок «Запланировано», графики публикаций и
   просмотров с дельтами за выбранный период (`DashboardFilter`), топ материалов с фильтром `type`, виджет
-  медиатеки (`MediaLibrarySummaryService`), а для администратора — системная сводка, топ 404 и сводка редиректов
-  (`SystemStatusService`, `NotFoundLogService`, `RedirectService`). Системная сводка администратора включает БД,
-  последний бэкап с возрастом, cron-статусы, проблемы прав и форму очистки кэша Twig; у пунктов «Требует
-  внимания» формируются быстрые действия на основе методов репозиториев (`findStaleDraft()`,
-  `findOverdueScheduled()`, `findPublishedWithoutCover()` и др.), а для редактора системные данные и форма очистки
-  кэша не передаются. Блоки «Требует внимания» считает `AdminAttentionService`, его же счётчик выводится в
-  сайдбаре и шапке (только при `attention_count > 0`).
+  медиатеки (`MediaLibrarySummaryService`), а для администратора — системная сводка, уведомления наблюдаемости
+  (`SystemHealthService`), динамика системных проверок (`SystemCheckHistoryService`: размер БД, свободное место,
+  возраст бэкапа, ошибки cron — текущее/предыдущее значение, дельта и inline-столбики), топ 404 и сводка
+  редиректов (`SystemStatusService`, `NotFoundLogService`, `RedirectService`). Системная сводка администратора
+  включает БД, последний бэкап с возрастом, cron-статусы, проблемы прав и форму очистки кэша Twig; у пунктов
+  «Требует внимания» формируются быстрые действия на основе методов репозиториев (`findStaleDraft()`,
+  `findOverdueScheduled()`, `findPublishedWithoutCover()` и др.), а для редактора системные данные, уведомления,
+  динамика и форма очистки кэша не передаются и не рендерятся. Блоки «Требует внимания» считает
+  `AdminAttentionService`, его счётчик выводится в сайдбаре и шапке (только при `attention_count > 0`); для
+  администратора в шапке также выводится индикатор наблюдаемости на `/admin#system-health` при наличии
+  уведомлений.
 - `Admin\GlobalSearchController` — страница `/admin/search`: нормализует запрос, получает сгруппированную
   выдачу из `AdminSearchService` и показывает статусы, ссылки редактирования и открытия/предпросмотра.
 - `Admin\ArticleController` — CRUD статей, поиск/фильтры (включая запланированные и корзину), предпросмотр любого
@@ -581,7 +600,8 @@ $container->add(MediaLibrarySummaryService::class)
   сбрасывает кэш сводки медиатеки.
 - `Admin\RedirectController` — вкладки «Правила» и «Журнал 404» (`?tab=404`), CRUD редиректов с валидацией и
   flash-сообщениями, создание правила из 404-записи с предзаполненным путём, удаление записи журнала и его очистка.
-- `Admin\SettingsController` — редактирование настроек сайта: основные данные, контакты и JSON-список соцсетей.
+- `Admin\SettingsController` — редактирование настроек сайта: основные данные, контакты, JSON-список соцсетей и
+  пороги наблюдаемости (`observability_backup_max_age_days` 1–365 дней, `observability_disk_used_percent` 1–100%).
 
 ## Каталог `src/Security`
 
