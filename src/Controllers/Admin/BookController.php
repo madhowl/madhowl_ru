@@ -17,6 +17,7 @@ use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Security\RedirectValidator;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\BookCoverService;
 use App\Services\BookService;
@@ -55,8 +56,9 @@ final class BookController extends AbstractAdminController
         private readonly RedirectValidator $redirectValidator,
         private readonly ContentRevisionService $revisions,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface
@@ -457,7 +459,7 @@ final class BookController extends AbstractAdminController
                 null,
                 sprintf('%s: %d', $action, $done),
             );
-        }
+            }
 
         return $this->redirect($redirect);
     }

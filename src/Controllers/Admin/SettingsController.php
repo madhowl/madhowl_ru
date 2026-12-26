@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\SettingsService;
 use App\Views\FrontView;
@@ -22,8 +23,9 @@ final class SettingsController extends AbstractAdminController
         FrontView $frontView,
         private readonly SettingsService $settingsService,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function edit(): ResponseInterface

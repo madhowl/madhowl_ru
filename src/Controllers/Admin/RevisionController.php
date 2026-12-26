@@ -12,6 +12,7 @@ use App\Models\BookChapter;
 use App\Models\ContentRevision;
 use App\Models\Page;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\ContentRevisionService;
 use App\Views\FrontView;
@@ -27,8 +28,9 @@ final class RevisionController extends AbstractAdminController
         FrontView $frontView,
         private readonly ContentRevisionService $revisionService,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function index(ServerRequestInterface $request, array $args): ResponseInterface
@@ -157,6 +159,7 @@ final class RevisionController extends AbstractAdminController
                 'Файл обложки из версии не найден — поле обложки оставлено без изменений.'
             );
         }
+
 
         return $this->redirect('/admin/revisions/' . $type . '/' . $id);
     }

@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\SystemStatusService;
 use App\Views\FrontView;
@@ -20,8 +21,9 @@ final class SystemController extends AbstractAdminController
         FrontView $frontView,
         private readonly SystemStatusService $systemStatusService,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function index(): ResponseInterface

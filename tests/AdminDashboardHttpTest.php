@@ -35,6 +35,7 @@ use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Repositories\ViewRepository;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\CoverImageService;
 use App\Services\ImageOptimizationService;
@@ -614,6 +615,10 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertStringContainsString('href="/admin/tags"', $attention);
         self::assertStringContainsString('Открыть категории', $attention);
         self::assertStringNotContainsString('Всё в порядке: срочных задач нет.', $body);
+        self::assertStringContainsString('id="attentionIndicator"', $body);
+        self::assertStringContainsString('href="/admin#attention"', $body);
+        self::assertSame(1, preg_match('/id="attentionIndicator" data-attention-count="(\d+)"/', $body, $matches));
+        self::assertSame(substr_count($body, 'data-attention="'), (int) ($matches[1] ?? 0));
 
         $editorId = $this->createUser('Редактор', 'editor@example.com', UserRole::Editor);
         $_SESSION['auth_user_id'] = $editorId;
@@ -626,6 +631,7 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertStringNotContainsString('Пустые категории', $editorBody);
         self::assertStringNotContainsString('Пустые теги', $editorBody);
         self::assertStringNotContainsString('Залежавшийся черновик', $editorBody);
+        self::assertStringNotContainsString('id="attentionIndicator"', $editorBody);
         self::assertNotNull($category->id);
     }
 
@@ -1019,6 +1025,12 @@ final class AdminDashboardHttpTest extends TestCase
             ),
             new NotFoundLogService(new NotFoundLogRepository()),
             new RedirectService(new RedirectRepository()),
+            new AdminAttentionService(
+                new ArticleRepository(),
+                new BookRepository(),
+                new CategoryRepository(),
+                new TagRepository(),
+            ),
         );
     }
 

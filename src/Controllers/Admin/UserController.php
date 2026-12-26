@@ -9,6 +9,7 @@ use App\Core\Flash;
 use App\Models\User;
 use App\Models\UserRole;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\UserService;
 use App\Views\FrontView;
@@ -25,8 +26,9 @@ final class UserController extends AbstractAdminController
         FrontView $frontView,
         private readonly UserService $userService,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function index(): ResponseInterface

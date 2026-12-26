@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\MediaManagerService;
 use App\Services\MediaReferenceService;
@@ -31,8 +32,9 @@ final class MediaController extends AbstractAdminController
         private readonly MediaReferenceService $mediaReferenceService,
         private readonly array $siteConfig,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function index(): ResponseInterface
@@ -309,7 +311,7 @@ final class MediaController extends AbstractAdminController
                 null,
                 sprintf('Перемещено в корзину: %d, пропущено: %d, ошибок: %d', $deleted, $skipped, $failed),
             );
-        }
+            }
 
         return $this->json([
             'deleted' => $deleted,
@@ -359,7 +361,7 @@ final class MediaController extends AbstractAdminController
                 null,
                 sprintf('Перемещено: %d, пропущено: %d, ошибок: %d', $moved, $skipped, $failed),
             );
-        }
+            }
 
         return $this->json([
             'moved' => $moved,

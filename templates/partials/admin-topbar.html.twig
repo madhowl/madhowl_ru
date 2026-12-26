@@ -13,6 +13,13 @@
                 <i class="bi bi-arrow-right" aria-hidden="true"></i>
             </button>
         </form>
+        {% if attention_count|default(0) > 0 %}
+            <a href="/admin#attention" class="admin-attention-indicator" id="attentionIndicator" data-attention-count="{{ attention_count }}" title="Требует внимания: {{ attention_count }}. Перейти к блоку" aria-label="Требует внимания: {{ attention_count }}. Перейти к блоку">
+                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                <span class="admin-attention-indicator-label">Требует внимания</span>
+                <span class="badge-custom danger">{{ attention_count }}</span>
+            </a>
+        {% endif %}
         <button type="button" class="icon-btn admin-sidebar-toggle d-none d-lg-inline-flex" id="sidebarToggle"
                 aria-controls="adminSidebar" aria-expanded="true" aria-label="Свернуть меню" title="Свернуть меню">
             <i class="bi bi-layout-sidebar-inset" id="sidebarToggleIcon" aria-hidden="true"></i>

@@ -16,6 +16,7 @@ use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Security\RedirectValidator;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\CategoryService;
 use App\Services\ContentRevisionService;
@@ -52,8 +53,9 @@ final class ArticleController extends AbstractAdminController
         private readonly ViewService $viewService,
         private readonly ContentRevisionService $revisions,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface
@@ -444,7 +446,7 @@ final class ArticleController extends AbstractAdminController
                     null,
                     sprintf('Изменено статей: %d', $done),
                 );
-            }
+                    }
 
             return $this->redirect($redirect);
         }
@@ -564,7 +566,7 @@ final class ArticleController extends AbstractAdminController
                 null,
                 sprintf('%s: %d', $action, $done),
             );
-        }
+            }
 
         return $this->redirect($redirect);
     }

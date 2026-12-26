@@ -14,6 +14,7 @@ use App\Repositories\BookChapterRepository;
 use App\Repositories\BookRepository;
 use App\Repositories\TagRepository;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\BookService;
 use App\Services\CategoryService;
@@ -43,8 +44,9 @@ final class BookChapterController extends AbstractAdminController
         private readonly SeoService $seoService,
         private readonly ContentRevisionService $revisions,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function index(ServerRequestInterface $request, array $args): ResponseInterface
