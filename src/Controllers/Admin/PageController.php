@@ -9,6 +9,7 @@ use App\Core\Flash;
 use App\Models\Page;
 use App\Repositories\PageRepository;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\ContentRevisionService;
 use App\Services\ContentSanitizer;
@@ -28,8 +29,9 @@ final class PageController extends AbstractAdminController
         private readonly ContentSanitizer $contentSanitizer,
         private readonly ContentRevisionService $revisions,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface

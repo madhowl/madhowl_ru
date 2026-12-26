@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
+use App\Services\AdminAttentionService;
 use App\Services\AdminSearchService;
 use App\Services\AuthService;
 use App\Views\FrontView;
@@ -19,8 +20,9 @@ final class GlobalSearchController extends AbstractAdminController
         Flash $flash,
         FrontView $frontView,
         private readonly AdminSearchService $searchService,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView);
+        parent::__construct($authService, $flash, $frontView, null, $attentionService);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface

@@ -7,7 +7,9 @@ namespace App\Controllers\Admin;
 use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
+use App\Services\MediaLibrarySummaryService;
 use App\Services\MediaManagerService;
 use App\Services\MediaReferenceService;
 use App\Services\MediaTrashService;
@@ -31,8 +33,10 @@ final class MediaController extends AbstractAdminController
         private readonly MediaReferenceService $mediaReferenceService,
         private readonly array $siteConfig,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
+        private readonly ?MediaLibrarySummaryService $mediaLibrarySummaryService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function index(): ResponseInterface
@@ -42,6 +46,20 @@ final class MediaController extends AbstractAdminController
             'page_title' => 'Медиатека',
             'page_subtitle' => 'Обложки статей и книг, изображения из контента',
         ]);
+    }
+
+    public function refreshSummary(): ResponseInterface
+    {
+        $this->invalidateSummary();
+        $this->logAction(
+            AdminActionService::ACTION_MEDIA_SUMMARY_REFRESH,
+            'media',
+            null,
+            'Принудительное обновление сводки медиатеки',
+        );
+        $this->flash->add('success', 'Сводка медиатеки обновлена.');
+
+        return $this->redirect('/admin#media-library');
     }
 
     public function items(ServerRequestInterface $request): ResponseInterface
@@ -137,6 +155,8 @@ final class MediaController extends AbstractAdminController
 
         $this->logAction(AdminActionService::ACTION_MEDIA_UPLOAD, 'media', null, (string) ($item['path'] ?? ''));
 
+        $this->invalidateSummary();
+
         return $this->json(['item' => $this->present($item, $scope)], 201);
     }
 
@@ -155,6 +175,8 @@ final class MediaController extends AbstractAdminController
         }
 
         $this->logAction(AdminActionService::ACTION_MEDIA_METADATA, 'media', null, (string) ($item['path'] ?? ''));
+
+        $this->invalidateSummary();
 
         $usage = $this->mediaReferenceService->usageMap($scope, [$item['path']]);
 
@@ -182,6 +204,8 @@ final class MediaController extends AbstractAdminController
         }
 
         $this->logAction(AdminActionService::ACTION_MEDIA_TRASH, 'media', null, $path);
+
+        $this->invalidateSummary();
 
         return $this->json(['deleted' => true, 'trashed' => true]);
     }
@@ -234,6 +258,8 @@ final class MediaController extends AbstractAdminController
 
         $this->logAction(AdminActionService::ACTION_MEDIA_RESTORE, 'media', null, (string) ($result['new_path'] ?? $id));
 
+        $this->invalidateSummary();
+
         $usage = $this->mediaReferenceService->usageMap($result['scope'], [$result['new_path']]);
 
         return $this->json([
@@ -255,6 +281,8 @@ final class MediaController extends AbstractAdminController
 
         $this->logAction(AdminActionService::ACTION_MEDIA_TRASH_DELETE, 'media', null, $id);
 
+        $this->invalidateSummary();
+
         return $this->json(['deleted' => true]);
     }
 
@@ -267,6 +295,8 @@ final class MediaController extends AbstractAdminController
             null,
             sprintf('Удалено файлов: %d', $deleted),
         );
+
+        $this->invalidateSummary();
 
         return $this->json(['deleted' => $deleted]);
     }
@@ -309,6 +339,7 @@ final class MediaController extends AbstractAdminController
                 null,
                 sprintf('Перемещено в корзину: %d, пропущено: %d, ошибок: %d', $deleted, $skipped, $failed),
             );
+            $this->invalidateSummary();
         }
 
         return $this->json([
@@ -359,6 +390,7 @@ final class MediaController extends AbstractAdminController
                 null,
                 sprintf('Перемещено: %d, пропущено: %d, ошибок: %d', $moved, $skipped, $failed),
             );
+            $this->invalidateSummary();
         }
 
         return $this->json([
@@ -424,6 +456,8 @@ final class MediaController extends AbstractAdminController
 
         $this->logAction(AdminActionService::ACTION_FOLDER_CREATE, 'folder', null, (string) ($folder['path'] ?? $name));
 
+        $this->invalidateSummary();
+
         return $this->json(['folder' => $folder], 201);
     }
 
@@ -440,6 +474,8 @@ final class MediaController extends AbstractAdminController
         }
 
         $this->logAction(AdminActionService::ACTION_FOLDER_DELETE, 'folder', null, $path);
+
+        $this->invalidateSummary();
 
         return $this->json(['deleted' => true]);
     }
@@ -464,6 +500,8 @@ final class MediaController extends AbstractAdminController
             null,
             sprintf('%s → %s', $path, (string) ($result['folder']['path'] ?? '')),
         );
+
+        $this->invalidateSummary();
 
         return $this->json([
             'folder' => $result['folder'],
@@ -491,6 +529,8 @@ final class MediaController extends AbstractAdminController
             null,
             sprintf('%s → %s', $path, (string) ($result['folder']['path'] ?? '')),
         );
+
+        $this->invalidateSummary();
 
         return $this->json([
             'folder' => $result['folder'],
@@ -526,6 +566,8 @@ final class MediaController extends AbstractAdminController
             sprintf('%s → %s', $path, (string) ($result['new_path'] ?? '')),
         );
 
+        $this->invalidateSummary();
+
         $usage = $this->mediaReferenceService->usageMap($scope, [$result['new_path']]);
 
         return $this->json([
@@ -547,6 +589,8 @@ final class MediaController extends AbstractAdminController
         } catch (DomainException $exception) {
             return $this->json(['error' => $exception->getMessage()], 422);
         }
+
+        $this->invalidateSummary();
 
         $usage = $this->mediaReferenceService->usageMap($scope, [$result['new_path']]);
 
@@ -616,6 +660,11 @@ final class MediaController extends AbstractAdminController
 
             throw $exception;
         }
+    }
+
+    private function invalidateSummary(): void
+    {
+        $this->mediaLibrarySummaryService?->clearCache();
     }
 
     /**

@@ -41,7 +41,8 @@ use DomainException;
  *         url: string
  *     },
  *     url: string,
- *     upload_url: string
+ *     upload_url: string,
+ *     refresh_url: string
  * }
  */
 final class MediaLibrarySummaryService
@@ -148,6 +149,7 @@ final class MediaLibrarySummaryService
             ],
             'url' => '/admin/media',
             'upload_url' => '/admin/media#upload',
+            'refresh_url' => '/admin/media/summary/refresh',
         ];
 
         $this->writeCache($summary);

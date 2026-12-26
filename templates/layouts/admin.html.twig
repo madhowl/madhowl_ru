@@ -19,11 +19,11 @@
 <a class="skip-link" href="#adminMain">Перейти к содержимому</a>
 
 <div class="admin-layout">
-    {% include 'partials/admin-sidebar.html.twig' with {active_nav: active_nav|default('dashboard'), admin_user: admin_user} only %}
+    {% include 'partials/admin-sidebar.html.twig' with {active_nav: active_nav|default('dashboard'), admin_user: admin_user, attention_count: attention_count|default(0)} only %}
     <div class="admin-sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
 
     <main class="admin-main" id="adminMain" tabindex="-1">
-        {% include 'partials/admin-topbar.html.twig' with {page_title: page_title, page_subtitle: page_subtitle, search_query: search_query|default('')} only %}
+        {% include 'partials/admin-topbar.html.twig' with {page_title: page_title, page_subtitle: page_subtitle, search_query: search_query|default(''), attention_count: attention_count|default(0)} only %}
         {% include 'partials/flash.html.twig' %}
         {% block content %}{% endblock %}
     </main>

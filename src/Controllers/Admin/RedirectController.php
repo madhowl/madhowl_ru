@@ -8,6 +8,7 @@ use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Models\RedirectRule;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\NotFoundLogService;
 use App\Services\RedirectService;
@@ -25,8 +26,9 @@ final class RedirectController extends AbstractAdminController
         private readonly RedirectService $redirectService,
         private readonly NotFoundLogService $notFoundLogService,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface

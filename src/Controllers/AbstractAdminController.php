@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Flash;
+use App\Filters\DashboardFilter;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Views\FrontView;
 use League\Route\Http\Exception\ForbiddenException;
@@ -18,6 +20,7 @@ abstract class AbstractAdminController extends AbstractController
         protected readonly Flash $flash,
         protected readonly FrontView $frontView,
         protected readonly ?AdminActionService $adminActions = null,
+        protected readonly ?AdminAttentionService $attentionService = null,
     ) {}
 
     /**
@@ -34,7 +37,28 @@ abstract class AbstractAdminController extends AbstractController
                 'role' => $user?->roleLabel() ?? 'Администратор',
                 'avatar' => 'assets/images/avatar-admin.png',
             ],
+            'attention_count' => $this->attentionCount(),
         ];
+    }
+
+    protected function attentionCount(): int
+    {
+        if ($this->attentionService === null) {
+            return 0;
+        }
+
+        $user = $this->authService->user();
+
+        if ($user === null) {
+            return 0;
+        }
+
+        $filter = DashboardFilter::fromQuery([], $user->isAdmin());
+
+        return $this->attentionService->totalCount(
+            $filter->authorId((int) $user->id),
+            $filter->scope,
+        );
     }
 
     protected function logAction(

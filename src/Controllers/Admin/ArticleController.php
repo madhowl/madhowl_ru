@@ -16,11 +16,13 @@ use App\Repositories\TagRepository;
 use App\Repositories\UserRepository;
 use App\Security\RedirectValidator;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\CategoryService;
 use App\Services\ContentRevisionService;
 use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
+use App\Services\MediaLibrarySummaryService;
 use App\Services\MediaManagerService;
 use App\Services\SeoService;
 use App\Services\ViewService;
@@ -52,8 +54,10 @@ final class ArticleController extends AbstractAdminController
         private readonly ViewService $viewService,
         private readonly ContentRevisionService $revisions,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
+        private readonly ?MediaLibrarySummaryService $mediaLibrarySummaryService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface
@@ -167,6 +171,7 @@ final class ArticleController extends AbstractAdminController
             (string) $article->title,
         );
         $this->flash->add('success', 'Статья создана.');
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/articles/' . $article->id . '/edit');
     }
@@ -305,6 +310,7 @@ final class ArticleController extends AbstractAdminController
         );
 
         $this->flash->add('success', 'Статья обновлена.');
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/articles/' . $article->id . '/edit');
     }
@@ -318,6 +324,7 @@ final class ArticleController extends AbstractAdminController
         $this->logAction(AdminActionService::ACTION_ARTICLE_TRASH, 'article', $articleId, $articleTitle);
 
         $this->flash->add('success', 'Статья перемещена в корзину.');
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/articles');
     }
@@ -338,6 +345,7 @@ final class ArticleController extends AbstractAdminController
             (string) $article->title,
         );
         $this->flash->add('success', 'Статья восстановлена.');
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/articles');
     }
@@ -360,6 +368,7 @@ final class ArticleController extends AbstractAdminController
         $this->logAction(AdminActionService::ACTION_ARTICLE_FORCE_DELETE, 'article', $articleId, $articleTitle);
 
         $this->flash->add('success', 'Статья удалена окончательно.');
+        $this->invalidateMediaSummary();
 
         return $this->redirect('/admin/articles?trashed=1');
     }
@@ -444,6 +453,7 @@ final class ArticleController extends AbstractAdminController
                     null,
                     sprintf('Изменено статей: %d', $done),
                 );
+                $this->invalidateMediaSummary();
             }
 
             return $this->redirect($redirect);
@@ -564,9 +574,15 @@ final class ArticleController extends AbstractAdminController
                 null,
                 sprintf('%s: %d', $action, $done),
             );
+            $this->invalidateMediaSummary();
         }
 
         return $this->redirect($redirect);
+    }
+
+    private function invalidateMediaSummary(): void
+    {
+        $this->mediaLibrarySummaryService?->clearCache();
     }
 
     private function findArticle(int $id, bool $withTrashed = false): Article

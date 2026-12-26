@@ -20,6 +20,7 @@ use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\TagRepository;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\MediaLibrarySummaryService;
 use App\Services\NotFoundLogService;
@@ -47,8 +48,9 @@ final class DashboardController extends AbstractAdminController
         private readonly SystemStatusService $systemStatusService,
         private readonly NotFoundLogService $notFoundLogService,
         private readonly RedirectService $redirectService,
+        AdminAttentionService $attentionService,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActionService);
+        parent::__construct($authService, $flash, $frontView, $adminActionService, $attentionService);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface
@@ -181,6 +183,7 @@ final class DashboardController extends AbstractAdminController
             ])
             ->all();
 
+        $attention = $this->attentionService->items($authorId, $scope);
         $systemSummary = $isAdmin ? $this->systemSummary() : null;
         $notFoundSummary = $isAdmin ? $this->notFoundSummary() : null;
         $redirectSummary = $isAdmin ? $this->redirectSummary() : null;
@@ -202,7 +205,8 @@ final class DashboardController extends AbstractAdminController
             'range_links' => $rangeLinks,
             'scope_links' => $scopeLinks,
             'type_links' => $typeLinks,
-            'attention' => $this->attentionItems($authorId, $scope),
+            'attention' => $attention,
+            'attention_count' => count($attention),
             'recent_actions' => $recentActions,
             'media_summary' => $mediaSummary,
             'system_summary' => $systemSummary,
@@ -513,314 +517,5 @@ final class DashboardController extends AbstractAdminController
     private function dashboardUrl(array $params): string
     {
         return '/admin' . ($params === [] ? '' : '?' . http_build_query($params));
-    }
-
-    /**
-     * @return list<array{
-     *     key: string,
-     *     label: string,
-     *     description: string,
-     *     count: int,
-     *     href: string,
-     *     severity: string,
-     *     actions: list<array{label: string, url: string, method: string, icon: string, variant: string, confirm: string}>
-     * }>
-     */
-    private function attentionItems(?int $authorId, string $scope): array
-    {
-        $items = [];
-        $add = static function (
-            string $key,
-            string $label,
-            string $description,
-            int $count,
-            string $href,
-            string $severity = 'warning',
-            array $actions = [],
-        ) use (&$items): void {
-            if ($count <= 0) {
-                return;
-            }
-
-            $items[] = [
-                'key' => $key,
-                'label' => $label,
-                'description' => $description,
-                'count' => $count,
-                'href' => $href,
-                'severity' => $severity,
-                'actions' => $actions,
-            ];
-        };
-
-        $count = $this->articleRepository->countStaleDrafts(14, $authorId);
-        $actions = [];
-
-        if ($count > 0) {
-            $draft = $this->articleRepository->findStaleDraft(14, $authorId);
-
-            if ($draft !== null) {
-                $actions[] = $this->attentionAction(
-                    'Открыть черновик',
-                    '/admin/articles/' . $draft->id . '/edit',
-                    'bi-pencil-square',
-                    'GET',
-                    'primary',
-                );
-            }
-        }
-
-        $actions[] = $this->attentionAction('Все черновики', '/admin/articles?status=draft', 'bi-list-ul');
-        $add(
-            'stale_article_drafts',
-            'Старые черновики статей',
-            'Не обновлялись более 14 дней',
-            $count,
-            '/admin/articles?status=draft',
-            'warning',
-            $actions,
-        );
-
-        $count = $this->bookRepository->countStaleDrafts(14, $authorId);
-        $actions = [];
-
-        if ($count > 0) {
-            $draft = $this->bookRepository->findStaleDraft(14, $authorId);
-
-            if ($draft !== null) {
-                $actions[] = $this->attentionAction(
-                    'Открыть черновик',
-                    '/admin/books/' . $draft->id . '/edit',
-                    'bi-pencil-square',
-                    'GET',
-                    'primary',
-                );
-            }
-        }
-
-        $actions[] = $this->attentionAction('Все черновики', '/admin/books?status=draft', 'bi-list-ul');
-        $add(
-            'stale_book_drafts',
-            'Старые черновики книг',
-            'Не обновлялись более 14 дней',
-            $count,
-            '/admin/books?status=draft',
-            'warning',
-            $actions,
-        );
-
-        $count = $this->articleRepository->countOverdueScheduled($authorId);
-        $actions = [];
-
-        if ($count > 0) {
-            $overdue = $this->articleRepository->findOverdueScheduled($authorId);
-
-            if ($overdue !== null) {
-                $actions[] = $this->attentionAction(
-                    'Опубликовать',
-                    '/admin/articles/' . $overdue->id . '/publish',
-                    'bi-send',
-                    'POST',
-                    'primary',
-                    'Опубликовать статью «' . (string) $overdue->title . '» сейчас?',
-                );
-            }
-        }
-
-        $actions[] = $this->attentionAction('Открыть список', '/admin/articles?status=draft', 'bi-list-ul');
-        $add(
-            'overdue_articles',
-            'Просроченные статьи',
-            'Дата публикации прошла, а статья не опубликована',
-            $count,
-            '/admin/articles?status=draft',
-            'danger',
-            $actions,
-        );
-
-        $count = $this->bookRepository->countOverdueScheduled($authorId);
-        $actions = [];
-
-        if ($count > 0) {
-            $overdue = $this->bookRepository->findOverdueScheduled($authorId);
-
-            if ($overdue !== null) {
-                $actions[] = $this->attentionAction(
-                    'Опубликовать',
-                    '/admin/books/' . $overdue->id . '/publish',
-                    'bi-send',
-                    'POST',
-                    'primary',
-                    'Опубликовать книгу «' . (string) $overdue->title . '» сейчас?',
-                );
-            }
-        }
-
-        $actions[] = $this->attentionAction('Открыть список', '/admin/books?status=draft', 'bi-list-ul');
-        $add(
-            'overdue_books',
-            'Просроченные книги',
-            'Дата публикации прошла, а книга не опубликована',
-            $count,
-            '/admin/books?status=draft',
-            'danger',
-            $actions,
-        );
-
-        $count = $this->articleRepository->countPublishedWithoutCategory($authorId);
-        $actions = [];
-
-        if ($count > 0) {
-            $article = $this->articleRepository->findPublishedWithoutCategory($authorId);
-
-            if ($article !== null) {
-                $actions[] = $this->attentionAction(
-                    'Открыть статью',
-                    '/admin/articles/' . $article->id . '/edit',
-                    'bi-pencil-square',
-                    'GET',
-                    'primary',
-                );
-            }
-        }
-
-        $actions[] = $this->attentionAction('Открыть список', '/admin/articles?status=published', 'bi-list-ul');
-        $add(
-            'articles_without_category',
-            'Статьи без категории',
-            'Опубликованные статьи без категории',
-            $count,
-            '/admin/articles?status=published',
-            'warning',
-            $actions,
-        );
-
-        $count = $this->articleRepository->countPublishedWithoutCover($authorId);
-        $actions = [];
-
-        if ($count > 0) {
-            $article = $this->articleRepository->findPublishedWithoutCover($authorId);
-
-            if ($article !== null) {
-                $actions[] = $this->attentionAction(
-                    'Загрузить обложку',
-                    '/admin/articles/' . $article->id . '/edit#cover',
-                    'bi-image',
-                    'GET',
-                    'primary',
-                );
-            }
-        }
-
-        $actions[] = $this->attentionAction('Открыть список', '/admin/articles?status=published', 'bi-list-ul');
-        $add(
-            'articles_without_cover',
-            'Статьи без обложки',
-            'Опубликованные статьи без обложки',
-            $count,
-            '/admin/articles?status=published',
-            'warning',
-            $actions,
-        );
-
-        $count = $this->articleRepository->countPublishedWithoutExcerpt($authorId);
-        $actions = [];
-
-        if ($count > 0) {
-            $article = $this->articleRepository->findPublishedWithoutExcerpt($authorId);
-
-            if ($article !== null) {
-                $actions[] = $this->attentionAction(
-                    'Открыть статью',
-                    '/admin/articles/' . $article->id . '/edit',
-                    'bi-pencil-square',
-                    'GET',
-                    'primary',
-                );
-            }
-        }
-
-        $actions[] = $this->attentionAction('Открыть список', '/admin/articles?status=published', 'bi-list-ul');
-        $add(
-            'articles_without_excerpt',
-            'Статьи без описания',
-            'Опубликованные статьи без краткого описания',
-            $count,
-            '/admin/articles?status=published',
-            'warning',
-            $actions,
-        );
-
-        $count = $this->bookRepository->countPublishedWithoutChapters($authorId);
-        $actions = [];
-
-        if ($count > 0) {
-            $book = $this->bookRepository->findPublishedWithoutChapters($authorId);
-
-            if ($book !== null) {
-                $actions[] = $this->attentionAction(
-                    'Добавить главу',
-                    '/admin/books/' . $book->id . '/chapters/create',
-                    'bi-plus-circle',
-                    'GET',
-                    'primary',
-                );
-            }
-        }
-
-        $actions[] = $this->attentionAction('Открыть список', '/admin/books?status=published', 'bi-list-ul');
-        $add(
-            'books_without_chapters',
-            'Книги без активных глав',
-            'Опубликованные книги без глав',
-            $count,
-            '/admin/books?status=published',
-            'danger',
-            $actions,
-        );
-
-        if ($scope === 'all' && $authorId === null) {
-            $add(
-                'empty_categories',
-                'Пустые категории',
-                'Категории без статей',
-                $this->categoryRepository->countEmpty(),
-                '/admin/categories',
-                'warning',
-                [$this->attentionAction('Открыть категории', '/admin/categories', 'bi-folder2-open', 'GET', 'primary')],
-            );
-            $add(
-                'empty_tags',
-                'Пустые теги',
-                'Теги без статей',
-                $this->tagRepository->countEmpty(),
-                '/admin/tags',
-                'warning',
-                [$this->attentionAction('Открыть теги', '/admin/tags', 'bi-tags', 'GET', 'primary')],
-            );
-        }
-
-        return $items;
-    }
-
-    /**
-     * @return array{label: string, url: string, method: string, icon: string, variant: string, confirm: string}
-     */
-    private function attentionAction(
-        string $label,
-        string $url,
-        string $icon,
-        string $method = 'GET',
-        string $variant = 'outline',
-        string $confirm = '',
-    ): array {
-        return [
-            'label' => $label,
-            'url' => $url,
-            'method' => $method,
-            'icon' => $icon,
-            'variant' => $variant,
-            'confirm' => $confirm,
-        ];
     }
 }

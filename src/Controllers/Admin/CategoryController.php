@@ -8,6 +8,7 @@ use App\Controllers\AbstractAdminController;
 use App\Core\Flash;
 use App\Models\Category;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Services\CategoryService;
 use App\Views\FrontView;
@@ -25,8 +26,9 @@ final class CategoryController extends AbstractAdminController
         FrontView $frontView,
         private readonly CategoryService $categoryService,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function index(): ResponseInterface

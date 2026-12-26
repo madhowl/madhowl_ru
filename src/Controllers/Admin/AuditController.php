@@ -10,6 +10,7 @@ use App\Core\Pagination\PaginationPresenter;
 use App\Filters\AuditLogFilter;
 use App\Models\AdminAction;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Views\FrontView;
 use Illuminate\Support\Carbon;
@@ -26,8 +27,9 @@ final class AuditController extends AbstractAdminController
         FrontView $frontView,
         private readonly AdminActionService $adminActionService,
         private readonly PaginationPresenter $paginationPresenter,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActionService);
+        parent::__construct($authService, $flash, $frontView, $adminActionService, $attentionService);
     }
 
     public function index(ServerRequestInterface $request): ResponseInterface

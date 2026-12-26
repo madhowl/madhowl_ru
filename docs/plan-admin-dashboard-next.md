@@ -71,11 +71,36 @@
 - `composer check`, `composer validate --no-check-publish`, `composer audit:check` и
   `composer ui:smoke` проходят.
 
-### Этап 2 — инвалидация и навигация (следующий, вне текущей ветки)
+### Этап 2 — инвалидация и навигация (выполнено)
 
-- Инвалидация кэша сводки медиатеки при операциях медиатеки и изменении ссылок на файлы
-  (вместо ожидания TTL), плюс кнопка принудительного обновления сводки.
-- Счётчик проблем «Требует внимания» в навигации/шапке админки для быстрого перехода к блоку.
+Ветка: `future/admin-dashboard-invalidation-nav` от `dev`.
+
+- Кэш сводки медиатеки (`MediaLibrarySummaryService::clearCache()`) инвалидируется после успешных
+  операций медиатеки (`MediaController`: загрузка, метаданные, корзина, массовые операции,
+  переименование/перемещение и операции с папками) и изменений ссылок на файлы в статьях, книгах,
+  главах и ревизиях (`ArticleController`, `BookController`, `BookChapterController`,
+  `RevisionController`), не дожидаясь TTL.
+- В виджете медиатеки на дашборде добавлена кнопка «Обновить сводку»: форма
+  `POST /admin/media/summary/refresh` с `_token`, очистка кэша, запись действия
+  `media.summary_refresh` в журнал, flash «Сводка медиатеки обновлена.» и редирект на
+  `/admin#media-library`.
+- Логика блока «Требует внимания» вынесена в `AdminAttentionService` (`items()` и
+  `totalCount()`); `AbstractAdminController::adminContext()` передаёт `attention_count` в шапку и
+  сайдбар.
+- В сайдбаре у пункта «Дашборд» выводится бейдж с числом проблемных пунктов, в шапке — ссылка
+  «Требует внимания» на `/admin#attention` с `data-attention-count`; при нуле проблем оба элемента
+  скрыты. Права доступа не изменены: редактору доступны только его проблемы.
+
+Критерии приёмки этапа 2:
+
+- `tests/MediaHttpTest.php` проверяет инвалидацию кэша при мутации и `POST /admin/media/summary/refresh`;
+- `tests/AdminArticleHttpTest.php` проверяет инвалидацию кэша при изменении статьи и восстановлении версии;
+- `tests/AdminDashboardHttpTest.php` проверяет счётчик «Требует внимания» в сайдбаре/шапке, кнопку
+  обновления сводки и их отсутствие у редактора без проблем;
+- `tools/ui-smoke.mjs` проверяет счётчик, кнопку обновления сводки и скрытие счётчика у редактора;
+- `docs/admin.md`, `docs/architecture.md`, `docs/development.md` обновлены;
+- `composer check`, `composer validate --no-check-publish`, `composer audit:check` и
+  `composer ui:smoke` проходят.
 
 ### Этап 3 — наблюдаемость (следующий, вне текущей ветки)
 

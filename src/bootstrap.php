@@ -60,6 +60,7 @@ use App\Repositories\ViewRepository;
 use App\Security\PasswordPolicy;
 use App\Security\RedirectValidator;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AdminSearchService;
 use App\Services\AuthService;
 use App\Services\BookCoverService;
@@ -207,6 +208,14 @@ $container->add(AdminActionService::class)
     ->addArguments([
         AdminActionRepository::class,
         Logger::class,
+    ]);
+
+$container->add(AdminAttentionService::class)
+    ->addArguments([
+        ArticleRepository::class,
+        BookRepository::class,
+        CategoryRepository::class,
+        TagRepository::class,
     ]);
 
 $container->add(AdminSearchService::class)
@@ -492,6 +501,7 @@ $container->add(AdminDashboardController::class)
         SystemStatusService::class,
         NotFoundLogService::class,
         RedirectService::class,
+        AdminAttentionService::class,
     ]);
 
 $container->add(AdminGlobalSearchController::class)
@@ -500,6 +510,7 @@ $container->add(AdminGlobalSearchController::class)
         Flash::class,
         FrontView::class,
         AdminSearchService::class,
+        AdminAttentionService::class,
     ]);
 
 $container->add(AdminSystemController::class)
@@ -509,6 +520,7 @@ $container->add(AdminSystemController::class)
         FrontView::class,
         SystemStatusService::class,
         AdminActionService::class,
+        AdminAttentionService::class,
     ]);
 
 $container->add(AdminArticleController::class)
@@ -529,6 +541,8 @@ $container->add(AdminArticleController::class)
         ViewService::class,
         ContentRevisionService::class,
         AdminActionService::class,
+        AdminAttentionService::class,
+        MediaLibrarySummaryService::class,
     ]);
 
 $container->add(BookController::class)
@@ -562,6 +576,8 @@ $container->add(AdminBookController::class)
         RedirectValidator::class,
         ContentRevisionService::class,
         AdminActionService::class,
+        AdminAttentionService::class,
+        MediaLibrarySummaryService::class,
     ]);
 
 $container->add(AdminBookChapterController::class)
@@ -579,6 +595,8 @@ $container->add(AdminBookChapterController::class)
         SeoService::class,
         ContentRevisionService::class,
         AdminActionService::class,
+        AdminAttentionService::class,
+        MediaLibrarySummaryService::class,
     ]);
 
 $container->add(AdminMediaController::class)
@@ -590,6 +608,8 @@ $container->add(AdminMediaController::class)
         MediaReferenceService::class,
         $siteConfig,
         AdminActionService::class,
+        AdminAttentionService::class,
+        MediaLibrarySummaryService::class,
     ]);
 
 $container->add(AdminCategoryController::class)
@@ -599,6 +619,7 @@ $container->add(AdminCategoryController::class)
         FrontView::class,
         CategoryService::class,
         AdminActionService::class,
+        AdminAttentionService::class,
     ]);
 
 $container->add(AdminTagController::class)
@@ -608,6 +629,7 @@ $container->add(AdminTagController::class)
         FrontView::class,
         TagRepository::class,
         AdminActionService::class,
+        AdminAttentionService::class,
     ]);
 
 $container->add(AdminPageController::class)
@@ -619,6 +641,7 @@ $container->add(AdminPageController::class)
         ContentSanitizer::class,
         ContentRevisionService::class,
         AdminActionService::class,
+        AdminAttentionService::class,
     ]);
 
 $container->add(AdminRevisionController::class)
@@ -628,6 +651,8 @@ $container->add(AdminRevisionController::class)
         FrontView::class,
         ContentRevisionService::class,
         AdminActionService::class,
+        AdminAttentionService::class,
+        MediaLibrarySummaryService::class,
     ]);
 
 $container->add(AdminRedirectController::class)
@@ -638,6 +663,7 @@ $container->add(AdminRedirectController::class)
         RedirectService::class,
         NotFoundLogService::class,
         AdminActionService::class,
+        AdminAttentionService::class,
     ]);
 
 $container->add(AdminSettingsController::class)
@@ -647,6 +673,7 @@ $container->add(AdminSettingsController::class)
         FrontView::class,
         SettingsService::class,
         AdminActionService::class,
+        AdminAttentionService::class,
     ]);
 
 $container->add(AdminProfileController::class)
@@ -656,6 +683,7 @@ $container->add(AdminProfileController::class)
         FrontView::class,
         UserService::class,
         AdminActionService::class,
+        AdminAttentionService::class,
     ]);
 
 $container->add(AdminUserController::class)
@@ -665,6 +693,7 @@ $container->add(AdminUserController::class)
         FrontView::class,
         UserService::class,
         AdminActionService::class,
+        AdminAttentionService::class,
     ]);
 
 $container->add(AdminAuditController::class)
@@ -674,6 +703,7 @@ $container->add(AdminAuditController::class)
         FrontView::class,
         AdminActionService::class,
         PaginationPresenter::class,
+        AdminAttentionService::class,
     ]);
 
 $strategy = new ApplicationStrategy();
@@ -756,6 +786,7 @@ $router->group('/admin', static function (RouteGroup $group): void {
     $group->get('/media/folders', [AdminMediaController::class, 'folders']);
     $group->get('/media/trash', [AdminMediaController::class, 'trash']);
     $group->get('/media/trash/thumbnail', [AdminMediaController::class, 'trashThumbnail']);
+    $group->post('/media/summary/refresh', [AdminMediaController::class, 'refreshSummary']);
     $group->post('/media/upload', [AdminMediaController::class, 'upload']);
     $group->post('/media/metadata', [AdminMediaController::class, 'updateMetadata']);
     $group->post('/media/delete', [AdminMediaController::class, 'deleteFile']);

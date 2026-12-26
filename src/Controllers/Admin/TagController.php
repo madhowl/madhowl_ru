@@ -9,6 +9,7 @@ use App\Core\Flash;
 use App\Models\Tag;
 use App\Repositories\TagRepository;
 use App\Services\AdminActionService;
+use App\Services\AdminAttentionService;
 use App\Services\AuthService;
 use App\Views\FrontView;
 use Illuminate\Support\Str;
@@ -24,8 +25,9 @@ final class TagController extends AbstractAdminController
         FrontView $frontView,
         private readonly TagRepository $tagRepository,
         ?AdminActionService $adminActions = null,
+        ?AdminAttentionService $attentionService = null,
     ) {
-        parent::__construct($authService, $flash, $frontView, $adminActions);
+        parent::__construct($authService, $flash, $frontView, $adminActions, $attentionService);
     }
 
     public function index(): ResponseInterface

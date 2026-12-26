@@ -20,6 +20,7 @@ use App\Repositories\UserRepository;
 use App\Services\AuthService;
 use App\Services\CoverImageService;
 use App\Services\ImageOptimizationService;
+use App\Services\MediaLibrarySummaryService;
 use App\Services\MediaManagerService;
 use App\Services\MediaMetadataService;
 use App\Services\MediaReferenceService;
@@ -46,6 +47,8 @@ final class MediaHttpTest extends TestCase
     private UserRepository $users;
     private MediaManagerService $manager;
     private MediaReferenceService $references;
+    private MediaTrashService $trash;
+    private MediaLibrarySummaryService $summary;
     private int $userId;
 
     protected function setUp(): void
@@ -90,6 +93,14 @@ final class MediaHttpTest extends TestCase
             new ImageOptimizationService()
         );
         $this->references = new MediaReferenceService(new ArticleRepository(), new BookRepository());
+        $this->trash = $trash;
+        mkdir($this->projectDir . '/storage/cache', 0o775, true);
+        $this->summary = new MediaLibrarySummaryService(
+            $this->manager,
+            $this->references,
+            $this->trash,
+            $this->projectDir . '/storage/cache',
+        );
     }
 
     protected function tearDown(): void
@@ -277,6 +288,39 @@ final class MediaHttpTest extends TestCase
             'Размер изображения не должен превышать 5 МБ.',
             $this->json($rejected)['error'] ?? null
         );
+    }
+
+    public function testMediaMutationsInvalidateSummaryCacheAndRefreshEndpointClearsIt(): void
+    {
+        $cachePath = $this->projectDir . '/storage/cache/media-library-summary.json';
+        self::assertSame(0, $this->summary->summary()['files']);
+        self::assertFileExists($cachePath);
+
+        $source = $this->imageFile('summary-upload-source.png', 320, 200);
+        $uploaded = new UploadedFile($source, (int) filesize($source), UPLOAD_ERR_OK, 'summary-upload.png', 'image/png');
+        $response = $this->post('upload', ['scope' => 'editor', 'path' => ''], ['file' => $uploaded]);
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertFileDoesNotExist($cachePath);
+        $uploadedPath = (string) ($this->json($response)['item']['path'] ?? '');
+        self::assertNotSame('', $uploadedPath);
+
+        self::assertSame(1, $this->summary->summary()['files']);
+        self::assertFileExists($cachePath);
+
+        $refresh = $this->post('refreshSummary');
+        self::assertSame(302, $refresh->getStatusCode());
+        self::assertSame('/admin#media-library', $refresh->getHeaderLine('Location'));
+        self::assertFileDoesNotExist($cachePath);
+        $flash = (new Flash($this->session))->pull();
+        self::assertSame('success', $flash[0]['type'] ?? null);
+        self::assertSame('Сводка медиатеки обновлена.', $flash[0]['message'] ?? null);
+
+        self::assertSame(1, $this->summary->summary()['files']);
+        self::assertFileExists($cachePath);
+        $deleted = $this->post('deleteFile', ['scope' => 'editor', 'path' => $uploadedPath]);
+        self::assertSame(200, $deleted->getStatusCode());
+        self::assertFileDoesNotExist($cachePath);
     }
 
     public function testDeleteRejectsUsedFileAndSupportsTrashFlow(): void
@@ -640,6 +684,7 @@ final class MediaHttpTest extends TestCase
                     'restoreTrash' => $controller->restoreTrash($req),
                     'deleteTrash' => $controller->deleteTrash($req),
                     'emptyTrash' => $controller->emptyTrash(),
+                    'refreshSummary' => $controller->refreshSummary(),
                     default => throw new \LogicException('Неизвестное действие: ' . $method),
                 };
             },
@@ -705,6 +750,9 @@ final class MediaHttpTest extends TestCase
             $this->manager,
             $this->references,
             ['assets_base' => ''],
+            null,
+            null,
+            $this->summary,
         );
 
         $core = new class ($action, $controller) implements RequestHandlerInterface {
