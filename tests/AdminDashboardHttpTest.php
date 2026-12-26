@@ -847,6 +847,9 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertStringContainsString('href="/admin/media?tab=trash"', $media);
         self::assertStringContainsString('href="/admin/media?scope=covers#upload"', $media);
         self::assertStringContainsString('Загрузить файл', $media);
+        self::assertStringContainsString('action="/admin/media/summary/refresh"', $media);
+        self::assertStringContainsString('id="media-summary-refresh"', $media);
+        self::assertStringContainsString('Обновить сводку', $media);
 
         $system = $this->section($body, 'system-summary', 'not-found-summary');
         self::assertStringContainsString('Системная сводка', $system);
@@ -955,6 +958,8 @@ final class AdminDashboardHttpTest extends TestCase
         self::assertStringNotContainsString('id="redirects-summary"', $body);
         self::assertStringNotContainsString('/editor-missing', $body);
         self::assertStringNotContainsString('/editor-old', $body);
+        self::assertStringContainsString('action="/admin/media/summary/refresh"', $body);
+        self::assertStringContainsString('Обновить сводку', $body);
     }
 
     private function section(string $body, string $startId, string $endId): string

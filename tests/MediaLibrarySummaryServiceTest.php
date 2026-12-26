@@ -119,6 +119,7 @@ final class MediaLibrarySummaryServiceTest extends TestCase
         );
         self::assertSame('/admin/media', $summary['url']);
         self::assertSame('/admin/media#upload', $summary['upload_url']);
+        self::assertSame('/admin/media/summary/refresh', $summary['refresh_url']);
 
         $covers = $summary['scopes']['covers'];
         self::assertSame('Обложки', $covers['label']);

@@ -39,8 +39,10 @@ use App\Services\ContentRevisionService;
 use App\Services\ContentSanitizer;
 use App\Services\CoverImageService;
 use App\Services\ImageOptimizationService;
+use App\Services\MediaLibrarySummaryService;
 use App\Services\MediaManagerService;
 use App\Services\MediaMetadataService;
+use App\Services\MediaReferenceService;
 use App\Services\MediaThumbnailService;
 use App\Services\MediaTrashService;
 use App\Services\SeoService;
@@ -95,6 +97,7 @@ final class AdminArticleHttpTest extends TestCase
 
         $this->session = new Session();
         $this->csrf = new Csrf($this->session);
+        mkdir($this->projectDir . '/storage/cache', 0o775, true);
     }
 
     protected function tearDown(): void
@@ -801,6 +804,9 @@ final class AdminArticleHttpTest extends TestCase
         }
 
         self::assertTrue($restoreWithoutCsrfRejected);
+        $cachePath = $this->projectDir . '/storage/cache/media-library-summary.json';
+        $this->summaryService()->summary();
+        self::assertFileExists($cachePath);
 
         $restore = $this->revisionRequest(
             'POST',
@@ -809,6 +815,7 @@ final class AdminArticleHttpTest extends TestCase
         );
         self::assertSame(302, $restore->getStatusCode());
         self::assertSame('/admin/revisions/article/' . $article->id, $restore->getHeaderLine('Location'));
+        self::assertFileDoesNotExist($cachePath);
 
         $restored = Article::query()->find($article->id);
         self::assertSame('Версия один', $restored?->title);
@@ -822,6 +829,63 @@ final class AdminArticleHttpTest extends TestCase
         );
         $flash = (new Flash($this->session))->pull();
         self::assertStringContainsString('новая версия #3', $flash[0]['message'] ?? '');
+    }
+
+    public function testArticleMutationInvalidatesMediaSummaryCache(): void
+    {
+        $article = $this->article('summary-cache-article', 'Статья для кэша', ArticleStatus::Draft, null);
+        $cachePath = $this->projectDir . '/storage/cache/media-library-summary.json';
+        $this->summaryService()->summary();
+        self::assertFileExists($cachePath);
+
+        $update = $this->request(
+            'POST',
+            '/admin/articles/' . $article->id,
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->update($request, ['id' => (string) $article->id]),
+            body: [
+                'title' => 'Статья для кэша обновлена',
+                'slug' => 'summary-cache-article',
+                'excerpt' => 'Кратко',
+                'content' => '<p>Обновлённый текст</p>',
+                'status' => 'draft',
+                'published_at' => '',
+                'cover_path' => '',
+            ],
+        );
+
+        self::assertSame(302, $update->getStatusCode());
+        self::assertFileDoesNotExist($cachePath);
+
+        $this->summaryService()->summary();
+        self::assertFileExists($cachePath);
+        $delete = $this->request(
+            'POST',
+            '/admin/articles/' . $article->id . '/delete',
+            static fn(ArticleController $controller, ServerRequestInterface $request): ResponseInterface => $controller->destroy($request, ['id' => (string) $article->id]),
+        );
+
+        self::assertSame(302, $delete->getStatusCode());
+        self::assertFileDoesNotExist($cachePath);
+    }
+
+    private function summaryService(): MediaLibrarySummaryService
+    {
+        $thumbnails = new MediaThumbnailService($this->projectDir);
+        $trash = new MediaTrashService($this->projectDir, $thumbnails);
+
+        return new MediaLibrarySummaryService(
+            new MediaManagerService(
+                $this->projectDir,
+                new CoverImageService($this->projectDir, $thumbnails),
+                $thumbnails,
+                $trash,
+                new MediaMetadataService($this->projectDir),
+                new ImageOptimizationService(),
+            ),
+            new MediaReferenceService(new ArticleRepository(), new BookRepository()),
+            $trash,
+            $this->projectDir . '/storage/cache',
+        );
     }
 
     public function testFormsExposeLocalAutosaveContract(): void
@@ -906,6 +970,9 @@ final class AdminArticleHttpTest extends TestCase
             new RedirectValidator(),
             new ViewService(new ViewRepository()),
             $this->revisionService(),
+            null,
+            null,
+            $this->summaryService(),
         );
 
         $request = new ServerRequest(
@@ -974,6 +1041,9 @@ final class AdminArticleHttpTest extends TestCase
             $flash,
             $this->frontView($flash),
             $this->revisionService(),
+            null,
+            null,
+            $this->summaryService(),
         );
 
         $request = new ServerRequest(

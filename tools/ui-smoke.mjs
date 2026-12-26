@@ -74,6 +74,9 @@ try {
         notFound: Boolean(document.querySelector('#not-found-summary')),
         redirects: Boolean(document.querySelector('#redirects-summary')),
         mediaLinks: Array.from(document.querySelectorAll('#media-library a')).map((link) => link.getAttribute('href')),
+        attentionIndicator: Boolean(document.querySelector('#attentionIndicator')),
+        attentionBadge: Boolean(document.querySelector('.admin-nav-badge')),
+        refreshButton: Boolean(document.querySelector('#media-summary-refresh')),
     }));
 
     check(
@@ -85,7 +88,10 @@ try {
             && dashboardSections.redirects
             && dashboardSections.mediaLinks.includes('/admin/media?scope=covers&unused=1')
             && dashboardSections.mediaLinks.includes('/admin/media?tab=trash')
-            && dashboardSections.mediaLinks.includes('/admin/media#upload'),
+            && dashboardSections.mediaLinks.includes('/admin/media#upload')
+            && dashboardSections.attentionIndicator
+            && dashboardSections.attentionBadge
+            && dashboardSections.refreshButton,
         dashboardSections,
     );
 
@@ -108,6 +114,13 @@ try {
             attentionActions: attention?.querySelectorAll('.attention-action').length ?? 0,
             attentionPostForms: attention?.querySelectorAll('form[method="post"] input[name="redirect"][value="/admin"]').length ?? 0,
             attentionTokens: attention?.querySelectorAll('form[method="post"] input[name="_token"]').length ?? 0,
+            mediaRefreshForm: Boolean(
+                document.querySelector('#media-library form[action="/admin/media/summary/refresh"] input[name="_token"]'),
+            ),
+            attentionIndicator: Boolean(document.querySelector('#attentionIndicator')),
+            attentionIndicatorHref: document.querySelector('#attentionIndicator')?.getAttribute('href') ?? null,
+            attentionIndicatorCount: document.querySelector('#attentionIndicator')?.getAttribute('data-attention-count') ?? null,
+            navBadgeCount: document.querySelector('.admin-nav-badge')?.textContent.trim() ?? null,
         };
     });
 
@@ -121,7 +134,12 @@ try {
             && dashboardExtended.hasClearCacheConfirm
             && dashboardExtended.attentionItems > 0
             && dashboardExtended.attentionActions >= dashboardExtended.attentionItems
-            && dashboardExtended.attentionTokens === dashboardExtended.attentionPostForms,
+            && dashboardExtended.attentionTokens === dashboardExtended.attentionPostForms
+            && dashboardExtended.mediaRefreshForm
+            && dashboardExtended.attentionIndicator
+            && dashboardExtended.attentionIndicatorHref === '/admin#attention'
+            && dashboardExtended.attentionIndicatorCount === String(dashboardExtended.attentionItems)
+            && dashboardExtended.navBadgeCount === String(dashboardExtended.attentionItems),
         dashboardExtended,
     );
 
@@ -366,6 +384,8 @@ try {
         notFound: Boolean(document.querySelector('#not-found-summary')),
         redirects: Boolean(document.querySelector('#redirects-summary')),
         quickHrefs: Array.from(document.querySelectorAll('.quick-actions a')).map((link) => link.getAttribute('href')),
+        attentionIndicator: Boolean(document.querySelector('#attentionIndicator')),
+        attentionBadge: Boolean(document.querySelector('.admin-nav-badge')),
     }));
 
     check(
@@ -374,6 +394,8 @@ try {
             && !editorDashboard.system
             && !editorDashboard.notFound
             && !editorDashboard.redirects
+            && !editorDashboard.attentionIndicator
+            && !editorDashboard.attentionBadge
             && editorDashboard.quickHrefs.includes('/admin/media#upload')
             && !editorDashboard.quickHrefs.includes('/admin/audit')
             && !editorDashboard.quickHrefs.includes('/admin/system'),
