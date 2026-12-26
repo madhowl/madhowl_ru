@@ -111,7 +111,11 @@ chmod 600 .env
   `php /путь/к/сайту/bin/cleanup-admin-actions.php --days=90`;
 - настройте cron резервного копирования (архивы и восстановление — в [backup.md](backup.md)), например раз в
   сутки: `php /путь/к/сайту/bin/backup.php --quiet`. После запуска скрипты пишут маркеры в
-  `storage/cache/task-status/`, а их статусы видны на `/admin/system`.
+  `storage/cache/task-status/`, а их статусы видны на `/admin/system`;
+- добавьте в cron системную проверку для истории и динамики дашборда (например, раз в час):
+  `php /путь/к/сайту/bin/system-check.php --quiet`. Снимки пишутся в
+  `storage/cache/system-checks/history.jsonl`; пороги уведомлений наблюдаемости задаются в `/admin/settings` или
+  секции `observability` файла `config/site.php`.
 
 Полный чек-лист безопасности — в [security.md](security.md).
 

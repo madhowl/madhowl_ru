@@ -102,12 +102,37 @@
 - `composer check`, `composer validate --no-check-publish`, `composer audit:check` и
   `composer ui:smoke` проходят.
 
-### Этап 3 — наблюдаемость (следующий, вне текущей ветки)
+### Этап 3 — наблюдаемость (выполнено)
 
-- История системных проверок (размер БД, свободное место, возраст бэкапа, ошибки cron) и
-  отображение динамики на дашборде.
-- Уведомления о критичных проблемах (ошибка cron, отсутствие свежего бэкапа, нехватка прав)
-  без запуска резервного копирования из веб-интерфейса.
+Ветка: `future/admin-observability` от `dev`.
+
+- `SystemCheckHistoryService` хранит снимки системных проверок в `storage/cache/system-checks/history.jsonl`
+  (атомарная дозапись `FILE_APPEND | LOCK_EX`, пропуск повреждённых строк, ретенция 90 дней и лимит 500 записей из
+  `config/site.php` → `observability`, каталог переопределяется `SYSTEM_CHECK_HISTORY_DIR`).
+- CLI `php bin/system-check.php` собирает `SystemStatusService::overview()`, записывает снимок (размер БД,
+  свободное место и процент диска, возраст последнего бэкапа, ошибки cron и их задачи, проблемы прав,
+  отсутствующие обязательные расширения), поддерживает `--dry-run`, `--quiet`, `--help`; при ошибке пишет маркер
+  `TaskStatusService::TASK_SYSTEM_CHECK` и запись в `Logger`.
+- На дашборде только для администратора выводится блок `#system-dynamics`: текущее и предыдущее значения, дельты,
+  inline-столбики без новых зависимостей и пустое состояние с подсказкой про `php bin/system-check.php`.
+- `SystemHealthService` формирует уведомления наблюдаемости в `#system-health` и индикатор `#systemHealthIndicator`
+  в шапке: critical — ошибка cron, проблемы прав, отсутствующие обязательные расширения PHP, заполнение диска не
+  ниже порога; warning — отсутствие или устаревание бэкапа, cron-задачи со статусом `never`. Запуск бэкапа из веба
+  не добавлен, редактор системные блоки и уведомления не получает.
+- Пороги настраиваются в `config/site.php` (секция `observability`, переменные `OBSERVABILITY_*` и значения по
+  умолчанию: бэкап старше 2 дней, диск 90%) и в `/admin/settings` (`observability_backup_max_age_days`,
+  `observability_disk_used_percent`, валидация 1–365 дней и 1–100%); таблица `settings` не менялась.
+
+Критерии приёмки этапа 3:
+
+- `tests/SystemCheckHistoryServiceTest.php`, `tests/SystemHealthServiceTest.php` и
+  `tests/SystemCheckCommandTest.php` покрывают историю, пороги, уведомления и CLI;
+- `tests/AdminDashboardHttpTest.php` проверяет динамику, уведомления, индикатор в шапке и их отсутствие у редактора;
+- `tests/SettingsServiceTest.php` и `tests/PagesAndSettingsHttpTest.php` проверяют пороги из конфига/настроек и
+  валидацию формы;
+- `tools/ui-smoke.mjs` проверяет динамику, уведомления, индикатор и скрытие новых блоков у редактора;
+- `docs/admin.md`, `docs/architecture.md`, `docs/development.md` обновлены;
+- `composer check`, `composer validate --no-check-publish`, `composer audit:check` и `composer ui:smoke` проходят.
 
 ## Вне объёма
 
