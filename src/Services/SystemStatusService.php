@@ -334,6 +334,11 @@ final class SystemStatusService
                 'description' => 'Удаление записей журнала действий старше 90 дней.',
                 'command' => 'php bin/cleanup-admin-actions.php',
             ],
+            TaskStatusService::TASK_SYSTEM_CHECK => [
+                'label' => 'Системная проверка',
+                'description' => 'Снимок состояния системы для истории и динамики на дашборде.',
+                'command' => 'php bin/system-check.php --quiet',
+            ],
         ];
 
         $tasks = [];

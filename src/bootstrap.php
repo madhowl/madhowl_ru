@@ -81,6 +81,8 @@ use App\Services\RedirectService;
 use App\Services\SearchService;
 use App\Services\SeoService;
 use App\Services\SettingsService;
+use App\Services\SystemCheckHistoryService;
+use App\Services\SystemHealthService;
 use App\Services\SystemStatusService;
 use App\Services\TaskStatusService;
 use App\Services\UserService;
@@ -116,6 +118,20 @@ if (!is_string($taskStatusDirectory) || trim($taskStatusDirectory) === '') {
 
 if (!is_string($taskStatusDirectory) || trim($taskStatusDirectory) === '') {
     $taskStatusDirectory = null;
+}
+
+$systemCheckHistoryDirectory = getenv('SYSTEM_CHECK_HISTORY_DIR');
+
+if (!is_string($systemCheckHistoryDirectory) || trim($systemCheckHistoryDirectory) === '') {
+    $systemCheckHistoryDirectory = $_ENV['SYSTEM_CHECK_HISTORY_DIR'] ?? null;
+}
+
+if (!is_string($systemCheckHistoryDirectory) || trim($systemCheckHistoryDirectory) === '') {
+    $systemCheckHistoryDirectory = $_SERVER['SYSTEM_CHECK_HISTORY_DIR'] ?? null;
+}
+
+if (!is_string($systemCheckHistoryDirectory) || trim($systemCheckHistoryDirectory) === '') {
+    $systemCheckHistoryDirectory = null;
 }
 
 $container = new Container();
@@ -238,6 +254,19 @@ $container->add(SystemStatusService::class)
         null,
         Logger::class,
     ]);
+
+$observabilityConfig = is_array($siteConfig['observability'] ?? null) ? $siteConfig['observability'] : [];
+
+$container->add(SystemCheckHistoryService::class)
+    ->addArguments([
+        $basePath,
+        $systemCheckHistoryDirectory,
+        (int) ($observabilityConfig['history_retention_days'] ?? SystemCheckHistoryService::DEFAULT_RETENTION_DAYS),
+        (int) ($observabilityConfig['history_max_records'] ?? SystemCheckHistoryService::DEFAULT_MAX_RECORDS),
+    ]);
+
+$container->add(SystemHealthService::class)
+    ->addArgument(SettingsService::class);
 
 $container->add(UserService::class)
     ->addArguments([
@@ -502,6 +531,8 @@ $container->add(AdminDashboardController::class)
         NotFoundLogService::class,
         RedirectService::class,
         AdminAttentionService::class,
+        SystemCheckHistoryService::class,
+        SystemHealthService::class,
     ]);
 
 $container->add(AdminGlobalSearchController::class)

@@ -18,6 +18,7 @@ final class TaskStatusService
     public const string TASK_BACKUP = 'backup';
     public const string TASK_CLEANUP_MEDIA_TRASH = 'cleanup-media-trash';
     public const string TASK_CLEANUP_ADMIN_ACTIONS = 'cleanup-admin-actions';
+    public const string TASK_SYSTEM_CHECK = 'system-check';
 
     public const string STATUS_SUCCESS = 'success';
     public const string STATUS_ERROR = 'error';
