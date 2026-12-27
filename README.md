@@ -37,26 +37,33 @@
 
 ## Быстрый старт
 
+Требуются PHP 8.3+ и Composer 2. Установите зависимости и запустите пошаговый мастер установки:
+
 ```bash
 composer install
-cp .env.example .env
-# В .env укажите SQLite:
-# DB_CONNECTION=sqlite
-# DB_DATABASE=/storage/database.sqlite
-
-php bin/db-init.php --driver=sqlite --database=/storage/database.sqlite --fresh \
-    --seed=sql/seed_blog_data_deepseek.sql
-php bin/create-user.php --email=admin@example.com --password='Vj7#mQ2pLx9a'
+php bin/install-key.php
+php install/install.php
 php -S localhost:8000 -t public public/router.php
 ```
 
-Откройте `http://localhost:8000/`, `http://localhost:8000/blog` и `http://localhost:8000/login`.
+Мастер спросит тип БД (MySQL или SQLite), параметры подключения, название и адрес сайта, данные администратора
+и предложит создать демонстрационный контент. Он сам сформирует `.env`, создаст таблицы и учётную запись;
+пароль вводится без отображения символов.
 
-Для установки на shared-хостинг (Beget) подготовьте `storage/install.key` командой `php bin/install-key.php`
-и откройте `/install` либо запустите `php install/install.php` — см. [docs/installation.md](docs/installation.md).
+После установки удалите каталог `install/` и откройте в браузере:
 
-Для MySQL укажите в `.env` параметры подключения (они уже есть в `.env.example`), выполните
-`php bin/db-init.php --driver=mysql` и импортируйте сид через `mysql < sql/seed_....sql`.
+- `http://localhost:8000/` — главная страница;
+- `http://localhost:8000/blog` — блог;
+- `http://localhost:8000/login` — вход в админку.
+
+Веб-режим `/install` и установка на хостинге описаны в [docs/installation.md](docs/installation.md).
+
+### Beget с фиксированным `public_html`
+
+Если домен на Beget привязан к `/public_html` и переназначить корень нельзя, разместите проект рядом с ним
+(например, в `/home/USER/domain/mvc-2026`), а в `public_html` вынесите симлинки на `index.php`, `assets`,
+`images` и `uploads` и копию `public/.htaccess`. Подробная схема, команды и проверка — в разделе
+[«Фиксированный public_html: установка через симлинки»](docs/installation.md#фиксированный-public_html-установка-через-симлинки).
 
 ## Проверки
 
