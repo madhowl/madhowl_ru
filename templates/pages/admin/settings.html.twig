@@ -1,0 +1,90 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — Настройки сайта{% endblock %}
+{% block description %}Настройки сайта: контакты, соцсети и основные данные.{% endblock %}
+
+{% block content %}
+{% if errors is not empty %}
+    <div class="alert alert-danger" role="alert">
+        {% for error in errors %}<div>{{ error }}</div>{% endfor %}
+    </div>
+{% endif %}
+
+<form action="/admin/settings" method="post" class="panel-card p-4">
+    <input type="hidden" name="_token" value="{{ csrf_token }}">
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <h2 class="h6 fw-bold mb-3">Основные данные</h2>
+
+            <div class="mb-3">
+                <label for="site_name" class="form-label-custom">Название сайта</label>
+                <input type="text" class="form-control form-control-custom" id="site_name" name="site_name" value="{{ form.site_name }}" required>
+            </div>
+
+            <div class="mb-3">
+                <label for="site_author" class="form-label-custom">Автор сайта</label>
+                <input type="text" class="form-control form-control-custom" id="site_author" name="site_author" value="{{ form.site_author }}" required>
+            </div>
+
+            <div class="mb-3">
+                <label for="site_description" class="form-label-custom">Описание сайта</label>
+                <textarea class="form-control form-control-custom" id="site_description" name="site_description" rows="4" maxlength="512">{{ form.site_description }}</textarea>
+            </div>
+
+            <p class="text-muted-custom small">
+                Пустые значения подставляются из <code>config/site.php</code>.
+            </p>
+        </div>
+
+        <div class="col-lg-6">
+            <h2 class="h6 fw-bold mb-3">Контакты</h2>
+
+            <div class="mb-3">
+                <label for="contact_email" class="form-label-custom">Email для связи</label>
+                <input type="email" class="form-control form-control-custom" id="contact_email" name="contact_email" value="{{ form.contact_email }}" placeholder="hello@example.com">
+            </div>
+
+            <div class="mb-3">
+                <label for="contact_text" class="form-label-custom">Короткий текст о связи</label>
+                <textarea class="form-control form-control-custom" id="contact_text" name="contact_text" rows="3" maxlength="500" placeholder="Например: Напишите, если есть вопрос по статье.">{{ form.contact_text }}</textarea>
+                <div class="form-text">Показывается в футере и в карточке автора в сайдбаре.</div>
+            </div>
+
+            <h2 class="h6 fw-bold mb-3">Соцсети</h2>
+
+            <div class="mb-3">
+                <label for="socials" class="form-label-custom">JSON-список соцсетей</label>
+                <textarea class="form-control form-control-custom font-monospace" id="socials" name="socials" rows="8" placeholder='[{"label": "Telegram", "url": "https://t.me/example", "icon": "bi-telegram"}]'>{{ form.socials }}</textarea>
+                <div class="form-text">
+                    Каждый элемент: <code>label</code>, <code>url</code> (http/https) и необязательная иконка Bootstrap Icons, например <code>bi-telegram</code>.
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <h2 class="h6 fw-bold mb-3">Наблюдаемость</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="observability_backup_max_age_days" class="form-label-custom">Максимальный возраст резервной копии, дней</label>
+                    <input type="number" class="form-control form-control-custom" id="observability_backup_max_age_days" name="observability_backup_max_age_days" value="{{ form.observability_backup_max_age_days }}" min="1" max="365" step="1" required>
+                    <div class="form-text">Если последний архив старше порога или отсутствует, дашборд покажет предупреждение.</div>
+                </div>
+                <div class="col-md-6">
+                    <label for="observability_disk_used_percent" class="form-label-custom">Порог заполнения диска, %</label>
+                    <input type="number" class="form-control form-control-custom" id="observability_disk_used_percent" name="observability_disk_used_percent" value="{{ form.observability_disk_used_percent }}" min="1" max="100" step="1" required>
+                    <div class="form-text">При достижении или превышении порога дашборд покажет критичное уведомление.</div>
+                </div>
+            </div>
+            <p class="text-muted-custom small mb-0 mt-2">
+                Значения по умолчанию задаются в <code>config/site.php</code> (секция <code>observability</code>).
+            </p>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mt-4">
+        <button type="submit" class="btn-custom"><i class="bi bi-check-lg" aria-hidden="true"></i> Сохранить настройки</button>
+        <a href="/admin" class="btn-outline-custom">Отмена</a>
+    </div>
+</form>
+{% endblock %}

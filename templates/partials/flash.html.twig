@@ -1,0 +1,15 @@
+{% set messages = flash.pull() %}
+{% if messages is not empty %}
+    <div class="container mt-3" aria-live="polite" aria-atomic="true">
+        {% for item in messages %}
+            {% set alert_type = item.type == 'error' ? 'danger' : item.type %}
+            {% if alert_type not in ['success', 'danger', 'warning', 'info'] %}
+                {% set alert_type = 'info' %}
+            {% endif %}
+            <div class="alert alert-{{ alert_type }} alert-dismissible fade show" role="{{ alert_type in ['danger', 'warning'] ? 'alert' : 'status' }}">
+                {{ item.message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
+            </div>
+        {% endfor %}
+    </div>
+{% endif %}

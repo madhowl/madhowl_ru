@@ -1,0 +1,25 @@
+{% macro render_tree(categories, level = 0) %}
+    {% import _self as self %}
+    {% for category in categories %}
+        {% set category_count = category.count|default(0) %}
+        <a href="{{ category.url }}"
+           class="category-item{% if level > 0 %} category-item--nested{% endif %}">
+            <span>{{ category.name }}</span>
+            {% if category_count > 0 %}
+                <span class="category-count">{{ category_count }}</span>
+            {% endif %}
+        </a>
+        {% if category.children is defined and category.children is not empty %}
+            <div class="category-children">
+                {{ self.render_tree(category.children, level + 1) }}
+            </div>
+        {% endif %}
+    {% endfor %}
+{% endmacro %}
+
+{% import _self as tree %}
+
+<div class="sidebar-card">
+    <h5 class="sidebar-title">{{ title|default('КАТЕГОРИИ') }}</h5>
+    {{ tree.render_tree(categories) }}
+</div>

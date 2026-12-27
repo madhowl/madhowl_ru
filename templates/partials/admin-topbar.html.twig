@@ -1,0 +1,44 @@
+<div class="admin-topbar">
+    <div>
+        <h1>{{ page_title }}</h1>
+        <p class="text-muted-custom mb-0">{{ page_subtitle }}</p>
+    </div>
+    <div class="admin-topbar-actions">
+        <form action="/admin/search" method="get" class="admin-topbar-search" role="search">
+            <label class="visually-hidden" for="adminTopbarSearch">Поиск по админке</label>
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" class="input-custom" id="adminTopbarSearch" name="q" value="{{ search_query }}"
+                   placeholder="Поиск по админке" maxlength="100" autocomplete="off">
+            <button type="submit" class="icon-btn" aria-label="Найти" title="Найти">
+                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+            </button>
+        </form>
+        {% if system_health is not null and system_health.count > 0 %}
+            <a href="/admin#system-health" class="admin-attention-indicator admin-health-indicator{% if system_health.level == 'critical' %} is-critical{% endif %}" id="systemHealthIndicator" data-health-count="{{ system_health.count }}" data-health-level="{{ system_health.level }}" title="Уведомления наблюдаемости: {{ system_health.count }}. Перейти к системной сводке" aria-label="Уведомления наблюдаемости: {{ system_health.count }}. Перейти к системной сводке">
+                <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                <span class="admin-attention-indicator-label">Наблюдаемость</span>
+                <span class="badge-custom {{ system_health.level == 'critical' ? 'danger' : 'warning' }}">{{ system_health.count }}</span>
+            </a>
+        {% endif %}
+        {% if attention_count|default(0) > 0 %}
+            <a href="/admin#attention" class="admin-attention-indicator" id="attentionIndicator" data-attention-count="{{ attention_count }}" title="Требует внимания: {{ attention_count }}. Перейти к блоку" aria-label="Требует внимания: {{ attention_count }}. Перейти к блоку">
+                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                <span class="admin-attention-indicator-label">Требует внимания</span>
+                <span class="badge-custom danger">{{ attention_count }}</span>
+            </a>
+        {% endif %}
+        <button type="button" class="icon-btn admin-sidebar-toggle d-none d-lg-inline-flex" id="sidebarToggle"
+                aria-controls="adminSidebar" aria-expanded="true" aria-label="Свернуть меню" title="Свернуть меню">
+            <i class="bi bi-layout-sidebar-inset" id="sidebarToggleIcon" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="icon-btn d-lg-none" id="sidebarOpen"
+                aria-controls="adminSidebar" aria-expanded="false" aria-label="Открыть меню">
+            <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+        <a href="/admin/articles/create" class="btn-custom admin-action-btn">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Новая статья
+        </a>
+        <a href="/" class="btn-outline-custom" aria-label="Перейти на сайт"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> <span class="admin-site-link-text">На сайт</span></a>
+        {% include 'partials/theme-toggle.html.twig' %}
+    </div>
+</div>

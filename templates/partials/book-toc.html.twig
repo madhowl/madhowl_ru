@@ -1,0 +1,20 @@
+{% set current_chapter_id = current_chapter.id|default(null) %}
+<nav class="book-toc-card" aria-label="Оглавление книги «{{ book.title }}»">
+    <p class="article-toc-title">Оглавление</p>
+    {% if chapters is empty %}
+        <p class="text-muted-custom small mb-0">Глав пока нет.</p>
+    {% else %}
+        <ol class="book-toc-list">
+            {% for item in chapters %}
+                {% set chapter_url = preview|default(false)
+                    ? '/admin/books/' ~ book.id ~ '/chapters/' ~ item.id ~ '/preview'
+                    : '/books/' ~ book.slug ~ '/chapters/' ~ item.slug %}
+                <li>
+                    <a href="{{ chapter_url }}"
+                       class="book-toc-link{% if current_chapter_id == item.id %} active{% endif %}"
+                       {% if current_chapter_id == item.id %}aria-current="page"{% endif %}>{{ item.title }}</a>
+                </li>
+            {% endfor %}
+        </ol>
+    {% endif %}
+</nav>

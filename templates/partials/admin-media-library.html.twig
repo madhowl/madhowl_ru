@@ -1,0 +1,176 @@
+<div class="media-library" data-media-manager data-media-mode="{{ mode|default('modal') }}"
+     data-list-url="/admin/media/items"
+     data-folders-url="/admin/media/folders"
+     data-upload-url="/admin/media/upload"
+     data-metadata-url="/admin/media/metadata"
+     data-delete-url="/admin/media/delete"
+     data-rename-url="/admin/media/rename"
+     data-move-url="/admin/media/move"
+     data-trash-url="/admin/media/trash"
+     data-trash-restore-url="/admin/media/trash/restore"
+     data-trash-delete-url="/admin/media/trash/delete"
+     data-trash-empty-url="/admin/media/trash/empty"
+     data-bulk-delete-url="/admin/media/bulk/delete"
+     data-bulk-move-url="/admin/media/bulk/move"
+     data-create-folder-url="/admin/media/folders"
+     data-delete-folder-url="/admin/media/folders/delete"
+     data-rename-folder-url="/admin/media/folders/rename"
+     data-move-folder-url="/admin/media/folders/move"
+     data-csrf-token="{{ csrf_token }}">
+    <div class="media-toolbar">
+        <div class="media-tabs" role="tablist" aria-label="Раздел медиатеки">
+            <button type="button" class="media-tab" id="mediaTabCovers" data-scope="covers" role="tab" aria-selected="false">
+                <i class="bi bi-image" aria-hidden="true"></i> Обложки
+            </button>
+            <button type="button" class="media-tab" id="mediaTabEditor" data-scope="editor" role="tab" aria-selected="true">
+                <i class="bi bi-card-image" aria-hidden="true"></i> Изображения статьи
+            </button>
+            {% if mode|default('modal') == 'page' %}
+                <button type="button" class="media-tab media-tab-trash" id="mediaTabTrash" role="tab" aria-selected="false">
+                    <i class="bi bi-trash3" aria-hidden="true"></i> Корзина
+                </button>
+            {% endif %}
+        </div>
+
+        <div class="media-search" data-files-only>
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <label class="visually-hidden" for="mediaSearch">Поиск по имени</label>
+            <input type="search" class="input-custom" id="mediaSearch" placeholder="Поиск по имени...">
+        </div>
+
+        <label class="media-sort" data-files-only>
+            <span class="visually-hidden">Сортировка</span>
+            <select class="input-custom" id="mediaSort">
+                <option value="date:desc">Сначала новые</option>
+                <option value="date:asc">Сначала старые</option>
+                <option value="name:asc">Имя А–Я</option>
+                <option value="name:desc">Имя Я–А</option>
+                <option value="size:desc">Сначала крупные</option>
+                <option value="size:asc">Сначала мелкие</option>
+            </select>
+        </label>
+
+        <label class="media-filter" data-files-only>
+            <input type="checkbox" id="mediaUnusedOnly">
+            <span>Только неиспользуемые</span>
+        </label>
+
+        <label class="btn-custom media-upload-btn" for="mediaUploadInput" tabindex="0" data-files-only>
+            <i class="bi bi-upload" aria-hidden="true"></i> Загрузить
+        </label>
+        <input type="file" id="mediaUploadInput" accept="image/jpeg,image/png,image/webp" hidden>
+
+        <div class="media-view-toggle" role="group" aria-label="Вид медиатеки" data-files-only>
+            <button type="button" class="media-view-btn" data-view="tiles" title="Плитка" aria-pressed="true">
+                <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>
+                <span class="visually-hidden">Плитка</span>
+            </button>
+            <button type="button" class="media-view-btn" data-view="list" title="Список" aria-pressed="false">
+                <i class="bi bi-list-ul" aria-hidden="true"></i>
+                <span class="visually-hidden">Список</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="media-pathbar" id="mediaPathbar" data-files-only>
+        <nav class="media-breadcrumbs" id="mediaBreadcrumbs" aria-label="Текущая папка"></nav>
+        <button type="button" class="btn-outline-custom media-new-folder-btn" id="mediaNewFolderBtn">
+            <i class="bi bi-folder-plus" aria-hidden="true"></i> Новая папка
+        </button>
+    </div>
+
+    <form class="media-folder-form" id="mediaFolderForm" hidden>
+        <span class="media-folder-form-title" id="mediaFolderFormTitle">Новая папка</span>
+        <input type="text" class="input-custom" id="mediaFolderName" maxlength="64"
+               placeholder="Название папки" aria-label="Название папки" autocomplete="off">
+        <span class="media-name-suffix" id="mediaNameSuffix" hidden></span>
+        <select class="input-custom" id="mediaFolderTarget" aria-label="Куда переместить" hidden></select>
+        <button type="submit" class="btn-custom">Сохранить</button>
+        <button type="button" class="btn-outline-custom" id="mediaFolderCancel">Отмена</button>
+        <small id="mediaFormHint">Латиница, цифры, дефис и подчёркивание. До 5 уровней вложенности.</small>
+    </form>
+
+    <form class="media-metadata-form" id="mediaMetadataForm" hidden>
+        <div class="media-metadata-head">
+            <span class="media-metadata-title" id="mediaMetadataTitle">Метаданные файла</span>
+            <span class="media-metadata-file" id="mediaMetadataFileName"></span>
+        </div>
+        <label class="media-metadata-field">
+            <span>Alt-текст</span>
+            <input type="text" class="input-custom" id="mediaMetadataAlt" maxlength="255"
+                   placeholder="Описание изображения для доступности и SEO" autocomplete="off">
+        </label>
+        <label class="media-metadata-field">
+            <span>Подпись</span>
+            <textarea class="input-custom" id="mediaMetadataCaption" maxlength="500" rows="2"
+                      placeholder="Подпись под изображением"></textarea>
+        </label>
+        <div class="media-metadata-actions">
+            <button type="submit" class="btn-custom">Сохранить</button>
+            <button type="button" class="btn-outline-custom" id="mediaMetadataCancel">Отмена</button>
+        </div>
+        <small class="media-metadata-hint">Alt-текст используется при вставке изображения в статью, подпись — как всплывающая подсказка.</small>
+    </form>
+
+    <span id="upload" aria-hidden="true"></span>
+    <div class="media-dropzone" id="mediaDropzone" data-files-only>
+        <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+        <strong>Перетащите изображение сюда</strong>
+        <span>или нажмите «Загрузить». JPEG, PNG или WebP.</span>
+        <small id="mediaScopeHint"></small>
+    </div>
+
+    <div class="media-status" id="mediaStatus" role="status" aria-live="polite" hidden></div>
+
+    {% if mode|default('modal') == 'page' %}
+        <div class="media-bulk-bar" id="mediaBulkBar" hidden>
+            <span class="media-bulk-count" id="mediaBulkCount">Выбрано: 0</span>
+            <button type="button" class="btn-outline-custom media-bulk-btn" id="mediaBulkSelectAll">
+                Выбрать все
+            </button>
+            <button type="button" class="btn-outline-custom media-bulk-btn" id="mediaBulkClearBtn" hidden>
+                Снять выбор
+            </button>
+            <span class="media-bulk-spacer"></span>
+            <button type="button" class="btn-outline-custom media-bulk-btn" id="mediaBulkMoveBtn" disabled>
+                <i class="bi bi-arrows-move" aria-hidden="true"></i> Переместить
+            </button>
+            <button type="button" class="btn-outline-custom media-bulk-btn is-danger" id="mediaBulkDeleteBtn" disabled>
+                <i class="bi bi-trash3" aria-hidden="true"></i> Удалить
+            </button>
+        </div>
+    {% endif %}
+
+    <div class="media-grid" id="mediaGrid"></div>
+    <div class="media-empty" id="mediaEmpty" hidden>
+        <i class="bi bi-images" aria-hidden="true"></i>
+        <p class="mb-1">В этой папке пока пусто.</p>
+        <span>Загрузите изображение или создайте папку.</span>
+    </div>
+
+    {% if mode|default('modal') == 'page' %}
+        <section class="media-trash" id="mediaTrashPanel" hidden>
+            <div class="media-trash-head">
+                <p class="media-trash-note">
+                    Удалённые файлы хранятся <span id="mediaTrashTtl">7</span> дней, затем удаляются автоматически.
+                </p>
+                <button type="button" class="btn-outline-custom media-trash-empty-btn" id="mediaTrashEmptyBtn">
+                    <i class="bi bi-trash3" aria-hidden="true"></i> Очистить корзину
+                </button>
+            </div>
+            <div class="media-grid" id="mediaTrashGrid"></div>
+            <div class="media-empty" id="mediaTrashEmpty" hidden>
+                <i class="bi bi-trash3" aria-hidden="true"></i>
+                <p class="mb-1">Корзина пуста.</p>
+                <span>Удалённые файлы появятся здесь.</span>
+            </div>
+        </section>
+    {% endif %}
+
+    <div class="media-footer">
+        <span class="media-count" id="mediaCount"></span>
+        <button type="button" class="btn-outline-custom media-load-more" id="mediaLoadMore" hidden>
+            Показать ещё
+        </button>
+    </div>
+</div>

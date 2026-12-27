@@ -1,0 +1,37 @@
+{% extends 'layouts/base.html.twig' %}
+
+{% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
+{% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
+
+{% block content %}
+    <main class="container my-5">
+        {% include 'partials/breadcrumbs.html.twig' with {
+            items: breadcrumbs
+        } only %}
+
+        <div class="page-header">
+            <h1>Тег: {{ tag.name }}</h1>
+            {% if tag.description %}
+                <p>{{ tag.description }}</p>
+            {% endif %}
+        </div>
+
+        <div class="row">
+            <div class="col-lg-8">
+                {% for post in posts %}
+                    {% include 'partials/post-card.html.twig' with {post: post} only %}
+                {% else %}
+                    <p class="text-muted">С этим тегом пока нет опубликованных статей.</p>
+                {% endfor %}
+
+                {% include 'partials/pagination.html.twig' with {pagination: pagination} only %}
+            </div>
+
+            <div class="col-lg-4">
+                {% include 'partials/sidebar-categories.html.twig' with {categories: sidebar_categories} only %}
+                {% include 'partials/sidebar-author.html.twig' %}
+                {% include 'partials/sidebar-tags.html.twig' with {tags: tags} only %}
+            </div>
+        </div>
+    </main>
+{% endblock %}

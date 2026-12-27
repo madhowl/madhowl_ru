@@ -1,0 +1,73 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — {{ page_title }}{% endblock %}
+{% block description %}{{ page_subtitle }}.{% endblock %}
+
+{% block content %}
+{% if errors is not empty %}
+    <div class="alert alert-danger" role="alert">
+        {% for error in errors %}<div>{{ error }}</div>{% endfor %}
+    </div>
+{% endif %}
+
+{% include 'partials/admin-autosave.html.twig' %}
+
+<form id="articleForm" action="{{ chapter ? '/admin/books/' ~ book.id ~ '/chapters/' ~ chapter.id : '/admin/books/' ~ book.id ~ '/chapters' }}" method="post" class="panel-card p-4"
+      data-tinymce-base="{{ assets_base }}/assets/vendors/tinymce"
+      data-assets-base="{{ assets_base }}"
+      data-autosave
+      data-autosave-key="book-{{ book.id }}-chapter-{{ chapter ? chapter.id : 'new' }}">
+    <input type="hidden" name="_token" value="{{ csrf_token }}">
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="mb-3">
+                <label for="title" class="form-label-custom">Заголовок главы</label>
+                <input type="text" class="form-control form-control-custom" id="title" name="title" value="{{ form.title }}" maxlength="255" required>
+            </div>
+
+            <div class="mb-3">
+                <label for="slug" class="form-label-custom">Slug</label>
+                <input type="text" class="form-control form-control-custom" id="slug" name="slug" value="{{ form.slug }}" placeholder="Формируется автоматически">
+                <div class="form-text">Публичный адрес: <code>/books/{{ book.slug }}/chapters/{{ form.slug ?: 'slug' }}</code></div>
+            </div>
+
+            <div class="mb-3">
+                <label for="content" class="form-label-custom">Содержимое (HTML)</label>
+                <textarea class="form-control form-control-custom font-monospace" id="content" name="content" rows="18">{{ form.content }}</textarea>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="mb-3">
+                <label for="sort_order" class="form-label-custom">Порядок</label>
+                <input type="number" class="form-control form-control-custom" id="sort_order" name="sort_order" value="{{ form.sort_order }}">
+                <div class="form-text">Главы сортируются по порядку, затем по ID.</div>
+            </div>
+
+            <p class="text-muted-custom small">
+                <i class="bi bi-info-circle" aria-hidden="true"></i>
+                Глава публикуется вместе с книгой. Пока книга в черновике, архиве или с будущей датой, глава скрыта на сайте.
+            </p>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mt-4">
+        <button type="submit" class="btn-custom"><i class="bi bi-check-lg" aria-hidden="true"></i> Сохранить</button>
+        {% if chapter %}
+            <a href="/admin/books/{{ book.id }}/chapters/{{ chapter.id }}/preview" class="btn-outline-custom" target="_blank" rel="noopener"><i class="bi bi-eye" aria-hidden="true"></i> Предпросмотр</a>
+            <a href="/admin/revisions/chapter/{{ chapter.id }}" class="btn-outline-custom"><i class="bi bi-clock-history" aria-hidden="true"></i> История версий</a>
+        {% endif %}
+        <a href="/admin/books/{{ book.id }}/chapters" class="btn-outline-custom">Отмена</a>
+    </div>
+</form>
+
+{% include 'partials/admin-media-manager.html.twig' %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ assets_base }}/assets/vendors/prismjs/prism-bundle.min.js"></script>
+<script src="{{ assets_base }}/assets/vendors/tinymce/tinymce.min.js" referrerpolicy="origin"></script>
+<script src="{{ assets_base }}/assets/js/media-manager.js"></script>
+<script src="{{ assets_base }}/assets/js/article-editor.js"></script>
+{% endblock %}

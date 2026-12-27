@@ -1,0 +1,54 @@
+{% extends 'layouts/base.html.twig' %}
+
+{% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
+{% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
+
+{% block styles %}
+    <link href="{{ assets_base }}/assets/vendors/prismjs/plugins/line-numbers/prism-line-numbers.min.css" rel="stylesheet">
+    <link href="{{ assets_base }}/assets/css/prism-theme.css" rel="stylesheet">
+{% endblock %}
+
+{% block content %}
+    <main class="container my-5">
+        {% include 'partials/breadcrumbs.html.twig' with {items: breadcrumbs} only %}
+
+        <div class="row">
+            <div class="col-lg-8">
+                <article class="post-card post-article">
+                    <header class="post-header">
+                        <h1>{{ page.title }}</h1>
+                        {% if page.updated_at %}
+                            <div class="post-byline">
+                                <span>
+                                    <i class="bi bi-calendar3"></i>
+                                    <time datetime="{{ page.updated_at|date('Y-m-d') }}">{{ page.updated_at|date('d.m.Y') }}</time>
+                                </span>
+                            </div>
+                        {% endif %}
+                    </header>
+
+                    <div class="post-body article-content">
+                        {% if page.content %}
+                            {{ page.content|raw }}
+                        {% else %}
+                            <p class="text-muted-custom">Содержимое страницы пока не заполнено.</p>
+                        {% endif %}
+                    </div>
+                </article>
+            </div>
+
+            <div class="col-lg-4">
+                {% include 'partials/sidebar-categories.html.twig' with {categories: sidebar_categories} only %}
+                {% include 'partials/sidebar-author.html.twig' %}
+                {% include 'partials/sidebar-tags.html.twig' with {tags: tags} only %}
+            </div>
+        </div>
+    </main>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ assets_base }}/assets/vendors/prismjs/prism-bundle.min.js" defer></script>
+    <script src="{{ assets_base }}/assets/vendors/prismjs/plugins/line-numbers/prism-line-numbers.min.js" defer></script>
+    <script src="{{ assets_base }}/assets/js/prism-article.js" defer></script>
+    <script src="{{ assets_base }}/assets/js/article.js" defer></script>
+{% endblock %}

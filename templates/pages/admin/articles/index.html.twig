@@ -1,0 +1,224 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — {{ trashed ? 'Корзина статей' : 'Статьи' }}{% endblock %}
+{% block description %}Управление статьями {{ site.name }}.{% endblock %}
+
+{% block content %}
+<div class="panel-card">
+    <div class="panel-header">
+        <span>{{ trashed ? 'Корзина статей' : 'Все статьи' }}</span>
+        <div class="d-flex flex-wrap gap-2">
+            {% if trashed %}
+                <a href="/admin/articles" class="btn-outline-custom"><i class="bi bi-arrow-left" aria-hidden="true"></i> К списку статей</a>
+            {% else %}
+                <a href="/admin/articles?trashed=1" class="btn-outline-custom"><i class="bi bi-trash" aria-hidden="true"></i> Корзина</a>
+                <a href="/admin/articles/create" class="btn-custom"><i class="bi bi-plus-lg" aria-hidden="true"></i> Новая статья</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <form action="/admin/articles" method="get" class="table-toolbar">
+        {% if trashed %}<input type="hidden" name="trashed" value="1">{% endif %}
+        <div class="table-search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <label class="visually-hidden" for="q">Поиск</label>
+            <input type="search" class="input-custom" id="q" name="q" value="{{ filters.q|default('') }}" placeholder="Поиск по заголовку...">
+        </div>
+        <select class="form-select form-control-custom" name="status" aria-label="Статус">
+            <option value="">Все статусы</option>
+            <option value="draft"{% if filters.status|default('') == 'draft' %} selected{% endif %}>Черновики</option>
+            <option value="published"{% if filters.status|default('') == 'published' %} selected{% endif %}>Опубликованные</option>
+            <option value="scheduled"{% if filters.status|default('') == 'scheduled' %} selected{% endif %}>Запланированные</option>
+            <option value="archived"{% if filters.status|default('') == 'archived' %} selected{% endif %}>Архив</option>
+        </select>
+        <select class="form-select form-control-custom" name="category" aria-label="Категория">
+            <option value="">Все категории</option>
+            {% for option in category_options %}
+                <option value="{{ option.id }}"{% if filters.category|default(0) == option.id %} selected{% endif %}>{% if option.depth > 0 %}{% for i in 1..option.depth %}&nbsp;&nbsp;{% endfor %}{% endif %}{{ option.name }}</option>
+            {% endfor %}
+        </select>
+        <select class="form-select form-control-custom" name="tag" aria-label="Тег">
+            <option value="">Все теги</option>
+            {% for tag in tag_options %}
+                <option value="{{ tag.id }}"{% if filters.tag|default(0) == tag.id %} selected{% endif %}>{{ tag.name }}</option>
+            {% endfor %}
+        </select>
+        <select class="form-select form-control-custom" name="author" aria-label="Автор">
+            <option value="">Все авторы</option>
+            {% for author in author_options %}
+                <option value="{{ author.id }}"{% if filters.author|default(0) == author.id %} selected{% endif %}>{{ author.name }}</option>
+            {% endfor %}
+        </select>
+        <label class="filter-field">
+            <span>Опубликовано с</span>
+            <input type="date" class="form-control-custom" name="date_from" value="{{ filters.date_from|default('') }}">
+        </label>
+        <label class="filter-field">
+            <span>по</span>
+            <input type="date" class="form-control-custom" name="date_to" value="{{ filters.date_to|default('') }}">
+        </label>
+        <select class="form-select form-control-custom" name="sort" aria-label="Сортировка">
+            <option value="created_at"{% if current_sort == 'created_at' %} selected{% endif %}>Дата создания</option>
+            <option value="updated_at"{% if current_sort == 'updated_at' %} selected{% endif %}>Дата изменения</option>
+            <option value="published_at"{% if current_sort == 'published_at' %} selected{% endif %}>Дата публикации</option>
+            <option value="title"{% if current_sort == 'title' %} selected{% endif %}>Заголовок</option>
+            {% if trashed %}<option value="deleted_at"{% if current_sort == 'deleted_at' %} selected{% endif %}>Дата удаления</option>{% endif %}
+        </select>
+        <select class="form-select form-control-custom" name="dir" aria-label="Направление сортировки">
+            <option value="desc"{% if current_dir == 'desc' %} selected{% endif %}>По убыванию</option>
+            <option value="asc"{% if current_dir == 'asc' %} selected{% endif %}>По возрастанию</option>
+        </select>
+        <select class="form-select form-control-custom" name="per_page" aria-label="Строк на странице">
+            {% for size in [10, 20, 50] %}
+                <option value="{{ size }}"{% if per_page == size %} selected{% endif %}>{{ size }} на странице</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn-custom">Найти</button>
+        {% if filters is not empty %}
+            <a href="/admin/articles{% if trashed %}?trashed=1{% endif %}" class="btn-outline-custom">Сбросить</a>
+        {% endif %}
+    </form>
+
+    {% if posts is not empty %}
+        <form id="articlesBulkForm" action="/admin/articles/bulk" method="post" class="bulk-bar" data-bulk-form>
+            <input type="hidden" name="_token" value="{{ csrf_token }}">
+            <input type="hidden" name="redirect" value="{{ current_url }}">
+            <span class="bulk-count" role="status" aria-live="polite" aria-atomic="true">Выбрано: <span data-bulk-count>0</span></span>
+            {% if trashed %}
+                <button type="submit" name="action" value="restore" class="btn-outline-custom bulk-btn"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Восстановить</button>
+                <button type="submit" name="action" value="force_delete" class="btn-outline-custom bulk-btn is-danger" data-confirm="Удалить выбранные статьи окончательно? Статистика просмотров будет удалена."><i class="bi bi-x-octagon" aria-hidden="true"></i> Удалить окончательно</button>
+            {% else %}
+                <button type="submit" name="action" value="publish" class="btn-outline-custom bulk-btn"><i class="bi bi-send" aria-hidden="true"></i> Опубликовать</button>
+                <button type="submit" name="action" value="unpublish" class="btn-outline-custom bulk-btn"><i class="bi bi-eye-slash" aria-hidden="true"></i> Снять с публикации</button>
+                <button type="submit" name="action" value="trash" class="btn-outline-custom bulk-btn is-danger" data-confirm="Переместить выбранные статьи в корзину?"><i class="bi bi-trash" aria-hidden="true"></i> В корзину</button>
+                <details class="bulk-categories">
+                    <summary class="btn-outline-custom bulk-btn"><i class="bi bi-folder2-open" aria-hidden="true"></i> Заменить категории</summary>
+                    <div class="bulk-categories-panel">
+                        <fieldset>
+                            <legend>Новые категории для выбранных статей</legend>
+                            <div class="bulk-categories-list">
+                                {% for option in category_options %}
+                                    <label class="bulk-category-option">
+                                        <input type="checkbox" name="category_ids[]" value="{{ option.id }}" class="form-check-input">
+                                        <span>{% if option.depth > 0 %}{% for i in 1..option.depth %}— {% endfor %}{% endif %}{{ option.name }}</span>
+                                    </label>
+                                {% endfor %}
+                            </div>
+                            <p class="small text-muted-custom mb-0">Если ничего не выбрать, категории будут очищены.</p>
+                        </fieldset>
+                        <button type="submit" name="action" value="replace_categories" class="btn-custom bulk-btn">Применить</button>
+                    </div>
+                </details>
+            {% endif %}
+        </form>
+    {% endif %}
+
+    {% if posts is empty %}
+        <div class="p-4 text-muted-custom">{{ trashed ? 'В корзине статей нет.' : 'Статей пока нет.' }}</div>
+    {% else %}
+        <div class="table-responsive">
+            <table class="table-custom">
+                <thead>
+                <tr>
+                    <th scope="col"><input type="checkbox" class="form-check-input bulk-check" data-bulk-select-all aria-label="Выбрать все статьи"></th>
+                    <th scope="col">Заголовок</th>
+                    <th scope="col">Категория</th>
+                    <th scope="col">Дата</th>
+                    <th scope="col">Просмотры</th>
+                    <th scope="col">Статус</th>
+                    <th scope="col" class="text-end">Действия</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for post in posts %}
+                    <tr>
+                        <td>
+                            {% if post.can_manage %}
+                                <input type="checkbox" class="form-check-input bulk-check" name="ids[]" value="{{ post.id }}" form="articlesBulkForm" data-bulk-item aria-label="Выбрать статью «{{ post.title }}»">
+                            {% else %}
+                                <span class="text-muted-custom" title="Чужой материал" aria-label="Чужой материал"><i class="bi bi-lock" aria-hidden="true"></i></span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if post.is_trashed %}
+                                {{ post.title }}
+                            {% elseif post.can_manage %}
+                                <a href="{{ post.is_live ? post.view_url : post.edit_url }}" class="post-row-title">{{ post.title }}</a>
+                            {% elseif post.is_live %}
+                                <a href="{{ post.view_url }}" class="post-row-title">{{ post.title }}</a>
+                            {% else %}
+                                {{ post.title }}
+                            {% endif %}
+                            {% if post.author %}<div class="small text-muted-custom">{{ post.author }}</div>{% endif %}
+                        </td>
+                        <td>{{ post.category }}</td>
+                        <td>{{ post.date }}</td>
+                        <td>{{ post.views|number_format(0, ',', ' ') }}</td>
+                        <td>
+                            {% if post.is_trashed %}
+                                <span class="badge-custom danger">В корзине</span>
+                            {% elseif post.status == 'published' %}
+                                <span class="badge-custom success">Опубликовано</span>
+                            {% elseif post.status == 'scheduled' %}
+                                <span class="badge-custom warning">Запланирована</span>
+                            {% elseif post.status == 'draft' %}
+                                <span class="badge-custom secondary">Черновик</span>
+                            {% else %}
+                                <span class="badge-custom secondary">Архив</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="row-actions">
+                                {% if not post.can_manage %}
+                                    <span class="badge-custom secondary" title="Редактировать может только автор или администратор">Чужой материал</span>
+                                {% elseif post.is_trashed %}
+                                    <form action="/admin/articles/{{ post.id }}/restore" method="post" class="d-inline m-0">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn" title="Восстановить" aria-label="Восстановить «{{ post.title }}»"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
+                                    </form>
+                                    <form action="/admin/articles/{{ post.id }}/force-delete" method="post" class="d-inline m-0" data-confirm="Удалить статью «{{ post.title }}» окончательно? Статистика просмотров будет удалена.">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn danger" title="Удалить окончательно" aria-label="Удалить окончательно «{{ post.title }}»"><i class="bi bi-x-octagon" aria-hidden="true"></i></button>
+                                    </form>
+                                {% else %}
+                                    <a href="{{ post.edit_url }}" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ post.title }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                    <a href="{{ post.preview_url }}" class="icon-btn" title="Предпросмотр" aria-label="Предпросмотр «{{ post.title }}»" target="_blank" rel="noopener"><i class="bi bi-eye" aria-hidden="true"></i></a>
+                                    {% if post.can_publish %}
+                                        <form action="/admin/articles/{{ post.id }}/publish" method="post" class="d-inline m-0">
+                                            <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="redirect" value="{{ current_url }}">
+                                            <button type="submit" class="icon-btn" title="Опубликовать" aria-label="Опубликовать «{{ post.title }}»"><i class="bi bi-send" aria-hidden="true"></i></button>
+                                        </form>
+                                    {% endif %}
+                                    {% if post.can_unpublish %}
+                                        <form action="/admin/articles/{{ post.id }}/unpublish" method="post" class="d-inline m-0">
+                                            <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="redirect" value="{{ current_url }}">
+                                            <button type="submit" class="icon-btn" title="Снять с публикации" aria-label="Снять с публикации «{{ post.title }}»"><i class="bi bi-eye-slash" aria-hidden="true"></i></button>
+                                        </form>
+                                    {% endif %}
+                                    {% if post.is_live %}
+                                        <a href="{{ post.view_url }}" class="icon-btn" title="Открыть" aria-label="Открыть «{{ post.title }}»"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                                    {% endif %}
+                                    <form action="/admin/articles/{{ post.id }}/delete" method="post" class="d-inline m-0" data-confirm="Переместить статью «{{ post.title }}» в корзину?">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn danger" title="В корзину" aria-label="Удалить «{{ post.title }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if pagination.last_page > 1 %}
+            <div class="table-pagination">
+                <span class="pagination-info">Показано {{ pagination.from }}–{{ pagination.to }} из {{ pagination.total }}</span>
+                {% include 'partials/pagination.html.twig' with {pagination: pagination} only %}
+            </div>
+        {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

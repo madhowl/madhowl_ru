@@ -1,0 +1,57 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — Теги{% endblock %}
+{% block description %}Управление тегами {{ site.name }}.{% endblock %}
+
+{% block content %}
+<div class="panel-card">
+    <div class="panel-header">
+        <span>Все теги</span>
+        <a href="/admin/tags/create" class="btn-custom"><i class="bi bi-plus-lg" aria-hidden="true"></i> Новый тег</a>
+    </div>
+
+    {% if tags is empty %}
+        <div class="p-4 text-muted-custom">Тегов пока нет.</div>
+    {% else %}
+        <div class="table-responsive">
+            <table class="table-custom">
+                <thead>
+                <tr>
+                    <th scope="col">Название</th>
+                    <th scope="col">Slug</th>
+                    <th scope="col">Статей</th>
+                    <th scope="col" class="text-end">Действия</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for tag in tags %}
+                    {% set linked_count = tag.articles_count %}
+                    {% if linked_count % 10 == 1 and linked_count % 100 != 11 %}
+                        {% set articles_word = 'статья' %}
+                    {% elseif linked_count % 10 >= 2 and linked_count % 10 <= 4 and (linked_count % 100 < 10 or linked_count % 100 >= 20) %}
+                        {% set articles_word = 'статьи' %}
+                    {% else %}
+                        {% set articles_word = 'статей' %}
+                    {% endif %}
+                    <tr>
+                        <td>{{ tag.name }}</td>
+                        <td><code>{{ tag.slug }}</code></td>
+                        <td>{{ linked_count }}</td>
+                        <td class="text-end">
+                            <div class="row-actions">
+                                <a href="/admin/tags/{{ tag.id }}/edit" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ tag.name }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                <form action="/admin/tags/{{ tag.id }}/delete" method="post" class="d-inline m-0" data-confirm="Удалить тег «{{ tag.name }}»?{% if linked_count > 0 %} Будет отвязано {{ linked_count }} {{ articles_word }}; сами статьи сохранятся.{% endif %}">
+                                    <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                    {% if linked_count > 0 %}<input type="hidden" name="confirm_detach" value="1">{% endif %}
+                                    <button type="submit" class="icon-btn danger" title="Удалить" aria-label="Удалить «{{ tag.name }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

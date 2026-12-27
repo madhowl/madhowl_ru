@@ -1,0 +1,17 @@
+{% if previous_post or next_post %}
+    <nav class="post-nav" aria-label="Навигация по статьям">
+        {% if previous_post %}
+            <a class="post-nav-link post-nav-link--prev" href="/post/{{ previous_post.slug }}" rel="prev">
+                <span class="post-nav-label"><i class="bi bi-arrow-left"></i> Предыдущая статья</span>
+                <span class="post-nav-title">{{ previous_post.title }}</span>
+            </a>
+        {% endif %}
+
+        {% if next_post %}
+            <a class="post-nav-link post-nav-link--next" href="/post/{{ next_post.slug }}" rel="next">
+                <span class="post-nav-label">Следующая статья <i class="bi bi-arrow-right"></i></span>
+                <span class="post-nav-title">{{ next_post.title }}</span>
+            </a>
+        {% endif %}
+    </nav>
+{% endif %}

@@ -1,0 +1,70 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — Профиль{% endblock %}
+{% block description %}Профиль пользователя {{ site.name }}.{% endblock %}
+
+{% block content %}
+{% if errors is not empty %}
+    <div class="alert alert-danger" role="alert">
+        {% for error in errors %}<div>{{ error }}</div>{% endfor %}
+    </div>
+{% endif %}
+
+<div class="panel-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <div class="fw-bold">{{ profile_user.name }}</div>
+            <div class="text-muted-custom small">{{ profile_user.email }}</div>
+        </div>
+        <div class="text-muted-custom small">
+            На сайте с {{ member_since }} · статей: {{ stats.articles }} · книг: {{ stats.books }}
+        </div>
+    </div>
+</div>
+
+<form action="/admin/profile" method="post" class="panel-card p-4">
+    <input type="hidden" name="_token" value="{{ csrf_token }}">
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <h2 class="h6 fw-bold mb-3">Личные данные</h2>
+
+            <div class="mb-3">
+                <label for="name" class="form-label-custom">Имя</label>
+                <input type="text" class="form-control form-control-custom" id="name" name="name" value="{{ form.name }}" maxlength="255" autocomplete="name" required>
+            </div>
+
+            <div class="mb-3">
+                <label for="email" class="form-label-custom">Email</label>
+                <input type="email" class="form-control form-control-custom" id="email" name="email" value="{{ form.email }}" maxlength="255" autocomplete="email" required>
+                <div class="form-text">Email используется для входа в админку.</div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <h2 class="h6 fw-bold mb-3">Смена пароля</h2>
+
+            <div class="mb-3">
+                <label for="current_password" class="form-label-custom">Текущий пароль</label>
+                <input type="password" class="form-control form-control-custom" id="current_password" name="current_password" autocomplete="current-password">
+            </div>
+
+            <div class="mb-3">
+                <label for="password" class="form-label-custom">Новый пароль</label>
+                <input type="password" class="form-control form-control-custom" id="password" name="password" autocomplete="new-password">
+            </div>
+
+            <div class="mb-3">
+                <label for="password_confirmation" class="form-label-custom">Подтверждение нового пароля</label>
+                <input type="password" class="form-control form-control-custom" id="password_confirmation" name="password_confirmation" autocomplete="new-password">
+                <div class="form-text">Не менее 12 символов, хотя бы одна буква и одна цифра. Оставьте поля пустыми, чтобы не менять пароль.</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mt-4">
+        <button type="submit" class="btn-custom"><i class="bi bi-check-lg" aria-hidden="true"></i> Сохранить профиль</button>
+        <a href="/admin" class="btn-outline-custom">Отмена</a>
+    </div>
+</form>
+{% endblock %}

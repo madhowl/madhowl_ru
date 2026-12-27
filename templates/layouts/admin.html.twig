@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <meta name="description" content="{% block description %}{{ default_description }}{% endblock %}">
+    <title>{% block title %}{{ site.name }}{% endblock %}</title>
+    {% include 'partials/theme-init.html.twig' %}
+    {% include 'partials/admin-init.html.twig' %}
+    <link rel="icon" href="{{ assets_base }}/images/madhowl.png">
+    <link href="{{ assets_base }}/assets/vendors/bootstrap5/css/bootstrap.min.css" rel="stylesheet">
+    <link href="{{ assets_base }}/assets/vendors/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
+    <link href="{{ assets_base }}/assets/css/style.css" rel="stylesheet">
+    {% block styles %}{% endblock %}
+</head>
+<body>
+
+<a class="skip-link" href="#adminMain">Перейти к содержимому</a>
+
+<div class="admin-layout">
+    {% include 'partials/admin-sidebar.html.twig' with {active_nav: active_nav|default('dashboard'), admin_user: admin_user, attention_count: attention_count|default(0)} only %}
+    <div class="admin-sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+
+    <main class="admin-main" id="adminMain" tabindex="-1">
+        {% include 'partials/admin-topbar.html.twig' with {page_title: page_title, page_subtitle: page_subtitle, search_query: search_query|default(''), attention_count: attention_count|default(0), system_health: system_health|default(null)} only %}
+        {% include 'partials/flash.html.twig' %}
+        {% block content %}{% endblock %}
+    </main>
+</div>
+
+{% block modals %}
+    {% include 'partials/admin-modals.html.twig' with {article_categories: article_categories|default([])} only %}
+{% endblock %}
+
+{% include 'partials/scripts.html.twig' %}
+<script src="{{ assets_base }}/assets/js/confirm-actions.js"></script>
+<script src="{{ assets_base }}/assets/js/admin-bulk.js"></script>
+<script src="{{ assets_base }}/assets/js/dashboard.js"></script>
+{% block scripts %}{% endblock %}
+<script src="{{ assets_base }}/assets/js/admin-autosave.js"></script>
+</body>
+</html>

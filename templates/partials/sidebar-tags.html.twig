@@ -1,0 +1,8 @@
+<div class="sidebar-card">
+    <h6 class="fw-bold mb-3">ТЕГИ</h6>
+    <div>
+        {% for tag in tags %}
+            <a href="/tags/{{ tag.slug }}" class="tag">{{ tag.name }}</a>
+        {% endfor %}
+    </div>
+</div>

@@ -1,0 +1,65 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — {{ page_title }}{% endblock %}
+{% block description %}{{ page_subtitle }}.{% endblock %}
+
+{% block content %}
+{% if errors is not empty %}
+    <div class="alert alert-danger" role="alert">
+        {% for error in errors %}<div>{{ error }}</div>{% endfor %}
+    </div>
+{% endif %}
+
+<form action="{{ user ? '/admin/users/' ~ user.id : '/admin/users' }}" method="post" class="panel-card p-4">
+    <input type="hidden" name="_token" value="{{ csrf_token }}">
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="mb-3">
+                <label for="name" class="form-label-custom">Имя</label>
+                <input type="text" class="form-control form-control-custom" id="name" name="name" value="{{ form.name }}" maxlength="255" autocomplete="name" required>
+            </div>
+
+            <div class="mb-3">
+                <label for="email" class="form-label-custom">Email</label>
+                <input type="email" class="form-control form-control-custom" id="email" name="email" value="{{ form.email }}" maxlength="255" autocomplete="email" required>
+                <div class="form-text">Используется для входа в админку.</div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="mb-3">
+                <label for="role" class="form-label-custom">Роль</label>
+                <select class="form-select form-control-custom" id="role" name="role" required>
+                    {% for value, label in role_options %}
+                        <option value="{{ value }}"{% if form.role == value %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <div class="form-text">Администратор управляет пользователями, редиректами, настройками, системой и журналом действий. Редактор работает с контентом и медиатекой.</div>
+            </div>
+
+            <div class="mb-3">
+                <label for="password" class="form-label-custom">{% if user %}Новый пароль{% else %}Пароль{% endif %}</label>
+                <input type="password" class="form-control form-control-custom" id="password" name="password" autocomplete="new-password"{% if user is null %} required{% endif %}>
+            </div>
+
+            <div class="mb-3">
+                <label for="password_confirmation" class="form-label-custom">Подтверждение пароля</label>
+                <input type="password" class="form-control form-control-custom" id="password_confirmation" name="password_confirmation" autocomplete="new-password"{% if user is null %} required{% endif %}>
+                <div class="form-text">
+                    {% if user %}
+                        Оставьте поля пароля пустыми, чтобы не менять текущий пароль.
+                    {% else %}
+                        Не менее 12 символов, хотя бы одна буква и одна цифра.
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mt-4">
+        <button type="submit" class="btn-custom"><i class="bi bi-check-lg" aria-hidden="true"></i> Сохранить</button>
+        <a href="/admin/users" class="btn-outline-custom">Отмена</a>
+    </div>
+</form>
+{% endblock %}

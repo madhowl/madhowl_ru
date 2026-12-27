@@ -1,0 +1,180 @@
+/* ===== Prism.js: тема блоков кода (Dracula) ===== */
+
+pre[class*="language-"] {
+    position: relative;
+    margin-bottom: 1.5rem;
+    padding: 1.25rem;
+    overflow-x: auto;
+    background-color: #282A36;
+    color: #F8F8F2;
+    border: 3px solid var(--border, #000000);
+    border-radius: var(--radius-sm, 12px);
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    tab-size: 4;
+}
+
+pre[class*="language-"]:focus-visible {
+    outline: 3px solid var(--focus, #5B3FD1);
+    outline-offset: 3px;
+}
+
+pre[class*="language-"] code {
+    display: block;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    border-radius: 0;
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+}
+
+/* Токены */
+.token.comment,
+.token.prolog,
+.token.doctype,
+.token.cdata {
+    color: #6272A4;
+}
+
+.token.punctuation {
+    color: #F8F8F2;
+}
+
+.token.namespace {
+    opacity: 0.7;
+}
+
+.token.property,
+.token.tag,
+.token.constant,
+.token.symbol,
+.token.deleted {
+    color: #FF79C6;
+}
+
+.token.boolean,
+.token.number {
+    color: #BD93F9;
+}
+
+.token.selector,
+.token.attr-name,
+.token.string,
+.token.char,
+.token.builtin,
+.token.inserted {
+    color: #F1FA8C;
+}
+
+.token.operator,
+.token.entity,
+.token.url,
+.language-css .token.string,
+.style .token.string {
+    color: #FF79C6;
+}
+
+.token.atrule,
+.token.attr-value,
+.token.keyword {
+    color: #FF79C6;
+}
+
+.token.function,
+.token.class-name {
+    color: #50FA7B;
+}
+
+.token.regex,
+.token.important,
+.token.variable {
+    color: #8BE9FD;
+}
+
+.token.important,
+.token.bold {
+    font-weight: 700;
+}
+
+.token.italic {
+    font-style: italic;
+}
+
+/* ===== Обёртка, кнопка копирования и нумерация строк ===== */
+.code-block {
+    position: relative;
+    margin-bottom: 1.5rem;
+}
+
+.code-block pre[class*="language-"] {
+    margin-bottom: 0;
+}
+
+.code-copy {
+    position: absolute;
+    top: 0.6rem;
+    right: 0.6rem;
+    z-index: 2;
+    padding: 0.3rem 0.65rem;
+    background-color: #44475A;
+    color: #F8F8F2;
+    border: 2px solid #6272A4;
+    border-radius: 6px;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.code-copy:hover,
+.code-copy:focus-visible {
+    background-color: #6272A4;
+    color: #FFFFFF;
+}
+
+.code-copy:focus-visible {
+    outline: 2px solid var(--focus, #5B3FD1);
+    outline-offset: 2px;
+}
+
+.code-copy.is-copied {
+    background-color: #50FA7B;
+    border-color: #50FA7B;
+    color: #282A36;
+}
+
+.code-copy.is-error {
+    background-color: #FF5555;
+    border-color: #FF5555;
+    color: #FFFFFF;
+}
+
+pre[class*="language-"].line-numbers {
+    padding-left: 3.8em;
+}
+
+.line-numbers .line-numbers-rows {
+    border-right-color: #6272A4;
+}
+
+.line-numbers-rows > span:before {
+    color: #6272A4;
+}
+
+@media print {
+    .code-copy {
+        display: none;
+    }
+
+    pre[class*="language-"] {
+        border-color: #000000;
+        box-shadow: none;
+    }
+}

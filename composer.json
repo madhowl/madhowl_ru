@@ -1,17 +1,66 @@
 {
-    "name": "madhowl/mvc-2026",
-    "description": "MVC Project 2026",
-    "license": "MIT",
-    "autoload": {
-        "psr-4": {
-            "App\\": "src/"
-        }
-    },
-    "authors": [
-        {
-            "name": "MadHowl",
-            "email": "madhowl@yandex.ru"
-        }
-    ],
-    "require": {}
+  "name": "madhowl/mvc-2026",
+  "description": "MVC Project 2026",
+  "license": "MIT",
+  "autoload": {
+    "psr-4": {
+      "App\\": "src/"
+    }
+  },
+  "authors": [
+    {
+      "name": "MadHowl",
+      "email": "madhowl@yandex.ru"
+    }
+  ],
+  "require": {
+    "php": "^8.3",
+    "twig/twig": "^3.31",
+    "vlucas/phpdotenv": "^5.8",
+    "league/route": "^7.0",
+    "league/container": "^5.2",
+    "laminas/laminas-diactoros": "^3.10",
+    "filp/whoops": "^2.19",
+    "laminas/laminas-httphandlerrunner": "^2.15",
+    "ext-pdo": "*",
+    "ext-gd": "*",
+    "ext-fileinfo": "*",
+    "ext-session": "*",
+    "illuminate/database": "^12.0",
+    "symfony/html-sanitizer": "^7.4",
+    "ext-dom": "*",
+    "ext-zip": "*"
+  },
+  "require-dev": {
+    "friendsofphp/php-cs-fixer": "^3.95",
+    "symfony/var-dumper": "^7.4",
+    "phpunit/phpunit": "^11.5",
+    "phpstan/phpstan": "^2.1"
+  },
+  "suggest": {
+    "ext-exif": "Поворот JPEG-превью по EXIF; без расширения фото с телефона могут быть повёрнуты"
+  },
+  "scripts": {
+    "dev": "bash bin/dev-server.sh",
+    "lint": "find src public bin install config tests -name '*.php' -exec php -l {} \\;",
+    "twig:lint": "php bin/lint-twig.php",
+    "frontend:check": "bash bin/check-frontend.sh",
+    "cs": "vendor/bin/php-cs-fixer fix",
+    "cs:check": "vendor/bin/php-cs-fixer fix --dry-run --diff",
+    "test": "vendor/bin/phpunit",
+    "test:one": "vendor/bin/phpunit",
+    "stan": "vendor/bin/phpstan analyse",
+    "audit:check": "composer audit --no-interaction",
+    "check:fast": "bash bin/check-fast.sh",
+    "check:quiet": "bash bin/check-quiet.sh",
+    "ui:smoke": "bash bin/ui-smoke.sh",
+    "check": [
+      "@lint",
+      "@twig:lint",
+      "@frontend:check",
+      "@cs:check",
+      "@test",
+      "@stan"
+    ]
+  }
 }

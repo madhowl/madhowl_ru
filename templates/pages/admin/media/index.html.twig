@@ -1,0 +1,21 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — Медиатека{% endblock %}
+{% block description %}Управление изображениями {{ site.name }}.{% endblock %}
+
+{% block content %}
+<div class="panel-card">
+    <div class="panel-header media-panel-header">
+        <span>Файлы и папки</span>
+        <span class="panel-header-meta">Обложки и изображения статей и книг</span>
+    </div>
+
+    <div class="media-page">
+        {% include 'partials/admin-media-library.html.twig' with {mode: 'page'} only %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ assets_base }}/assets/js/media-manager.js"></script>
+{% endblock %}

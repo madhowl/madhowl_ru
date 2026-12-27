@@ -1,0 +1,82 @@
+{% extends 'layouts/admin.html.twig' %}
+
+{% block title %}{{ site.name }} — Главы книги{% endblock %}
+{% block description %}Главы книги «{{ book.title }}».{% endblock %}
+
+{% block content %}
+<div class="panel-card">
+    <div class="panel-header">
+        <span>{{ trashed ? 'Корзина глав' : 'Главы книги' }}: {{ book.title }}</span>
+        <div class="d-flex flex-wrap gap-2">
+            {% if trashed %}
+                <a href="/admin/books/{{ book.id }}/chapters" class="btn-outline-custom"><i class="bi bi-arrow-left" aria-hidden="true"></i> К главам</a>
+            {% else %}
+                <a href="/admin/books/{{ book.id }}/chapters?trashed=1" class="btn-outline-custom"><i class="bi bi-trash" aria-hidden="true"></i> Корзина</a>
+                <a href="/admin/books/{{ book.id }}/chapters/create" class="btn-custom"><i class="bi bi-plus-lg" aria-hidden="true"></i> Новая глава</a>
+            {% endif %}
+            <a href="/admin/books/{{ book.id }}/edit" class="btn-outline-custom"><i class="bi bi-pencil" aria-hidden="true"></i> Книга</a>
+            <a href="/admin/books" class="btn-outline-custom"><i class="bi bi-arrow-left" aria-hidden="true"></i> Все книги</a>
+        </div>
+    </div>
+
+    {% if chapters is empty %}
+        <div class="p-4 text-muted-custom">{{ trashed ? 'В корзине глав нет.' : 'У книги пока нет глав. Добавьте первую главу, чтобы опубликовать книгу.' }}</div>
+    {% else %}
+        <div class="table-responsive">
+            <table class="table-custom">
+                <thead>
+                <tr>
+                    <th scope="col">Порядок</th>
+                    <th scope="col">Заголовок</th>
+                    <th scope="col">Slug</th>
+                    <th scope="col">Дата</th>
+                    <th scope="col">Просмотры</th>
+                    <th scope="col" class="text-end">Действия</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for chapter in chapters %}
+                    <tr>
+                        <td>{{ chapter.sort_order }}</td>
+                        <td>
+                            {% if chapter.is_live and not chapter.is_trashed %}
+                                <a href="{{ chapter.view_url }}" class="post-row-title" target="_blank" rel="noopener">{{ chapter.title }}</a>
+                            {% else %}
+                                {{ chapter.title }}
+                            {% endif %}
+                        </td>
+                        <td><code>{{ chapter.slug }}</code></td>
+                        <td>{{ chapter.date }}</td>
+                        <td>{{ chapter.views|number_format(0, ',', ' ') }}</td>
+                        <td class="text-end">
+                            <div class="row-actions">
+                                {% if chapter.is_trashed %}
+                                    <form action="/admin/books/{{ book.id }}/chapters/{{ chapter.id }}/restore" method="post" class="d-inline m-0">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn" title="Восстановить" aria-label="Восстановить «{{ chapter.title }}»"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
+                                    </form>
+                                    <form action="/admin/books/{{ book.id }}/chapters/{{ chapter.id }}/force-delete" method="post" class="d-inline m-0" data-confirm="Удалить главу «{{ chapter.title }}» окончательно?">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn danger" title="Удалить окончательно" aria-label="Удалить окончательно «{{ chapter.title }}»"><i class="bi bi-x-octagon" aria-hidden="true"></i></button>
+                                    </form>
+                                {% else %}
+                                    <a href="{{ chapter.edit_url }}" class="icon-btn" title="Редактировать" aria-label="Редактировать «{{ chapter.title }}»"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                    <a href="{{ chapter.preview_url }}" class="icon-btn" title="Предпросмотр" aria-label="Предпросмотр «{{ chapter.title }}»" target="_blank" rel="noopener"><i class="bi bi-eye" aria-hidden="true"></i></a>
+                                    {% if chapter.is_live %}
+                                        <a href="{{ chapter.view_url }}" class="icon-btn" title="Открыть" aria-label="Открыть «{{ chapter.title }}»" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                                    {% endif %}
+                                    <form action="/admin/books/{{ book.id }}/chapters/{{ chapter.id }}/delete" method="post" class="d-inline m-0" data-confirm="Переместить главу «{{ chapter.title }}» в корзину?">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="icon-btn danger" title="В корзину" aria-label="Удалить «{{ chapter.title }}»"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

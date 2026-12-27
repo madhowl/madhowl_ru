@@ -1,0 +1,9 @@
+<nav class="pagination-custom" aria-label="Навигация по страницам">
+    {% for page in pagination.pages %}
+        {% if page.dots %}
+            <span class="page-dots" aria-hidden="true">…</span>
+        {% else %}
+            <a href="{{ page.url }}" class="page-link{% if page.active %} active{% endif %}"{% if page.active %} aria-current="page"{% endif %}>{{ page.number }}</a>
+        {% endif %}
+    {% endfor %}
+</nav>

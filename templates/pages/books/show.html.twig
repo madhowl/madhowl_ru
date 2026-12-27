@@ -1,0 +1,71 @@
+{% extends 'layouts/base.html.twig' %}
+
+{% block title %}{{ page_meta.title|default(site.name) }}{% endblock %}
+{% block description %}{{ page_meta.description|default(default_description) }}{% endblock %}
+{% block robots %}{% if preview|default(false) %}<meta name="robots" content="noindex,nofollow">{% endif %}{% endblock %}
+
+{% block content %}
+    <main class="container my-5">
+        {% if preview|default(false) %}
+            <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2" role="status">
+                <span><i class="bi bi-eye" aria-hidden="true"></i> Предпросмотр книги. На сайте она пока не опубликована.</span>
+                <a href="/admin/books/{{ book.id }}/edit" class="btn-outline-custom">Вернуться к редактированию</a>
+            </div>
+        {% endif %}
+        {% include 'partials/breadcrumbs.html.twig' with {
+            items: breadcrumbs
+        } only %}
+
+        <div class="row">
+            <div class="col-lg-8">
+                <article class="post-card book-detail">
+                    <div class="row g-0">
+                        <div class="col-md-5">
+                            <div class="book-detail-cover">
+                                <img src="{{ assets_base }}/{{ book.image }}" alt="{{ book.alt }}">
+                            </div>
+                        </div>
+                        <div class="col-md-7">
+                            <div class="post-body">
+                                <div class="post-meta">
+                                    <span class="category-badge">{{ book.type.label }}</span>
+                                    {% if book.date %}
+                                        <span><i class="bi bi-calendar3" aria-hidden="true"></i> {{ book.date }}</span>
+                                    {% endif %}
+                                    <span><i class="bi bi-journal-text" aria-hidden="true"></i> глав: {{ chapters|length }}</span>
+                                </div>
+                                <h1 class="book-detail-title">{{ book.title }}</h1>
+                                {% if book.subtitle %}
+                                    <p class="book-subtitle">{{ book.subtitle }}</p>
+                                {% endif %}
+                                {% if book.author %}
+                                    <p class="book-author"><i class="bi bi-person" aria-hidden="true"></i> {{ book.author.name }}</p>
+                                {% endif %}
+                                {% if book.annotation %}
+                                    <div class="book-annotation">
+                                        {{ book.annotation|nl2br }}
+                                    </div>
+                                {% endif %}
+                                {% if first_chapter %}
+                                    <div class="mt-4">
+                                        <a href="{% if preview|default(false) %}/admin/books/{{ book.id }}/chapters/{{ first_chapter.id }}/preview{% else %}/books/{{ book.slug }}/chapters/{{ first_chapter.slug }}{% endif %}" class="btn-details">
+                                            <i class="bi bi-book" aria-hidden="true"></i> Читать с первой главы
+                                        </a>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </article>
+
+                {% include 'partials/book-toc.html.twig' with {book: book, chapters: chapters, preview: preview|default(false)} only %}
+            </div>
+
+            <div class="col-lg-4">
+                {% include 'partials/sidebar-categories.html.twig' with {categories: sidebar_categories} only %}
+                {% include 'partials/sidebar-author.html.twig' %}
+                {% include 'partials/sidebar-tags.html.twig' with {tags: tags} only %}
+            </div>
+        </div>
+    </main>
+{% endblock %}

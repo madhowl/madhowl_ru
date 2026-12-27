@@ -1,0 +1,9 @@
+Options -Indexes
+
+# В каталоге изображений не должно исполняться ничего, кроме статики.
+<FilesMatch "\.(php|phtml|php[0-9]|phar|pl|py|cgi|sh)$">
+    Require all denied
+</FilesMatch>
+
+RemoveHandler .php .phtml .phar
+RemoveType .php .phtml .phar

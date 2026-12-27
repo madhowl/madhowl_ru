@@ -1,0 +1,20 @@
+<div class="modal fade" id="mediaManagerModal" tabindex="-1" aria-labelledby="mediaManagerTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content modal-custom">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="mediaManagerTitle">Медиатека</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+
+            <div class="modal-body">
+                {% include 'partials/admin-media-library.html.twig' with {mode: 'modal'} only %}
+            </div>
+
+            <div class="modal-footer">
+                <span class="media-selection" id="mediaSelection">Файл не выбран</span>
+                <button type="button" class="btn-outline-custom" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn-custom" id="mediaSelectBtn" disabled>Выбрать</button>
+            </div>
+        </div>
+    </div>
+</div>

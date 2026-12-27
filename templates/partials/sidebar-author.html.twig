@@ -1,0 +1,23 @@
+<div class="sidebar-card text-center">
+    <img src="{{ assets_base }}/images/madhowl.png" class="author-avatar" alt="Автор блога MadHowl">
+    <h5 class="author-name">madhowl.ru</h5>
+    <p class="author-bio">
+        Персональный блог о веб-разработке от Михаила Побежимова aka MadHowl.
+    </p>
+    <div class="social-links">
+        {% for social in socials %}
+            <a href="{{ social.url }}" aria-label="{{ social.label }}"><i class="bi {{ social.icon }}"></i></a>
+        {% endfor %}
+        <a href="/rss" aria-label="RSS-лента"><i class="bi bi-rss"></i></a>
+    </div>
+    {% if contacts.email or contacts.text %}
+        <div class="author-contact mt-3">
+            {% if contacts.text %}
+                <p class="author-bio mb-2">{{ contacts.text }}</p>
+            {% endif %}
+            {% if contacts.email %}
+                <a href="mailto:{{ contacts.email }}" class="author-contact-link"><i class="bi bi-envelope" aria-hidden="true"></i> {{ contacts.email }}</a>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>
