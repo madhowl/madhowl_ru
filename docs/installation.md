@@ -9,8 +9,9 @@
   `zip`; для поворота JPEG-превью по EXIF рекомендуется `exif` (без него превью фото с телефона могут быть повёрнуты);
 - Composer 2 или заранее загруженный каталог `vendor/`;
 - MySQL 8 (рекомендуется) или SQLite;
-- права на запись в `storage/`, `storage/cache/`, `storage/trash/`, `storage/backups/`, `public/images/posts/`,
-  `public/uploads/editor/`, `public/uploads/thumbs/` и корень проекта (для создания `.env`);
+- права на запись в `storage/` и вложенные каталоги (`storage/cache/`, `storage/logs/`, `storage/trash/`,
+  `storage/backups/`, `storage/media-meta/`), `public/images/posts/`, `public/uploads/editor/`,
+  `public/uploads/thumbs/` и корень проекта (для создания `.env`); подкаталоги кэша создаются автоматически;
 - HTTPS для веб-режима (исключение — `localhost`).
 
 Проверить окружение можно на первом шаге мастера: все пункты должны быть зелёными.
@@ -100,8 +101,10 @@ chmod 600 .env
 - `https://example.com/login` пускает созданного администратора;
 - `https://example.com/admin` доступен только после входа;
 - `curl -I https://example.com/` содержит CSP и HSTS;
-- каталоги `storage/cache/`, `storage/cache/twig/`, `storage/cache/task-status/`, `storage/logs/`, `storage/trash/`, `storage/backups/`, `public/images/posts/`,
-  `public/uploads/editor/`, `public/uploads/thumbs/` доступны на запись;
+- каталоги `storage/`, `storage/cache/`, `storage/cache/twig/`, `storage/cache/task-status/`,
+  `storage/cache/throttle/`, `storage/cache/system-checks/`, `storage/logs/`, `storage/media-meta/`,
+  `storage/trash/`, `storage/backups/`, `public/images/posts/`, `public/uploads/editor/`,
+  `public/uploads/thumbs/` доступны на запись (служебные подкаталоги создаются автоматически);
 - ошибки приложения пишутся в `storage/logs/app-YYYY-MM-DD.log` и видны в блоке «Журнал ошибок» на `/admin/system`,
   а `LOG_RETENTION_DAYS` (по умолчанию 14) задаёт срок их хранения;
 - `APP_DEBUG=false`, `APP_URL` с `https://`;

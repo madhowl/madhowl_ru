@@ -223,8 +223,9 @@ query/фрагмент, percent-encoded разделители и управля
 3. `TRUST_PROXY=0`, если нет доверенного прокси.
 4. `SESSION_SECURE=auto` (или `1` при HTTPS).
 5. `HSTS_MAX_AGE=31536000` после проверки HTTPS.
-6. `chmod 600 .env`; каталоги `storage/cache/`, `storage/logs/`, `public/images/posts/`,
-   `public/uploads/editor/`, `public/uploads/thumbs/` доступны на запись.
+6. `chmod 600 .env`; каталоги `storage/` и вложенные `cache/` (включая `twig/`, `task-status/`, `throttle/`,
+   `system-checks/`), `logs/`, `media-meta/`, `trash/`, `backups/`, а также `public/images/posts/`,
+   `public/uploads/editor/`, `public/uploads/thumbs/` доступны на запись (подкаталоги создаются автоматически).
 7. Веб-сервер отдаёт статику напрямую и не исполняет файлы из `public/uploads/`.
 8. Проверить `curl -I https://example.com/`: CSP, `X-Content-Type-Options`, `Referrer-Policy`,
    `Permissions-Policy` и (при HTTPS) HSTS.
