@@ -2,7 +2,8 @@
 
 ## Требования
 
-- PHP 8.3+ с расширениями `pdo`, `pdo_mysql` (и/или `pdo_sqlite`), `gd`, `fileinfo`, `dom`, `session`, `zip`.
+- PHP 8.3+ с расширениями `pdo`, `pdo_mysql` (и/или `pdo_sqlite`), `dom`, `gd`, `fileinfo`, `mbstring`,
+  `session`, `json`, `zip`.
 - Composer 2.
 - MySQL 8 (основная БД) или SQLite (локальная разработка и тесты).
 - Node.js + npm — для проверки JS/CSS через Biome и Playwright UX-смоука (необязательно для запуска приложения).
@@ -424,6 +425,28 @@ git merge --no-ff future/<название> -m "Merge branch 'future/<назва
 
 - `master` обновляется только через релизный merge из `dev`.
 - Коммиты — осмысленные, по одному логическому изменению.
+
+## Релиз
+
+Порядок выпуска версии и актуальный чек-лист зафиксированы в [release-1.0.md](release-1.0.md).
+Общая схема для очередного релиза:
+
+```bash
+# на ветке future/release-<версия> и после merge в dev
+composer check
+composer validate --no-check-publish
+composer audit:check
+composer ui:smoke
+
+git switch master
+git merge --no-ff dev -m "Merge branch 'dev' for release v1.0.0"
+git tag -a v1.0.0 -m "Release v1.0.0"
+git switch dev
+```
+
+После merge деревья `dev` и `master` должны совпадать. Архив исходников собирается командой
+`git archive` вне рабочего каталога репозитория (например, в `/tmp`); удалённый репозиторий
+публикуется отдельно после настройки `origin`.
 
 ## Тесты
 
