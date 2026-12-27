@@ -79,14 +79,109 @@ CLI-режим также требует `storage/install.key` и отказыв
    `exif`).
 2. Создайте базу MySQL и пользователя, запишите имя базы, логин и пароль.
 3. Загрузите проект в каталог сайта. Предпочтительный вариант — направить docroot на `public/`.
-   Если панель не позволяет изменить docroot, оставьте корень проекта: сработает корневой `.htaccess`.
+   Если домен жёстко привязан к `public_html` и сменить корень нельзя, используйте схему с проектом рядом
+   с `public_html` и симлинками из раздела ниже. Если проект загружен в корень домена, сработает корневой
+   `.htaccess` (при установке укажите `ASSETS_BASE=/public`).
 4. Включите бесплатный SSL Let's Encrypt и проверьте `https://`.
 5. Выполните `composer install --no-dev --optimize-autoloader` по SSH или загрузите `vendor/` локально.
 6. Создайте ключ и откройте `/install` (или запустите `php install/install.php`).
 7. После установки удалите `install/`, проверьте `chmod 600 .env` и права на каталоги.
 
+### Фиксированный `public_html`: установка через симлинки
+
+Если домен настроен на `/home/USER/domain/public_html` и сменить корень в панели Beget нельзя, не загружайте
+код приложения в `public_html`. Положите проект целиком в соседний каталог, а в `public_html` оставьте только
+точку входа и статику:
+
+```text
+/home/USER/domain/
+├── mvc-2026/          # проект: src, vendor, storage, install, public…
+└── public_html/       # корень домена
+    ├── .htaccess      # копия public/.htaccess
+    ├── index.php      # симлинк на mvc-2026/public/index.php
+    ├── assets         # симлинк на mvc-2026/public/assets
+    ├── images         # симлинк на mvc-2026/public/images
+    └── uploads        # симлинк на mvc-2026/public/uploads
+```
+
+1. Разместите проект рядом с `public_html` и установите зависимости:
+
+```bash
+cd /home/USER/domain
+git clone git@github.com:madhowl/madhowl_ru.git mvc-2026
+cd mvc-2026
+composer install --no-dev --optimize-autoloader
+```
+
+Если проект уже загружен другим способом, достаточно, чтобы каталог `mvc-2026` находился вне `public_html`.
+
+2. Подготовьте `public_html`: удалите стандартную заглушку хостинга (`index.html`, если она есть), но не
+   трогайте `.well-known` — он нужен для Let's Encrypt. Если в `public_html` уже есть каталоги `assets`,
+   `images` или `uploads`, переименуйте их в резервные копии. Сохраните старый `.htaccess`:
+
+```bash
+APP=/home/USER/domain/mvc-2026
+PUBLIC_HTML=/home/USER/domain/public_html
+
+cp "$PUBLIC_HTML/.htaccess" "$PUBLIC_HTML/.htaccess.bak" 2>/dev/null || true
+```
+
+3. Создайте симлинки и скопируйте `.htaccess`:
+
+```bash
+ln -sfnT "$APP/public/index.php" "$PUBLIC_HTML/index.php"
+ln -sfnT "$APP/public/assets" "$PUBLIC_HTML/assets"
+ln -sfnT "$APP/public/images" "$PUBLIC_HTML/images"
+ln -sfnT "$APP/public/uploads" "$PUBLIC_HTML/uploads"
+cp "$APP/public/.htaccess" "$PUBLIC_HTML/.htaccess"
+```
+
+`router.php` переносить не нужно — он предназначен только для локального `php -S`. Файл `.htaccess` лучше
+копировать, а не симлинковать, чтобы Apache не зависел от чтения симлинка.
+
+4. Проверьте настройки:
+
+- в `.env` значение `ASSETS_BASE=` должно быть пустым (в мастере поле «Префикс статики» оставьте пустым):
+  сайт отдаётся из корня домена, а не из `/public`;
+- каталоги `storage/cache/`, `storage/logs/`, `public/images/posts/`, `public/uploads/editor/`,
+  `public/uploads/thumbs/` должны быть доступны на запись;
+- Apache на Beget должен следовать симлинкам (`FollowSymLinks`); обычно это включено.
+
+5. Установите сайт из каталога проекта:
+
+```bash
+cd "$APP"
+php bin/install-key.php
+php install/install.php
+```
+
+Вместо CLI можно открыть `https://ваш-домен/install`: запрос через `public_html/index.php` попадёт в
+`public/index.php`, который перехватит установщик.
+
+После установки удалите установщик и ограничьте права на `.env`:
+
+```bash
+rm -rf "$APP/install"
+chmod 600 "$APP/.env"
+```
+
+6. Проверьте:
+
+- `https://ваш-домен/` открывается;
+- `https://ваш-домен/assets/css/style.css` отдаётся;
+- `https://ваш-домен/vendor/autoload.php`, `https://ваш-домен/.env` и `https://ваш-домен/storage/logs/`
+  возвращают 404;
+- `/login` и `/admin` работают;
+- cron-задачи указывают на реальный путь проекта, например:
+  `php /home/USER/domain/mvc-2026/bin/backup.php --quiet`.
+
+Если хостинг не следует симлинкам или создание ссылок недоступно, используйте запасной вариант: загрузите
+проект целиком в `public_html` и при установке укажите `ASSETS_BASE=/public`. В корне проекта сработает
+корневой `.htaccess`, который закрывает служебные каталоги (`src`, `config`, `storage`, `vendor`, `.env`)
+от прямого доступа.
+
 Если docroot указывает на корень проекта, в поле «Префикс статики» укажите `/public`. При docroot = `public/`
-оставьте поле пустым.
+или установке через симлинки из `public_html` оставьте поле пустым.
 
 ## После установки
 
